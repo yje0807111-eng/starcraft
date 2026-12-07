@@ -7817,6 +7817,28 @@ async function groupLobby(){
 
   // 🖌 **지형 붓** — 바탕 타일 위에 두 번째 지형을 마름모 덩어리로 칠한다 (2026-12-07 · ART.md §18-9)
   //    ⛔ Math.random 금지(씨앗) · ⛔ 붓은 바닥의 `::after` 한 층(새 요소 금지) · 🏠 기지 터는 늘 칠해진다.
+  // 📐 **3D 렌더 배율** (2026-12-08 사용자: 「미네랄·가스는 확대해도 안 깨지는데 건물은 왜 뿌옇게 나와?」)
+  //   건물·유닛만 3D 캔버스인데 그 배율이 기기 배율 2배로 묶여 있어, 배율 3 폰에서 3D 만 늘려 보였다. 고화질 = 기기 배율 그대로(최대 3) · 절전 = 옛 식.
+  await step('3D 렌더 배율: 고화질은 기기 배율 그대로(최대 3) · 절전은 2배 상한', async()=>{
+    skipIf(!(window.M3D&&typeof M3D.pixelRatio==='function'),'M3D 없음');
+    const pr=M3D.pixelRatio, eq=(a,b)=>Math.abs(a-b)<1e-9;
+    assert(eq(pr(1,3,true),3),'고화질인데 배율 3 화면에서 3D 가 '+pr(1,3,true)+'배다 — 건물이 다시 뿌옇게 늘어난다');
+    assert(eq(pr(1,2,true),2) && eq(pr(1,1,true),1) && eq(pr(1,1.25,true),1.25),'기기 배율보다 크게/작게 그린다');
+    assert(eq(pr(1,4,true),3),'상한 3 을 넘었다 — 배율 4 기기에서 픽셀이 4배가 된다');
+    assert(eq(pr(1,3,false),2) && eq(pr(1,2,false),2),'절전인데 상한 2 가 풀렸다 — 절전이 배터리를 못 아낀다');
+    assert(eq(pr(1.2,2,true),2.4),'배율 2 화면의 전장 슈퍼샘플(1.2×)이 사라졌다');
+    assert(eq(pr(1.2,3,true),3),'전장 슈퍼샘플을 네이티브 3배에 곱했다('+pr(1.2,3,true)+') — 3.6배는 낭비다');
+    assert(eq(pr(0.6,3,false),1.2),'절전 전장 배율(0.6×)이 옛 식과 다르다');
+    // 설정이 실제로 닿는다 — 인자를 안 주면 G.opt.quality 를 읽는다
+    const q0=G.opt&&G.opt.quality; G.opt=G.opt||{};
+    try{ G.opt.quality='saver'; const a=pr(1,3); G.opt.quality='high'; const b=pr(1,3);
+      assert(eq(a,2)&&eq(b,3),'그래픽 품질 설정이 3D 배율에 안 닿는다: 절전 '+a+' · 고화질 '+b);
+      // 문구가 동작과 같다 — 옛 문구는 「건설지·다른 화면엔 영향 없음」이었다
+      if(typeof applyVideo==='function'){ applyVideo(); const h=document.getElementById('qHint'); if(h) assert(!/영향 없음/.test(h.textContent),'설정 안내가 옛 문구다 — 고화질은 이제 건설지에도 닿는다'); }
+    } finally { if(q0===undefined) delete G.opt.quality; else G.opt.quality=q0; if(typeof applyVideo==='function') applyVideo(); }
+    return '고화질 3·2·1 → '+[pr(1,3,true),pr(1,2,true),pr(1,1,true)].join('·')+' · 절전 3 → '+pr(1,3,false)+' · 전장 3 → '+pr(1.2,3,true);
+  });
+
   await step('캠프: 지형 붓 — 바탕 위에 두 번째 지형을 칠한다', async()=>{
     skipIf(typeof campFloorPatchSvg!=='function'||typeof campFloorPatch!=='function','지형 붓 없음');
     const ph=document.getElementById('phone'); skipIf(!ph,'#phone 없음');
@@ -13860,6 +13882,57 @@ async function groupLobby(){
       '데운 뒤 빈 sync 가 없다 — 지우기만 하고 다시 안 그렸다: 캔버스에 유닛이 박제된다 ('+calls.join(',')+')');
     try{ M3D.clearGameModels(); }catch(e){}   // 뒤 스텝에 흔적을 남기지 않는다
     return '호출 '+calls.join(',')+' → 비우기 ok'; });
+    // 🔷 **네모네모 전장 판** (2026-12-08 사용자: 「각 유즈맵도 이 스타일에 맞춰서」 → 「너무 똑같이 따라할 필요는 없고 우리 스타일에 맞춰 자연스러운 맵의 형태로」)
+    //   옛 통짜 그림(nemo_slab) 대신 캠프와 같은 마름모 타일로 「공허에 뜬 석판 섬」을 그린다(ART.md §12-7) — 톱니 가장자리 · 닳은 길 · 포장 판 덩어리.
+    //   ⛔ geom() 은 그대로다 — 적이 도는 선·유닛 영역이 거기 매여 있다. 그림만 바뀐다.
+    await step('네모 전장: 판은 마름모 타일로 그린 섬이다 — 톱니 가장자리 · 닳은 길 · 포장 덩어리', async()=>{
+      skipIf(typeof drawNemoBoard!=='function','판 그리기 없음');
+      await Promise.all([TILE_ISO,TILE_PLATE_ISO,TILE_ROCK_ISO].map(i=>i.decode?i.decode().catch(()=>{}):0));
+      const W=380, H=746, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const cx=cv.getContext('2d',{willReadFrequently:true});
+      const g=geom(W,H), g0=JSON.stringify(g);
+      assert(drawNemoBoard(cx,W,H)===true,'타일을 다 받았는데 판을 안 그렸다 — 옛 통짜 그림으로 떨어진다');
+      assert(JSON.stringify(geom(W,H))===g0,'판 기하(geom)가 바뀌었다');
+      const B=nemoBoardGeo(W,H), K=nemoBoardBake(B), x1=g.ox, y1=g.oy, x2=g.ox+g.bw, y2=g.oy+g.bh;
+      assert(B.ox===g.ox&&B.oy===g.oy&&B.bw===g.bw&&B.bh===g.bh,'판 그림이 geom 과 다른 자리를 쓴다 — 적이 도는 선과 그림이 어긋난다');
+      assert(nemoBoardBake(nemoBoardGeo(W,H))===K,'같은 크기인데 경로를 다시 굽는다 — 프레임마다 Path2D 를 짓는다');
+      const inL=(x,y)=>cx.isPointInPath(K.land,x,y), inR=(x,y)=>cx.isPointInPath(K.road,x,y);
+      // ① 적이 도는 선이 통째로 섬 위·길 위다(공허 위를 지나지 않는다) — 선 위 240점
+      { let offL=0, offR=0; const N=60;
+        for(let k=0;k<N;k++){ const t=(k+0.5)/N; for(const pt of [[x1+g.bw*t,y1],[x2,y1+g.bh*t],[x1+g.bw*t,y2],[x1,y1+g.bh*t]]){ if(!inL(pt[0],pt[1])) offL++; if(!inR(pt[0],pt[1])) offR++; } }
+        assert(offL===0,'적이 도는 선의 '+offL+'점이 섬 밖(공허)이다');
+        assert(offR<=4,'적이 도는 선의 '+offR+'점이 길 밖이다 — 길이 선을 못 따라간다'); }
+      // ② 유닛이 서는 자리(UNIT_PAD 안쪽 사각)는 섬 위이고, 그 한가운데 대부분은 길이 아니다
+      for(const pt of [[x1+UNIT_PAD,y1+UNIT_PAD],[x2-UNIT_PAD,y1+UNIT_PAD],[x1+UNIT_PAD,y2-UNIT_PAD],[x2-UNIT_PAD,y2-UNIT_PAD],[B.cx,B.cy]]) assert(inL(pt[0],pt[1]),'유닛 자리 '+pt.map(v=>v.toFixed(0))+' 가 섬 밖이다');
+      assert(B.E<=UNIT_PAD,'길 반폭('+B.E.toFixed(1)+'px)이 유닛 여백('+UNIT_PAD+'px)을 넘는다 — 유닛이 길 위에 선다');
+      assert(!inR(B.cx,B.cy) && !inR(B.cx-g.bw*0.25,B.cy) && !inR(B.cx,B.cy+g.bh*0.25),'길이 판 안쪽까지 들어왔다');
+      // ③ 가장자리가 곧은 사각이 아니다 — 톱니이고(같은 높이에서 안팎이 섞인다) 아래 변은 자리마다 다르게 나간다
+      { let a=0, N=120; for(let k=0;k<N;k++) if(inL(x1+g.bw*(k+0.5)/N, y1-B.E-B.h*0.2)) a++;
+        assert(a>N*0.15 && a<N*0.98,'위 가장자리가 톱니가 아니다(같은 높이의 '+a+'/'+N+'점이 섬) — 곧은 사각 판으로 돌아갔다');
+        const reach=x=>{ let y=y2; while(y<y2+80 && inL(x,y)) y+=1; return y-y2; }, rs=[0.1,0.25,0.4,0.55,0.7,0.85].map(t=>reach(x1+g.bw*t));
+        assert(Math.max.apply(null,rs)-Math.min.apply(null,rs)>=B.h,'아래 가장자리가 어디서나 같은 폭이다('+rs.join(',')+') — 자를 대고 자른 판이다'); }
+      // ④ 섬이 화면 안에 있다(좌우 우주가 좁다) · 위쪽 포탑 발판과 안 겹친다
+      for(let y=y1;y<y2;y+=6){ assert(!inL(1.5,y) && !inL(W-1.5,y),'섬이 화면 좌우 끝까지 나갔다 — 뜬 섬이 아니라 잘린 바닥으로 보인다'); }
+      for(const id of FIXED_IDS) for(const q of (FIXED_SLOTS[id]||[])){ const py=q.y*H+B.T*0.10, rw=B.T*0.36, th=B.face*0.6;
+        for(const pt of [[q.x*W,py-rw/2],[q.x*W,py+rw/2+th],[q.x*W-rw,py],[q.x*W+rw,py]]) assert(!inL(pt[0],pt[1]),'고정 슬롯 '+id+' 의 발판이 섬과 겹친다 — 섬에 얹은 상자로 보인다'); }
+      // ⑤ 포장 판 — 가운데 터는 늘 있고, 덩어리는 길을 안 덮는다
+      assert(K.n>=16,'포장 판이 '+K.n+'장뿐이다 — 가운데 터(4×4)도 없다');
+      assert(cx.isPointInPath(K.fill,B.cx+B.S,B.cy) && cx.isPointInPath(K.fill,B.cx-B.S,B.cy),'가운데 터가 포장 판이 아니다');
+      { let bad=0; const N=60; for(let k=0;k<N;k++){ const t=(k+0.5)/N; for(const pt of [[x1+g.bw*t,y1],[x2,y1+g.bh*t],[x1+g.bw*t,y2],[x1,y1+g.bh*t]]) if(cx.isPointInPath(K.fill,pt[0],pt[1])) bad++; }
+        assert(bad===0,'포장 판이 적의 길을 덮었다: '+bad+'점'); }
+      // ⑥ 그림 — 밝기 순서: 포장 판 > 석판 > 길 · 붉은색이 없다(붉은색은 적·스폰 포탈의 색이다)
+      const lum=(x,y,w,h)=>{ const d=cx.getImageData(Math.round(x),Math.round(y),Math.max(1,Math.round(w)),Math.max(1,Math.round(h))).data; let r=0,gg=0,b=0,n=d.length/4; for(let i=0;i<d.length;i+=4){ r+=d[i]; gg+=d[i+1]; b+=d[i+2]; } return { r:r/n, g:gg/n, b:b/n, l:(r*0.3+gg*0.59+b*0.11)/n }; };
+      let stone=null; for(let k=3;k<40&&!stone;k++){ const x=B.cx+B.S*k*0.5, y=B.cy+B.S*0.3; if(x<x2-UNIT_PAD-8 && !cx.isPointInPath(K.fill,x,y) && !cx.isPointInPath(K.fill,x+8,y+4) && !inR(x+8,y)) stone=lum(x,y,8,4); }
+      assert(stone,'맨 석판 자리를 못 찾았다 — 포장이 판을 다 덮었다');
+      const plate=lum(B.cx+B.S*0.9,B.cy+B.S*0.25,B.S*0.8,B.S*0.3), road=lum(B.cx-30,y1-2,60,4);
+      assert(plate.l>stone.l+8,'포장 판('+plate.l.toFixed(0)+')이 석판('+stone.l.toFixed(0)+')보다 밝지 않다');
+      assert(stone.l>road.l+4,'길('+road.l.toFixed(0)+')이 석판('+stone.l.toFixed(0)+')보다 어둡지 않다 — 길로 안 읽힌다');
+      assert(stone.l>40,'석판이 너무 어둡다('+stone.l.toFixed(0)+') — 유닛 접지 그림자가 묻힌다');
+      { const all=lum(0,y1-40,W,g.bh+90); assert(all.r<all.g+6,'판에 붉은 기가 돈다: '+[all.r,all.g,all.b].map(v=>v.toFixed(0)).join(',')+' — 용암 테가 되살아났다'); }
+      // 정중앙 표지는 내 색 — 석판(무채색)과 달리 채도가 있다
+      const c=lum(B.cx-1,B.cy-1,2,2); assert(Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b)>40,'정중앙 표지에 색이 없다: '+[c.r,c.g,c.b].map(v=>v.toFixed(0)).join(','));
+      // 깜빡이지 않는다 — 두 번 그려도 같다(자리는 해시 · 난수·시간을 안 쓴다)
+      const a1=cv.toDataURL(); cx.clearRect(0,0,W,H); drawNemoBoard(cx,W,H); assert(cv.toDataURL()===a1,'같은 판인데 그릴 때마다 그림이 다르다');
+      return '칸 '+K.cells+' · 길 '+K.roads+' · 포장 '+K.n+'장 · 밝기 포장 '+plate.l.toFixed(0)+' > 석판 '+stone.l.toFixed(0)+' > 길 '+road.l.toFixed(0); });
     await step('유즈맵 선택 → 네모네모 모드 팝업', ()=>{ openMapSelect(); openModeSheet(USEMAPS.nemo_inf||USEMAPS.nemo);
     const mo=document.querySelector('#modeSheet .moCard'); assert(visible(mo),'moCard 안 보임');
     const w=mo.getBoundingClientRect().width; assert(w>200&&w<400,'moCard 폭 이상: '+w); closeModeSheet(); return 'w='+w; });

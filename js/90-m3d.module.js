@@ -313,7 +313,19 @@ const CITIZEN_SHOP_MUL=1.22;   // 유닛뽑기 시민 크기 배율(조금 더 �
           // 전시 모델 회전(턴테이블) 속도(rad/s)
 const BLDG_SCALE_MUL=1.5;    // 업그레이드 건물 전시 크기 배율(5건물+섹션 구분 들어가게 약간 축소)
           // 건물 전시 회전 속도(천천히)
-const DPR=Math.min(devicePixelRatio||1,2);
+/* 📐 **3D 렌더 배율 — 한 곳이 정한다** (2026-12-08 사용자: 「미네랄·가스는 확대해도 안 깨지는데 건물은 왜 뿌옇게 나와?」)
+ *   원인: 건물·유닛만 3D 캔버스이고 그 배율이 **기기 배율 2배까지**로 묶여 있었다. 미네랄·가스·바닥은 DOM 그림이라 기기 해상도
+ *   그대로인데, 배율 3배인 폰에서는 3D 만 2배로 그려 1.5배 늘려 보였다. 실측(본부 최대 확대 · 라플라시안 분산): 배율 3 화면에서
+ *   129 → **322**(상한 3) · 배율 2·1 화면은 원래 문제가 없다(591 · 1680). 텍스처 512→1024 는 +14%뿐이고 이방성 필터는 0 이라 안 했다.
+ *   규칙: **고화질 = 기기 배율 그대로(최대 M3D_DPR_HQ)** · **절전 = 옛 식 그대로**(최대 2배 × 전장 배율).
+ *     전장 슈퍼샘플(ss 1.2)은 「2배로 묶인 화면을 조금 더 또렷하게」 하려던 것이라 네이티브가 그보다 크면 네이티브가 이긴다(곱하지 않는다 — 3×1.2=3.6배는 낭비다).
+ *   ⚠ 배율 3 폰에서 그릴 픽셀이 2.25배다 — **발열·프레임은 실기기에서 안 쟀다.** 느리면 설정 > 그래픽 품질 > 절전이 옛 값으로 돌린다.
+ *   ⛔ 화면마다 `Math.min(devicePixelRatio,2)` 를 다시 적지 말 것(세 곳에 흩어져 있었다) · ⛔ 상한을 3 위로 올리지 말 것(배율 4 기기에서 픽셀 4배). */
+const M3D_DPR_HQ=3;
+function m3dPR(ss, d, hq){
+  d=d||devicePixelRatio||1; if(hq==null) hq=!(typeof G!=='undefined'&&G&&G.opt&&G.opt.quality==='saver');
+  const base=Math.min(d,2)*(ss||1);
+  return hq?Math.max(base,Math.min(d,M3D_DPR_HQ)):base; }
 
 // 인게임 조명 구성(단일 소스) — 오프스크린 렌더 등 다른 씬에서도 같은 광원을 재현할 수 있게 함수로 둔다.
 function addGameLights(sc){
@@ -330,7 +342,7 @@ function addGameLights(sc){
 function init(){
   const cv=document.getElementById('cvMarine'); if(!cv) return;
   renderer=new THREE.WebGLRenderer({canvas:cv, alpha:true, antialias:true});
-  renderer.setPixelRatio(DPR); renderer.setClearColor(0x000000,0);
+  renderer.setPixelRatio(m3dPR(1)); renderer.setClearColor(0x000000,0);
   renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.25;   // 필름 톤매핑 — 워시아웃 줄이고 입체감·하이라이트↑
   scene=new THREE.Scene();
   // 환경광(IBL): RoomEnvironment 기반 부드러운 반사 → 금속·플라스틱 재질이 평면적으로 안 보이게(품질 핵심)
@@ -1070,6 +1082,8 @@ function techMap3DStop(){ if(_tmRAF){ cancelAnimationFrame(_tmRAF); _tmRAF=0; } 
 Object.keys(CST_GLB).forEach(function(k){ if(!MODELS['cb_'+k]) MODELS['cb_'+k]=CST_GLB[k]; });   // 건설 건물 → 게임 MODELS(cb_) 등록(네모 '*' 로딩 제외)
 window.M3D={
   ready:()=>ready,
+  pixelRatio:m3dPR,   // 📐 3D 렌더 배율(ss, 기기 배율, 고화질?) — 스모크가 표를 잰다
+
   /* 📍 **그려진 모델의 꼭대기** — 화면 정규 좌표(0~1, 캔버스 기준)로 돌려준다 (2026-09-08).
    *   건물 위에 뜨는 표시(생산 아이콘)가 「발자국 윗변」이 아니라 **실제로 그린 그림의 꼭대기**에
    *   붙게 하려고 낸 창구다. ⛔ 호출부에서 모델 높이를 표로 들고 있지 말 것 — 모델을 바꾸면 어긋난다.
@@ -1128,7 +1142,7 @@ window.M3D={
     if(_prof) _prof.t0=performance.now();
     // 3D 렌더 해상도: 직스 전장만 quality 배율(고화질=1.2× 슈퍼샘플·절전=0.6×). 네모 등 다른 게임(G.strike 거짓)은 네이티브 고정
     { const _ss=(typeof G!=='undefined'&&G.strike)?(STK_RES[strikeResMode()].gl):1;
-      const _pr=Math.min(devicePixelRatio||1,2)*_ss;
+      const _pr=m3dPR(_ss);   // 배율은 m3dPR 한 곳이 정한다(고화질 = 기기 배율 그대로 · 절전 = 2배 상한 × 전장 배율)
       if(Math.abs(renderer.getPixelRatio()-_pr)>0.001){ renderer.setPixelRatio(_pr); renderer._w=0; } }
     if(renderer._w!==W||renderer._h!==H){ renderer.setSize(W,H,false); renderer._w=W;renderer._h=H; }
     { const vz=(view&&view.zoom)||1, vx=(view&&view.x!=null)?view.x:0.5, vy=(view&&view.y!=null)?view.y:0.5;   // 화면 줌/팬 → 직교 카메라 프러스텀(전체 3D가 한 번에 줌/팬). 기본=항등
@@ -1374,7 +1388,7 @@ window.M3D={
   // 직스 건설지 탭: 일꾼(+3D 모델 보유 건물)을 화면 정규화 좌표에 3D로 세움. buildModels 풀(게임/전시와 분리).
   syncBuild(list, W, H, dt, scaleMul){
     if(!ready||!W||!H) return;
-    { const _pr=Math.min(devicePixelRatio||1,2); if(Math.abs(renderer.getPixelRatio()-_pr)>0.001){ renderer.setPixelRatio(_pr); renderer._w=0; } }   // 건설지는 항상 네이티브 — 전장이 올린 슈퍼샘플 배율을 물려받지 않게 명시 리셋
+    { const _pr=m3dPR(1); if(Math.abs(renderer.getPixelRatio()-_pr)>0.001){ renderer.setPixelRatio(_pr); renderer._w=0; } }   // 건설지는 전장 배율(ss)을 안 탄다 — 전장이 올린 슈퍼샘플을 물려받지 않게 매 프레임 맞춘다 · 품질 설정을 바꾸면 다음 프레임에 따라온다
     if(renderer._w!==W||renderer._h!==H){ renderer.setSize(W,H,false); renderer._w=W;renderer._h=H; }
     camera.left=0;camera.right=W;camera.top=H;camera.bottom=0;camera.updateProjectionMatrix();
     for(const [,m] of models) m.holder.visible=false;

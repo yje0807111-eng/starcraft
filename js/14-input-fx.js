@@ -982,7 +982,7 @@ let STK=null, _stkDrag=null, _stkPtrs=new Map(), _stkPinch=null;
 const STRIKE_SAMPLE=[{id:'marine'},{id:'ghost'},{id:'hydra'},{id:'dragoon'},{id:'goliath'},{id:'archon'},{id:'tank',nm:'중전차'},{id:'skyguard',nm:'템페스트'}];
 // 전장 줌 한계: 최소(가장 축소)=1.2, 기본 시작=1.2, 최대(가장 확대)=2.5
 const STK_MINZOOM=1.2, STK_DEFZOOM=1.2, STK_MAXZOOM=2.5, BUILD_MAXZOOM=3;
-// 오토배틀 전장 렌더 배율 — 고화질=3D 살짝 슈퍼샘플(1.2×)·2D 네이티브 / 절전=저해상도(0.6×). 오직 직스 전장에만 적용, 건설지·다른 맵·초상엔 안 준다
+// 오토배틀 전장 렌더 배율 — 고화질=3D 살짝 슈퍼샘플(1.2×)·2D 네이티브 / 절전=저해상도(0.6×). 이 표는 직스 전장에만 적용한다 · ⚠ 그 밖의 3D(건설지·캠프·네모)는 `m3dPR`(90-m3d)이 정한다: 고화질 = 기기 배율 그대로(최대 3) · 절전 = 최대 2
 const STK_RES={ high:{cv:1, gl:1.2}, saver:{cv:0.6, gl:0.6} };
 function strikeResMode(){ return (typeof G!=='undefined'&&G.opt&&G.opt.quality==='saver')?'saver':'high'; }
 const STK_MAP_PAD=0.22;      // 전장 사방 여백(화면 높이 비율) — 맵을 그만큼 확장해서 여유 공간 확보

@@ -2196,8 +2196,9 @@ function applyVideo(){ G.opt=G.opt||{sfx:true,bgm:true};   // 그래픽 품질 =
   const q=(G.opt.quality==='saver')?'saver':'high';
   segOn('seg-q', q);
   const qh=document.getElementById('qHint'); if(qh){
-    qh.textContent = q==='saver' ? '절전모드 — 오토배틀 전장만 해상도·이펙트를 낮춰 배터리 절약'
-      : '고화질 — 오토배틀 전장을 더 선명하게(건설지·다른 화면엔 영향 없음)';
+    // ⚠ 문구는 실제 동작과 같아야 한다 — 고화질은 이제 **모든 3D**(건물·유닛)를 화면 해상도 그대로 그린다(90-m3d `m3dPR` · 2026-12-08).
+    qh.textContent = q==='saver' ? '절전모드 — 3D 해상도를 낮춰 배터리 절약(오토배틀 전장은 이펙트도 줄입니다)'
+      : '고화질 — 건물·유닛을 화면 해상도 그대로 또렷하게(뜨거워지면 절전으로)';
     qh.classList.toggle('save', q==='saver'); }
   // ⚠ 기본값 판정을 fxLevel()과 맞춰야 한다. 예전엔 여기서만 `G.opt.fx!=='full'`로 봐서
   //    fx가 아직 없는 새 프로필이면 설정을 한 번 여는 것만으로 body.lite(그림자·블러 전부 제거)가

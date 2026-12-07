@@ -156,6 +156,120 @@ const FLOOR_IMG_RECT={x:0.058, y:0.338, w:0.885, h:0.273};
 function drawSlabDirect(ctx,W,H){ if(!slabImgReady()) return false;
   const {bw,bh,ox,oy}=geom(W,H);
   ctx.drawImage(SLAB_IMG, ox, oy, bw, bh); return true; }
+/* ══ 🔷 네모네모 판 — 공허에 뜬 석판 섬 (2026-12-08) ═══════════════════════════════════════
+ *   사용자 ①: 「각 유즈맵도 이 스타일(캠프의 마름모 바닥·지형)에 맞춰 — 네모네모 디펜스는 실제 스타크래프트 맵을 찾아 그 디자인과 어울리게」.
+ *   사용자 ②: 「너무 똑같이 따라할 필요는 없고 **우리 스타일에 맞춰서 좀 더 적절하고 자연스러운 맵의 형태**를 띄도록」.
+ *   조사(ART.md §12-7)에서 남긴 것은 **뼈대 셋**뿐이다: 공허에 뜬 석판 · 둘레를 도는 어두운 길 · 한가운데 내 색 표지.
+ *   ①에서 그대로 옮겼던 것(곧은 사각 테 · 체커 띠 · 붉은 용암 네온)은 걷었다 — 캠프와 한 세계로 안 읽히고 「판때기」로 보였다.
+ *   지금 판은 **캠프 지형의 어휘**로만 그린다:
+ *     · 섬 = 바닥 무늬의 **작은 판(마름모 칸)** 의 합집합 → 가장자리가 톱니이고, 위·아래 변은 완만하게 들쭉날쭉하다(자리는 해시).
+ *     · 절벽 = 남쪽을 보는 변을 수직으로 내린 앞면(남동 면은 볕 · 남서 면은 그늘 — 24-terrain 절벽과 같은 규칙) · 북쪽 변에 밝은 테.
+ *     · 길 = 적이 도는 선(둘레)에서 ±E 안에 든 칸 — 갈라진 암반을 어둡게 눌렀다(칸 단위라 길 가장자리도 톱니다).
+ *     · 포장 판 = 캠프의 「붓」과 같은 것: 가운데 터 + 값 노이즈로 흩은 덩어리 · 턱은 CAMP_PATCH_LIP.
+ *   ⭐ **geom() 은 안 건드린다** — 적이 도는 선(posAt)·유닛 영역(innerBounds)은 그대로이고, 섬이 그 선을 통째로 덮는다(스모크가 잰다).
+ *   ⭐ 줌이 걸린 ctx 에 **매 프레임 직접** 그린다(캐시를 거치면 확대할 때 해상도가 죽는다). 경로는 판 크기가 같으면 한 번만 만든다(_nemoBake).
+ *   ⚠ 타일이 아직 안 왔으면 false — 그때만 옛 통짜 그림(`drawSlabDirect`)이 대신 선다(그래서 839KB 그림은 평소에 받지 않는다).
+ *   ⛔ `Math.random`·시간 금지(프레임마다 바뀐다 — 자리는 전부 `hsh`) · ⛔ 붉은색을 판에 넣지 말 것(적·스폰 포탈의 색이다). */
+const TILE_PLATE_ISO=new Image(); TILE_PLATE_ISO.src='assets/tiles/camp_plate_iso.webp';
+const TILE_ROCK_ISO=new Image(); TILE_ROCK_ISO.src='assets/tiles/camp_rock_iso.webp';   // 길 — 갈라진 암반을 어둡게 눌러 쓴다(없으면 석판을 누르기만 한다)
+const NEMO_TILE_K=4.6;     // 판 가로에 타일 몇 장 — 큰 판(마름모) 한 장이 유닛 하나쯤의 자리가 된다
+const NEMO_ROAD=0.034;     // 길의 반폭(판 가로 대비) — 적이 도는 선의 안팎으로 이만큼
+const NEMO_FACE=0.042;     // 떠 있는 섬의 두께(판 가로 대비) — 남쪽 변 아래로 보이는 앞면
+const NEMO_EDGE=2.4;       // 아래 가장자리가 길 밖으로 더 나가는 폭(작은 판 높이의 배수 · 0~이 값 사이를 완만하게 오간다)
+const NEMO_EDGE_TOP=0.8;   // 위 가장자리는 조금만 — 바로 위 공허에 포탑 발판이 떠 있다(더 나가면 발판이 섬에 얹힌 상자로 보인다 · 스모크가 간격을 잰다)
+const NEMO_PATCH=0.6;      // 포장 판 덩어리의 문턱(값 노이즈 0~1) — 낮추면 포장이 늘어난다
+const NEMO_SEED=7;         // 가장자리·덩어리 자리의 씨앗(바꾸면 섬 모양이 바뀐다 · 판마다 같아야 하므로 상수)
+const NEMO_COL={ face:'#15171c', faceLit:'#23262d', faceFoot:'rgba(0,0,0,.42)', rim:'rgba(214,226,244,.26)',
+  roadDim:'rgba(9,11,15,.56)', shade:'rgba(0,0,0,.46)', hi:'rgba(255,255,255,.34)', mid:'rgba(255,255,255,.16)', dim:'rgba(8,10,14,.12)',
+  mark:'rgba(226,236,252,.42)', padTop:'#2e323a' };
+let _nemoBake=null;   // 섬·길·포장 판의 경로 묶음(판 크기가 같으면 다시 안 만든다)
+function nemoBoardGeo(W,H){ const g=geom(W,H), E=g.bw*NEMO_ROAD, T=g.bw/NEMO_TILE_K, S=T/4;
+  return { ox:g.ox, oy:g.oy, bw:g.bw, bh:g.bh, E:E, T:T, S:S, h:S/2, cx:g.ox+g.bw/2, cy:g.oy+g.bh/2, face:g.bw*NEMO_FACE }; }
+/* 경로 굽기 — 칸은 바닥 무늬의 **작은 판**(가로 2h · 세로 h · h=S/2)이고 원점은 판 한가운데다.
+ *   칸 (i,j) 의 꼭짓점: 위 (i,j) · 오른쪽 (i+1,j) · 아래 (i+1,j+1) · 왼쪽 (i,j+1) — 이웃은 남동 (i+1,j) · 남서 (i,j+1) · 북동 (i,j-1) · 북서 (i-1,j).
+ *   📐 좌우 여백 mX = h+4: 톱니의 골이 적의 선보다 4px 넘게 바깥에 남고(적이 공허 위를 안 지난다), 이빨 끝은 화면 안에 남는다(좌우 우주가 28px 뿐이다). */
+function nemoBoardBake(B){
+  const key=[B.bw.toFixed(2),B.bh.toFixed(2),B.cx.toFixed(2),B.cy.toFixed(2)].join('|');
+  if(_nemoBake && _nemoBake.key===key) return _nemoBake;
+  const h=B.h, E=B.E, x1=B.ox, y1=B.oy, x2=B.ox+B.bw, y2=B.oy+B.bh, K=(i,j)=>i+','+j;
+  const X=(p,q)=>B.cx+(p-q)*h, Y=(p,q)=>B.cy+(p+q)*h/2;
+  const sm=f=>f*f*(3-2*f), r2=(a,b,s)=>hsh(a,b,NEMO_SEED+s);
+  const n1=(t,s)=>{ const a=Math.floor(t), u=sm(t-a); return r2(a,1,s)*(1-u)+r2(a+1,1,s)*u; };                               // 1차원 값 노이즈 — 가장자리
+  const n2=(x,y)=>{ const a=Math.floor(x), b=Math.floor(y), u=sm(x-a), v=sm(y-b);                                              // 2차원 값 노이즈 — 포장 덩어리
+    return (r2(a,b,5)*(1-u)+r2(a+1,b,5)*u)*(1-v)+(r2(a,b+1,5)*(1-u)+r2(a+1,b+1,5)*u)*v; };
+  // 적의 선(둘레 사각)까지의 거리 — 밖이면 양수(dx,dy 도 함께) · 안이면 가장 가까운 변까지
+  const dist=(x,y)=>{ const dx=Math.max(x1-x,0,x-x2), dy=Math.max(y1-y,0,y-y2); return { dx:dx, dy:dy, d:(dx||dy)?Math.hypot(dx,dy):Math.min(x-x1,x2-x,y-y1,y2-y) }; };
+  // ① 섬·길 — 칸 중심으로 가른다
+  const land=new Set(), road=new Set(), mX=h+4, n=Math.ceil((B.bw/2+B.bh)/h)+8;
+  for(let i=-n;i<=n;i++) for(let j=-n;j<=n;j++){ const mx=X(i+0.5,j+0.5), my=Y(i+0.5,j+0.5), q=dist(mx,my);
+    if(q.dx||q.dy){ const up=my<y1, mY=E+(up?0:h)+n1(mx/(h*5), up?1:2)*h*(up?NEMO_EDGE_TOP:NEMO_EDGE);   // 위·아래는 자리마다 다른 만큼 더 나간다(위는 조금만)
+      if(q.dx>mX || q.dy>mY || q.dx/mX+q.dy/mY>1.4) continue; }                        // 마지막 항 = 모서리 모따기(적의 선 모서리는 dx=dy=0 이라 안 깎인다)
+    land.add(K(i,j)); if(q.d<=E) road.add(K(i,j)); }
+  const cell=(P,i,j)=>{ P.moveTo(X(i,j),Y(i,j)); P.lineTo(X(i+1,j),Y(i+1,j)); P.lineTo(X(i+1,j+1),Y(i+1,j+1)); P.lineTo(X(i,j+1),Y(i,j+1)); P.closePath(); };
+  const drop=(P,ax,ay,bx,by,t)=>{ P.moveTo(ax,ay); P.lineTo(bx,by); P.lineTo(bx,by+t); P.lineTo(ax,ay+t); P.closePath(); };   // 변을 수직으로 내린 면
+  const landP=new Path2D(), roadP=new Path2D(), faceR=new Path2D(), faceL=new Path2D(), foot=new Path2D(), rim=new Path2D(), F=B.face;
+  land.forEach(k=>{ const a=k.split(','), i=+a[0], j=+a[1]; cell(landP,i,j); if(road.has(k)) cell(roadP,i,j);
+    if(!land.has(K(i+1,j))){ drop(faceR,X(i+1,j),Y(i+1,j),X(i+1,j+1),Y(i+1,j+1),F); foot.moveTo(X(i+1,j),Y(i+1,j)+F); foot.lineTo(X(i+1,j+1),Y(i+1,j+1)+F); }   // 남동 면 — 볕
+    if(!land.has(K(i,j+1))){ drop(faceL,X(i+1,j+1),Y(i+1,j+1),X(i,j+1),Y(i,j+1),F); foot.moveTo(X(i+1,j+1),Y(i+1,j+1)+F); foot.lineTo(X(i,j+1),Y(i,j+1)+F); }   // 남서 면 — 그늘
+    if(!land.has(K(i,j-1))){ rim.moveTo(X(i,j),Y(i,j)); rim.lineTo(X(i+1,j),Y(i+1,j)); }                                         // 북동 변 — 밝은 테
+    if(!land.has(K(i-1,j))){ rim.moveTo(X(i,j+1),Y(i,j+1)); rim.lineTo(X(i,j),Y(i,j)); } });                                     // 북서 변
+  // ② 포장 판 — 큰 판(작은 판 2×2) 단위. 가운데 터(4×4)는 늘 깔고, 나머지는 값 노이즈가 문턱을 넘는 자리. 길은 안 덮는다.
+  const on=new Set(), m=Math.ceil(n/2), XB=(p,q)=>X(2*p,2*q), YB=(p,q)=>Y(2*p,2*q);
+  for(let I=-m;I<=m;I++) for(let J=-m;J<=m;J++){
+    if(!((I>=-2&&I<=1&&J>=-2&&J<=1) || n2(I/3.1,J/3.1)>NEMO_PATCH)) continue;
+    let ok=true; for(const c of [[I,J],[I+1,J],[I+1,J+1],[I,J+1]]){ const q=dist(XB(c[0],c[1]),YB(c[0],c[1])); if(q.dx||q.dy||q.d<E+3){ ok=false; break; } }
+    if(ok) on.add(K(I,J)); }
+  const fill=new Path2D(), sh=new Path2D(), hi=new Path2D(), mid=new Path2D(), L=(typeof CAMP_PATCH_LIP!=='undefined')?CAMP_PATCH_LIP:1.2;
+  on.forEach(k=>{ const a=k.split(','), I=+a[0], J=+a[1];
+    fill.moveTo(XB(I,J),YB(I,J)); fill.lineTo(XB(I+1,J),YB(I+1,J)); fill.lineTo(XB(I+1,J+1),YB(I+1,J+1)); fill.lineTo(XB(I,J+1),YB(I,J+1)); fill.closePath();
+    // 턱 — 캠프의 붓 판과 같은 어휘: 덩어리의 바깥 변에만(남쪽 두 변은 얇은 옆면 · 북동 변은 볕 · 북서 변은 옅은 테)
+    if(!on.has(K(I+1,J))) drop(sh,XB(I+1,J),YB(I+1,J),XB(I+1,J+1),YB(I+1,J+1),L);
+    if(!on.has(K(I,J+1))) drop(sh,XB(I+1,J+1),YB(I+1,J+1),XB(I,J+1),YB(I,J+1),L);
+    if(!on.has(K(I,J-1))){ hi.moveTo(XB(I,J),YB(I,J)); hi.lineTo(XB(I+1,J),YB(I+1,J)); }
+    if(!on.has(K(I-1,J))){ mid.moveTo(XB(I,J+1),YB(I,J+1)); mid.lineTo(XB(I,J),YB(I,J)); } });
+  _nemoBake={ key:key, cells:land.size, roads:road.size, n:on.size, land:landP, road:roadP, faceR:faceR, faceL:faceL, foot:foot, rim:rim, fill:fill, sh:sh, hi:hi, mid:mid };
+  return _nemoBake; }
+function nemoPat(ctx,img,B){ const p=ctx.createPattern(img,'repeat'); if(p&&p.setTransform){ const k=B.T/img.naturalWidth; p.setTransform(new DOMMatrix([k,0,0,k,B.cx,B.cy])); } return p; }
+// 고정 구조물 자리의 발판 — 공허에 뜬 작은 마름모 판(x,y = 윗면 중심 · rw = 가로 반폭 · th = 두께). 섬과 같은 면 색을 쓴다.
+function nemoPad(ctx,x,y,rw,th){ const rh=rw/2, C=NEMO_COL;
+  ctx.fillStyle=C.faceLit; ctx.beginPath(); ctx.moveTo(x-rw,y); ctx.lineTo(x,y+rh); ctx.lineTo(x+rw,y); ctx.lineTo(x+rw,y+th); ctx.lineTo(x,y+rh+th); ctx.lineTo(x-rw,y+th); ctx.closePath(); ctx.fill();
+  ctx.fillStyle=C.face; ctx.beginPath(); ctx.moveTo(x-rw,y); ctx.lineTo(x,y+rh); ctx.lineTo(x,y+rh+th); ctx.lineTo(x-rw,y+th); ctx.closePath(); ctx.fill();   // 남서 면이 더 어둡다
+  ctx.fillStyle=C.padTop; ctx.beginPath(); ctx.moveTo(x,y-rh); ctx.lineTo(x+rw,y); ctx.lineTo(x,y+rh); ctx.lineTo(x-rw,y); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle=C.rim; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(x-rw,y); ctx.lineTo(x,y-rh); ctx.lineTo(x+rw,y); ctx.stroke(); }
+function drawNemoBoard(ctx,W,H){
+  if(!(TILE_ISO.complete&&TILE_ISO.naturalWidth&&TILE_PLATE_ISO.complete&&TILE_PLATE_ISO.naturalWidth)) return false;
+  const B=nemoBoardGeo(W,H), C=NEMO_COL, K=nemoBoardBake(B);
+  ctx.save(); ctx.lineJoin='round';
+  // 🛰 고정 구조물 자리 — 섬 위·아래 공허에 뜬 작은 발판(자리는 FIXED_SLOTS 그대로)
+  if(typeof FIXED_IDS!=='undefined') for(const id of FIXED_IDS) for(const q of (FIXED_SLOTS[id]||[])) nemoPad(ctx,q.x*W,q.y*H+B.T*0.10,B.T*0.36,B.face*0.6);
+  // ① 절벽 앞면 — 남쪽을 보는 변을 수직으로 내린다(남동 = 볕 · 남서 = 그늘) · 발치는 한 줄 더 어둡게
+  ctx.fillStyle=C.face; ctx.fill(K.faceL); ctx.fillStyle=C.faceLit; ctx.fill(K.faceR);
+  ctx.strokeStyle=C.faceFoot; ctx.lineWidth=1.2; ctx.stroke(K.foot);
+  // ② 섬 윗면 — 석판(유닛이 서는 면)
+  ctx.fillStyle=nemoPat(ctx,TILE_ISO,B)||'#3a3b3e'; ctx.fill(K.land);
+  ctx.fillStyle=C.dim; ctx.fill(K.land);
+  // ③ 길 — 적이 도는 자리. 갈라진 암반을 어둡게 눌러 「닳은 길」로 읽힌다(윗면과 같은 높이 — 턱이 없다)
+  if(TILE_ROCK_ISO.complete&&TILE_ROCK_ISO.naturalWidth){ ctx.fillStyle=nemoPat(ctx,TILE_ROCK_ISO,B); ctx.fill(K.road); }
+  ctx.fillStyle=C.roadDim; ctx.fill(K.road);
+  // ④ 포장 판 덩어리 — 캠프의 붓과 같은 턱·테
+  ctx.fillStyle=C.shade; ctx.fill(K.sh);
+  ctx.fillStyle=nemoPat(ctx,TILE_PLATE_ISO,B)||'#7d848f'; ctx.fill(K.fill);
+  ctx.lineWidth=1.1; ctx.strokeStyle=C.hi; ctx.stroke(K.hi); ctx.strokeStyle=C.mid; ctx.stroke(K.mid);
+  // ⑤ 섬의 북쪽 가장자리 — 밝은 테(절벽 규칙: 테 > 윗면)
+  ctx.lineWidth=1; ctx.strokeStyle=C.rim; ctx.stroke(K.rim);
+  // ⑥ 정중앙 표지 — 내 자리(가는 마름모 테 + 모서리 꺾쇠 + 내 색 불빛). 캠프의 「다음 표적」 꺾쇠와 같은 어휘다.
+  { const S=B.S, cx=B.cx, cy=B.cy, rw=2*S, rh=S, col=(typeof PLAYER_VIEW_COLORS!=='undefined'&&PLAYER_VIEW_COLORS[(typeof myPlayerNum==='number'?myPlayerNum:1)-1])||'#4570d3';
+    ctx.lineJoin='miter'; ctx.strokeStyle=C.mark; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(cx,cy-rh); ctx.lineTo(cx+rw,cy); ctx.lineTo(cx,cy+rh); ctx.lineTo(cx-rw,cy); ctx.closePath(); ctx.stroke();
+    ctx.lineWidth=2; ctx.strokeStyle='rgba(226,236,252,.7)'; const c=0.26;
+    for(const [sx,sy] of [[0,-1],[1,0],[0,1],[-1,0]]){ const px=cx+sx*rw, py=cy+sy*rh; ctx.beginPath();
+      if(sx===0){ ctx.moveTo(px-rw*c,py-sy*rh*c); ctx.lineTo(px,py); ctx.lineTo(px+rw*c,py-sy*rh*c); }
+      else      { ctx.moveTo(px-sx*rw*c,py-rh*c); ctx.lineTo(px,py); ctx.lineTo(px-sx*rw*c,py+rh*c); }
+      ctx.stroke(); }
+    const g=ctx.createRadialGradient(cx,cy,0,cx,cy,rw*0.9); g.addColorStop(0,hexA(col,0.5)); g.addColorStop(1,hexA(col,0));
+    ctx.save(); ctx.translate(cx,cy); ctx.scale(1,0.5); ctx.translate(-cx,-cy); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,rw*0.9,0,6.2832); ctx.fill(); ctx.restore();
+    ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(cx,cy-rh*0.2); ctx.lineTo(cx+rw*0.2,cy); ctx.lineTo(cx,cy+rh*0.2); ctx.lineTo(cx-rw*0.2,cy); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+  return true; }
 function tilesReady(){ return [TILE_BAD,TILE_ASH,TILE_SPACE].every(t=>t.complete&&t.naturalWidth); }
 function mkPat(ctx,img,tile){ const p=ctx.createPattern(img,'repeat'); if(p&&p.setTransform){const s=tile/img.naturalWidth;p.setTransform(new DOMMatrix([s,0,0,s,0,0]));} return p; }
 // 깊은 우주 비네팅 + 은은한 성운 — 별 타일 반복감을 줄이고 가장자리를 어둡게
@@ -374,7 +488,7 @@ function drawMain(cvId){ const {ctx,W,H}=setup(cvId||'cvMain');
   if(_floorW!==W||_floorH!==H||!_floorReady){ _floorReady=buildFloor(W,H); _floorW=W;_floorH=H; }
   if(_floorReady) ctx.drawImage(_floorCv,0,0,W,H);
   else bg(ctx,W,H,'#0a0c16','#03040a');   // 타일 로딩 전 폴백(우주)
-  drawSlabDirect(ctx,W,H);   // ⭐ 판은 캐시 밖에서 원본으로 — 줌해도 해상도가 안 죽는다(위 SLAB_IMG 설명)
+  if(!drawNemoBoard(ctx,W,H)) drawSlabDirect(ctx,W,H);   // ⭐ 판은 캐시 밖에서 직접 — 줌해도 해상도가 안 죽는다 · 🔷 마름모 타일 판(2026-12-08)이 주인이고 옛 통짜 그림은 타일이 오기 전의 대역이다
   drawFixedSlots(ctx,W,H);  // 고정 구조물 자리(빈칸=잠금)
   // ── 스폰 포탈(닫힌 장치 — '열리기 전' 느낌의 어두운 차원문) ──
   drawSpawnPortal(ctx,ox,oy);
