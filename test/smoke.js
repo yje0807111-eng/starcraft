@@ -7786,13 +7786,14 @@ async function groupLobby(){
         assert(ph.classList.contains('tileFloor'),'던전 '+k+' 에 .tileFloor 가 안 걸렸다 — 타일이 반복 안 된다');
         const st=getComputedStyle(document.querySelector('#cstMain .bmapFloor'),'::before');
         // ⚠ `'no-repeat'.indexOf('repeat')` 는 **3 이다** — 부분 문자열로 재면 반복을 꺼도 통과한다(주입 시험에서 걸렸다)
-        assert(!/no-repeat/.test(st.backgroundRepeat) && /repeat/.test(st.backgroundRepeat),
-          '타일인데 반복이 아니다: '+st.backgroundRepeat);
+        //   🪨 2026-12-08: 바닥 층이 둘이다(자원 구역 그림 + 타일) — 타일은 **마지막 층**이라 그 층만 본다.
+        const _last=v=>String(v).split(',').pop().trim();
+        assert(_last(st.backgroundRepeat)==='repeat','타일인데 반복이 아니다: '+st.backgroundRepeat);
         /* ⛔ **격자 한 칸(≈8px)에 맞추지 말 것** — 1024 짜리 그림이 뭉개져 흙은 갈색 단색,
          *   금속은 회색 덩어리가 된다(2026-09-10 실측).
          * 🔷 2026-12-07: 크기는 **칸이 정한다** — 타일 한 장 = 가로 여덟 칸(큰 판 = 건물 4×4칸).
          *   사용자가 「바닥 무늬를 줄인다」를 골랐다(옛 하한 100px 은 그래서 내려갔다). */
-        const px=parseFloat(st.backgroundSize), want8=CAMP_ISO_TILE*_techCW()*document.getElementById('cstMain').offsetWidth;
+        const px=parseFloat(_last(st.backgroundSize)), want8=CAMP_ISO_TILE*_techCW()*document.getElementById('cstMain').offsetWidth;
         assert(Math.abs(px-want8)<0.6,'타일 한 장이 여덟 칸이 아니다('+px+'px · 칸 기준 '+want8.toFixed(2)+'px) — 판 경계가 배치 칸과 어긋난다');
         assert(px>=40,'타일 반복이 너무 작다('+px+'px) — 무늬가 통째로 뭉갠다'); }
       // 🌑 톤 낮추기(.60)는 **그림 한 장** 용이다 — 이미 어두운 타일에 걸면 검은 여백이 된다
@@ -7834,7 +7835,24 @@ async function groupLobby(){
       assert(st.content!=='none','붓 층(::after)이 안 그려진다');
       assert(/svg/.test(st.webkitMaskImage||st.maskImage||''),'붓 층에 마스크가 없다 — 붓 타일이 바닥 전체를 덮는다'); }
     campEnterDungeon(0); campSkin();
-    return '씨앗 결정적 · 기지 터 · 집+던전 1~3 붓 층·마스크 ok';
+    // 📏 **턱은 낮다**(2026-12-08 사용자: 「판이 높아 보인다 — 바닥이랑 약간만 차이 나게」) — 옆면이 2px 를 넘으면 「올려놓은 판」으로 읽힌다
+    assert(CAMP_PATCH_LIP<=2,'붓 판의 턱이 '+CAMP_PATCH_LIP+'px 다 — 2px 를 넘으면 바닥에서 떠 보인다');
+    assert(CAMP_PATCH_EDGE.sh<=0.5 && CAMP_PATCH_EDGE.hi<=0.4,'턱의 옆면·밝은 테가 진하다 — 판이 다시 솟아 보인다');
+    // ⛏ **자원 구역** — 광맥 줄 밑의 그늘·부스러기 · 가스 둘레의 그을음·잔돌(그림일 뿐 게임 값이 아니다)
+    { const rows=[[{x:100,y:300},{x:130,y:304},{x:160,y:300}]], gs=[{x:60,y:200,r:17}];
+      const d1=campFloorDecoSvg(390,900,8.6,rows,gs,7), d2=campFloorDecoSvg(390,900,8.6,rows,gs,7);
+      assert(d1===d2,'같은 입력인데 자원 구역 그림이 다르다 — 난수를 쓰고 있다');
+      assert((d1.match(/<polyline/g)||[]).length===2,'광맥 줄의 띠가 둘(그늘·푸른 번짐)이 아니다');
+      assert((d1.match(/<ellipse/g)||[]).length===2,'가스 둘레가 둘(그을음·옅은 번짐)이 아니다');
+      assert((d1.match(/<path/g)||[]).length===3*CAMP_DECO.shard+CAMP_DECO.rock,'부스러기·잔돌 수가 표와 다르다 — 균열·분출공 같은 것이 되살아났다(조사: 버릴 것)');
+      assert(/filterUnits="userSpaceOnUse"/.test(d1),'블러 영역이 도형 상자 기준이다 — 가로로 누운 광맥 줄에서 띠가 잘린다');
+      ph._decoSig=''; campFloorDeco();
+      assert(/svg/.test(ph.style.getPropertyValue('--campDeco')||''),'자원 구역 그림(--campDeco)이 안 깔렸다');
+      const fl=document.querySelector('#cstMain .bmapFloor');
+      for(const pe of ['::before','::after']){ const im=getComputedStyle(fl,pe).backgroundImage; assert(/^url\("data:image\/svg/.test(im),'자원 구역이 바닥 '+pe+' 의 맨 위 층이 아니다 — 내 기지는 터(붓) 위 · 적 기지는 바탕 위라 양쪽에 깔아야 한다'); }
+      const sg=ph._decoSig, v0=ph.style.getPropertyValue('--campDeco'); campFloorDeco();
+      assert(ph._decoSig===sg && ph.style.getPropertyValue('--campDeco')===v0,'자원 구역을 프레임마다 다시 만든다'); }
+    return '씨앗 결정적 · 기지 터 · 집+던전 1~3 붓 층·마스크 · 턱 '+CAMP_PATCH_LIP+'px · 자원 구역 ok';
   });
   await step('캠프: 건물·유닛 각도 — 바닥 타일(2:1 마름모)에 앉힌다', async()=>{
     skipIf(typeof m3dBuildView!=='function','건물 각도 훅 없음');
@@ -9400,7 +9418,46 @@ async function groupLobby(){
         campTerrGen(campDgN(), (seed ^ 0x5bf03635) >>> 0);   // 남의 씨앗으로 한 번
         campTerrGen(campDgN(), seed);                        // 원래 씨앗으로 되돌린다
         assert(sig()===a,'같은 씨앗인데 지형이 다르다 — Math.random 이 섞였거나 생성기가 안 비우고 쌓는다'); }
-      return CAMPT.cols+'x'+CAMPT.rows+' 마름모 칸 · 고지 '+hi+' · 벽 '+wall+' · 오르막 '+ramp+'칸 · 한 번만 구웠다';
+      // ⑦ 🧰 **지형 부품 표**(2026-12-08 사용자: 「따로 말하지 않은 지형·칸·요소도 바로 만들 수 있게 저장」) — 요소 = 표 한 줄 · 놓기 = campTerrPlace 하나
+      { const T=CAMPT, kinds=Object.keys(TERR_KIT);
+        assert(kinds.length>=14,'지형 부품이 '+kinds.length+'종뿐이다(14종: 벽·난간·기둥·암반 / 구덩이·물 / 다리 / 길·경고 띠·표지 판·환기구·표지등·그을음·잔해)');
+        for(const k of kinds) assert(typeof TERR_KIT[k].draw==='function','부품 '+k+' 에 그림(draw)이 없다');
+        for(const k of ['wall','fence','pillar','rock','pit','water']) assert(TERR_KIT[k].block===1,'부품 '+k+' 가 길을 안 막는다');
+        assert(TERR_KIT.bridge.block===0,'다리가 길을 뚫지 않는다(block 0)');
+        for(const k of ['road','hazard','pad','vent','light','scorch','rubble']) assert(TERR_KIT[k].block==null,'바닥 장식 '+k+' 가 통행을 건드린다');
+        // 재질 세 벌 — 키가 하나라도 빠지면 그 던전에서 굽다가 죽는다(색이 undefined)
+        for(const d of [1,2,3]){ const K=TERR_SKIN[d]; assert(K,'스킨 '+d+' 이 없다');
+          for(const q of ['face','face2','line','lip','seam']) assert(K.hi[q],'스킨 '+d+' 절벽 색 '+q+' 가 없다');
+          for(const q of ['top','inset','face','face2','edge','line','lip','seam']) assert(K.wall[q],'스킨 '+d+' 벽 색 '+q+' 가 없다');
+          assert(K.step.length===TERR_RAMP_STEPS && K.rise.length===2,'스킨 '+d+' 계단 색이 단 수('+TERR_RAMP_STEPS+')·챌판 둘과 안 맞는다'); }
+        assert(T.blobs.length && T.blobs.every(b=>b.k==='wall'),'생성기의 벽이 부품 표(campTerrPlace)로 안 놓였다');
+        assert(campTerrPlace('없는것',0,0,1,1)===null,'표에 없는 이름을 놓았다');
+        // 저지의 빈 3×3 자리 하나 — 레인 안 · 벽·고지·오르막 아님
+        const m=campTerrMask(); let sx=-1, sy=-1;
+        for(let y=T.rows-4;y>2&&sx<0;y--) for(let x=2;x<T.cols-4;x++){ let ok=true;
+          for(let j=-1;j<4&&ok;j++) for(let i=-1;i<4;i++){ const q=(y+j)*T.cols+x+i; if(m[q]||T.h[q]||T.r[q]||T.w[q]){ ok=false; break; } }
+          if(ok){ sx=x; sy=y; break; } }
+        assert(sx>=0,'부품을 놓아 볼 빈 자리가 없다');
+        const at=(x,y)=>T.w[y*T.cols+x], n0=T.props.length, pa0=(T.bake||campTerrBake()).paths.length;
+        const pit=campTerrPlace('pit',sx,sy,3,3);
+        assert(pit&&pit.k==='pit'&&T.props.length===n0+1,'놓은 요소가 목록(T.props)에 안 들었다');
+        let bl=0; for(let j=0;j<3;j++) for(let i=0;i<3;i++) bl+=at(sx+i,sy+j); assert(bl===9,'구덩이가 9칸을 안 막았다: '+bl);
+        assert(T.bake===null && T._flow===null,'요소를 놓았는데 그림·흐름장을 다시 만들지 않는다');
+        assert(campTerrMask()[(sy+1)*T.cols+sx+1]===1,'구덩이 칸이 통행 표에서 안 막혔다');
+        campTerrPlace('bridge',sx+1,sy,1,3);
+        for(let j=0;j<3;j++) assert(at(sx+1,sy+j)===0,'다리를 놓았는데 그 칸이 안 열렸다');
+        assert(at(sx,sy+1)===1 && at(sx+2,sy+1)===1,'다리가 옆 칸까지 열었다');
+        const w0=Array.from(T.w).join('');
+        for(const k of ['road','hazard','pad','vent','light','scorch','rubble']) campTerrPlace(k,sx,sy,2,2);
+        assert(Array.from(T.w).join('')===w0,'바닥 장식이 통행 표를 바꿨다');
+        for(const k of ['wall','fence','pillar','rock','water']) campTerrPlace(k,sx,sy,2,2);     // 전 종류를 한 번씩 올려 굽는다 — 그림이 죽으면 여기서 던진다
+        const bk=campTerrBake(); assert(bk && bk.paths.length>pa0,'요소를 놓았는데 구운 그림이 안 늘었다: '+pa0+' → '+(bk&&bk.paths.length));
+        T.bake=null;
+        // 되돌린다 — 놓은 것은 씨앗 생성물이 아니라 다시 파면 사라진다(그 약속도 함께 잰다)
+        const seed=C.foeSeed||1; campTerrGen(campDgN(), seed);
+        assert(CAMPT.props.length===0,'지형을 다시 팠는데 놓은 요소가 남았다 — 생성기가 props 를 안 비운다');
+        assert(campTerrConnected(),'부품 검사 뒤에 길이 막힌 채 남았다'); }
+      return CAMPT.cols+'x'+CAMPT.rows+' 마름모 칸 · 고지 '+hi+' · 벽 '+wall+' · 오르막 '+ramp+'칸 · 한 번만 구웠다 · 부품 '+Object.keys(TERR_KIT).length+'종';
     } finally { C.dg=back.dg; campBattleClose(); campFogSync(); campTerrDraw(); campBarReset(); }
   });
 

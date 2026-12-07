@@ -39,6 +39,15 @@ await sleep(2000);
 
 // 🏕 집(캠프) — 바닥 타일의 주 무대다
 await pg.screenshot({path:path.join(OUT,'camp-terr-home.png')});
+// 🪨 자원 구역(광맥 줄·가스 둘레의 바닥) — 얼룩·부스러기는 작아서 **당겨서** 본다(같은 화면을 3배로 다시 찍는다)
+{ const r=await pg.evaluate(()=>{ const q=s=>[...document.querySelectorAll(s)].map(e=>e.getBoundingClientRect());
+    const all=q('#cstMain .bMineral').concat(q('#cstMain .bGasZone')); if(!all.length) return null;
+    const x0=Math.min(...all.map(r=>r.left)), x1=Math.max(...all.map(r=>r.right)), y0=Math.min(...all.map(r=>r.top)), y1=Math.max(...all.map(r=>r.bottom));
+    return { x:Math.max(0,x0-24), y:Math.max(0,y0-30), width:Math.min(innerWidth,x1+24)-Math.max(0,x0-24), height:(y1+34)-Math.max(0,y0-30),
+             deco:(document.getElementById('phone').style.getPropertyValue('--campDeco')||'').length }; });
+  if(r){ console.log('자원 구역 그림: '+r.deco+'자'); await pg.setViewport({width:390,height:844,deviceScaleFactor:4});
+    await pg.screenshot({path:path.join(OUT,'camp-terr-res.png'), clip:{x:r.x,y:r.y,width:r.width,height:r.height}});
+    await pg.setViewport({width:390,height:844,deviceScaleFactor:2}); await sleep(400); } }
 // 🏰 던전 1 로 들어간다 — 지형은 던전에서만 켜진다(집은 평지다)
 //   ⚠ 병력이 0 이면 **한 프레임 만에 전멸 판정**이 나 캠프로 되돌아간다(19-camp _wiped).
 //     지형을 보는 것이 목적이므로, 전장이 열린 뒤 **전투 단계만 멈춘다**(게임 코드는 안 고친다).
@@ -127,6 +136,34 @@ const bake=await pg.evaluate(()=>{ try{
 if(bake.indexOf('ERR:')===0) console.error('⛔ 구운 그림을 못 꺼냈다 — '+bake);
 else { fs.writeFileSync(path.join(OUT,'camp-terr-bake.png'), Buffer.from(bake.split(',')[1],'base64'));
   console.log('구운 그림: '+(bake.length/1024|0)+'KB'); }
+
+// ⑦ 🧰 **지형 부품 견본 시트** — 부품 표(24-terrain `TERR_KIT`)의 요소를 전부 통로에 늘어놓고 찍는다.
+//   순서(왼→오 · 위→아래)는 ART.md §18-11 의 표와 같다. 통행 표가 실제로 바뀌는지도 같이 센다.
+const kit=await pg.evaluate(()=>{ try{
+  const T=CAMPT, f=G.tech.fog; if(f) f.on=false;
+  if(CAMPB){ CAMPB.me.units.forEach(u=>{u.dead=true;}); CAMPB.ai.units.forEach(u=>{u.dead=true;}); }
+  T.blobs=[]; T.props=[]; T.w.fill(0);
+  const u0=Math.round(_terrU(T,0.5,0.10)), v0=Math.round(_terrV(T,0.5,0.10));
+  const at=(r,c)=>[u0+(c-2)*3+(r-1)*4-1, v0-(c-2)*3+(r-1)*4-1];
+  const rows=[[['wall',3,2],['fence',4,1],['pillar',1,1],['rock',3,3],['rubble',3,3]],
+              [['pit',3,3],['water',4,3],['road',5,2],['hazard',3,3],['pad',3,3]],
+              [['vent',2,2],['light',1,1],['scorch',3,3],['pit',5,2],['water',2,5]]];
+  const names=[];
+  rows.forEach((row,r)=>row.forEach((q,c)=>{ const p=at(r,c); campTerrPlace(q[0],p[0],p[1],q[1],q[2]); names.push(q[0]);
+    if(r===1&&c===1) campTerrPlace('bridge',p[0]+1,p[1],2,3);          // 물을 건너는 다리
+    if(r===2&&c===3) campTerrPlace('bridge',p[0]+2,p[1],1,2);          // 구덩이를 건너는 좁은 다리
+    if(r===2&&c===4) campTerrPlace('bridge',p[0],p[1]+2,2,1); }));
+  let blocked=0; for(let i=0;i<T.w.length;i++) if(T.w[i]) blocked++;
+  const miss=Object.keys(TERR_KIT).filter(k=>names.indexOf(k)<0 && k!=='bridge');
+  const t=techViewT(); t.zoom=1.5; t.x=0.5; t.y=0.10;
+  return { n:names.length+3, kinds:Object.keys(TERR_KIT).length, blocked:blocked, miss:miss, conn:campTerrConnected() };
+}catch(e){ return { err:e.message }; } });
+console.log('부품 시트:', JSON.stringify(kit));
+await sleep(1100);
+{ const r=await pg.evaluate(()=>{ const m=document.getElementById('cstMain').getBoundingClientRect(); return { x:m.left, y:m.top+m.height*0.30, width:m.width, height:m.height*0.40 }; });
+  await pg.setViewport({width:390,height:844,deviceScaleFactor:4});
+  await pg.screenshot({path:path.join(OUT,'camp-terr-kit.png'), clip:r});
+  await pg.setViewport({width:390,height:844,deviceScaleFactor:2}); }
 
 if(errs.length) console.log('⚠ 페이지 오류:', errs.slice(0,5).join(' | '));
 console.log('찍었다 → docs/mock/camp-terr-*.png');

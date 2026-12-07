@@ -33,6 +33,16 @@
 const TERR_K    = 2;        // 지형 칸 = 배치 칸 2×2(바닥 무늬의 작은 판 · 화면 약 17×9px) — ⚠ 4(큰 판)는 레인 가로가 10칸뿐이라 벽이 길을 막는다
 const TERR_FACE = 0.0128;   // 절벽 앞면 높이(격자 gy) — 옛 값(네모 칸 × 0.62)과 같은 화면 높이
 const TERR_LIP  = 0.0019;   // 윗입술·발치 그늘의 두께(격자 gy)
+/* 🌒 **절벽·벽의 높이는 「명도 순서」가 말한다**(2026-12-08 사용자: 「오르막 계단·벽 구역을 그 게임 화면을 조사해서 개편」 · 조사 요지는 ART.md §18-10).
+ *   그 게임의 화면에서 확인한 규칙: **가장자리 테 > 고지 윗면 > 낮은 바닥** 순으로 밝다 · 수직 면은 **남쪽 변에만** 두껍고
+ *   북쪽 변은 실선 하나다 · 윤곽은 2:1 대각선 톱니다 · 밑동에 **뚜렷한 그림자는 없다**(낮은 땅이 어두운 것으로 높이를 낸다).
+ *   → 우리 그림: 윗면 가장자리에 밝은 띠(`TERR_RIM`)를 하나 더 얹어 순서를 세우고, 그림자는 **옅은 접지 그늘**로만 둔다.
+ *   ☀ 해는 오른쪽 위다(ART.md §18-8) → 그늘은 **왼쪽 아래(남서)** 로 눕는다: 남서를 보는 면(↘ 변) 밑에만 깔리고,
+ *     남동을 보는 면(↗ 변)은 볕을 받는 쪽이라 발치 선만 남는다. ⛔ 양쪽에 똑같이 깔지 말 것(광원이 사라진다) ·
+ *     ⛔ 진하게 올리지 말 것(.2 위 — 바닥에 검은 띠가 하나 더 생겨 절벽이 두 겹으로 읽힌다). */
+const TERR_SHADOW = 0.0085;  // 그림자 길이(격자 gy · 남서 대각선의 세로 몫)
+const TERR_SEAM   = 2;       // 절벽 앞면의 판 이음 간격(칸) — 이음이 있어야 「세운 판」으로 읽힌다(없으면 색 띠다)
+const TERR_RIM    = 0.0052;  // 고원 윗면 가장자리의 밝은 띠 폭(격자 gy) — 끝이 한 번 더 밝아야 「여기서 끊긴다」가 멀리서도 보인다
 
 // 🏔 적 고원의 **아래 끝** — 위쪽은 지도 끝까지 전부 고지다. 밑변은 이 줄에서 `TERR_EDGE_MAX` 줄까지 올라갔다 내려온다.
 //   ⛔ 여기서 새 줄을 정하지 말 것 — 23-camp-dungeon CAMP_FOE_ROW 와 한 몸이다.
@@ -80,7 +90,7 @@ function campTerrInit(wy0, wy1){
             r:new Uint8Array(n),   // 램프 0/1 — 고지이면서 아래에서 올라올 수 있는 칸
             w:new Uint8Array(n),   // 벽 0/1
             cx:new Float32Array(n), cy:new Float32Array(n),   // 칸 중심(격자 좌표)
-            dMin:-(W - 1), S:null, ramps:[], blobs:[], bake:null, sig:'' };
+            dMin:-(W - 1), S:null, ramps:[], blobs:[], props:[], bake:null, sig:'' };
   for(let ty = 0; ty < W; ty++) for(let tx = 0; tx < C; tx++){
     const I = i0 + (tx + 0.5) * K, J = j0 + (ty + 0.5) * K, i = ty * C + tx;
     T.cx[i] = (I - J) * cw / 2; T.cy[i] = top + (I + J) * ch / 4; }
@@ -97,7 +107,7 @@ function _terrPY(T, sg){ return T.top + (T.i0 + T.j0 + T.K * (sg + 1)) * T.ch / 
 function campTerrGen(dg, seed){
   const T = CAMPT; if(!T) return null;
   // 🧹 **비우고 시작한다** — 같은 지형에 두 번 부르면 램프·벽이 **쌓인다**(2026-09-11 실측: 램프 12 → 22 → 33).
-  T.h.fill(0); T.r.fill(0); T.w.fill(0); T.bake = null; T._blk = null; T._flow = null; T.ramps = []; T.blobs = [];
+  T.h.fill(0); T.r.fill(0); T.w.fill(0); T.bake = null; T._blk = null; T._flow = null; T.ramps = []; T.blobs = []; T.props = [];
   const R = campFoeRng((seed >>> 0) ^ 0x9E3779B9 ^ ((dg | 0) * 2654435761));
   const C = T.cols, W = T.rows, dMin = T.dMin, nD = C + W - 1, L = campTerrLane();
   /* 🏔 고원 — **위 끝에서** 밑변까지 통째로 고지다. 밑변은 화면 열 d 마다 「여기까지 고지」인 줄 S[d] 다.
@@ -155,8 +165,7 @@ function campTerrGen(dg, seed){
     const gx = L.x0 + 0.04 + R() * (L.x1 - L.x0 - 0.08), gy = TERR_WALL_ZONE.y0 + R() * (TERR_WALL_ZONE.y1 - TERR_WALL_ZONE.y0);
     const x0 = Math.floor(_terrU(T, gx, gy)) - (bw >> 1), y0 = Math.floor(_terrV(T, gx, gy)) - (bh >> 1);
     if(!free(x0, y0, bw, bh)) continue;
-    for(let y = y0; y < y0 + bh; y++) for(let x = x0; x < x0 + bw; x++) T.w[y * C + x] = 1;
-    T.blobs.push({ x:x0, y:y0, w:bw, h:bh }); break; }
+    campTerrPlace('wall', x0, y0, bw, bh); break; }                               // 🧰 부품 표로 놓는다(아래 「지형 부품」)
   // 🚧 **길이 막히면 안 된다** — 릴레이 던전은 적이 나한테 와야 성립한다.
   //   막혔으면 마지막에 놓은 덩어리부터 걷어 내고 다시 잰다(⛔ 「그냥 두기」 금지).
   while(T.blobs.length && !campTerrConnected()){ const b = T.blobs.pop();
@@ -226,15 +235,138 @@ function campTerrConnected(){
  *   불투명하게 채우면 커다란 회청색 판이 된다(2026-09-10 실측). 높이는 **테와 앞면**이 말한다.
  * 🧱 **벽은 불투명이다** — 벽은 지형이 아니라 그 위에 선 물건이다.
  * ☀ `face` = 남서를 보는 면(그늘) · `face2` = 남동을 보는 면(볕) — ⛔ 한 톤으로 합치지 말 것(대각선 절벽이 납작해진다). */
+/* 🎨 **재질은 던전(= 적 종족)마다 다르다** — 그 게임이 타일셋마다 절벽 재질을 갈아 끼우는 것과 같은 생각이다
+ *   (강판 기지 · 암반 · 석조). 바닥 타일(19-camp `CAMP_TILE`)과 **같은 색 계열**이라야 한 땅으로 읽힌다.
+ *   ⛔ 모양(경로)은 던전마다 바꾸지 않는다 — 바뀌는 것은 색뿐이다(무한층은 빌려 쓰는 던전의 것 · `campInfBase`).
+ *   `step` = 계단 디딤판(위 → 아래 · 아래로 갈수록 그늘) · `rise` = 계단 챌판(볕 쪽 / 그늘 쪽). */
 const TERR_SKIN = {
-  hi:   { face:'#232935', face2:'#3b4557', line:'rgba(8,11,17,.72)', lip:'rgba(198,216,240,.62)' },
-  wall: { top:'#3a3f4a', face:'#20242c', face2:'#30353f', edge:'#69748a', line:'#12151b', lip:'#7d89a0' } };
+  1: {   // 유니온 — 청회색 강판
+    hi:   { face:'#232935', face2:'#3b4557', line:'rgba(8,11,17,.72)', lip:'rgba(198,216,240,.62)', seam:'rgba(8,11,17,.34)' },
+    wall: { top:'#4a5262', inset:'#2c323d', face:'#20242c', face2:'#343b48', edge:'#8b98b0', line:'#12151b', lip:'#7d89a0', seam:'rgba(8,11,17,.40)' },
+    step: ['#8d9bb2', '#7a879d', '#687488'], rise: ['#39424f', '#252b36'] },
+  2: {   // 스웜 — 잿빛 암반(마른 흙 위)
+    hi:   { face:'#2a2622', face2:'#4a433a', line:'rgba(14,10,7,.72)', lip:'rgba(226,212,190,.56)', seam:'rgba(14,10,7,.30)' },
+    wall: { top:'#5a534a', inset:'#37322c', face:'#26221e', face2:'#40392f', edge:'#9c907f', line:'#15120f', lip:'#8c8171', seam:'rgba(14,10,7,.38)' },
+    step: ['#9a8f7f', '#857a6b', '#70665a'], rise: ['#463e34', '#2d2822'] },
+  3: {   // 에테리얼 — 석조(금빛 테)
+    hi:   { face:'#25262f', face2:'#40424f', line:'rgba(9,9,15,.72)', lip:'rgba(236,222,178,.66)', seam:'rgba(9,9,15,.32)' },
+    wall: { top:'#51535f', inset:'#30313b', face:'#22232b', face2:'#383a46', edge:'#b3a77f', line:'#131318', lip:'#9a916f', seam:'rgba(9,9,15,.40)' },
+    step: ['#9d9a94', '#878580', '#72706c'], rise: ['#3f404c', '#282932'] } };
+function campTerrSkin(){
+  const d = (typeof campDgN === 'function') ? campDgN() : 1, b = (typeof campInfBase === 'function') ? campInfBase(d) : d;
+  return TERR_SKIN[b] || TERR_SKIN[1]; }
 /* 🧱 **바닥이 타일이면 고원을 더 진하게 칠한다**(2026-09-11).
  *   옛 배경은 **그림에 고원이 이미 그려져** 있어서 이 층은 테와 앞면만 얹으면 됐다. 타일은 평평해서
  *   그 연한 값(.16)으로는 고원인지 아닌지가 안 읽힌다 — 「높은 데」라는 것을 이 층이 혼자 말해야 한다.
  *   ⛔ 옛 그림을 쓰는 던전에서 진한 값으로 되돌리지 말 것: 그림 위에 커다란 회청색 판이 얹힌다(실측). */
 const TERR_HI_TOP = { scene:'rgba(120,140,170,.16)', tile:'rgba(152,174,208,.30)' };
 function campTerrOnTile(){ return !!(typeof campTileOf === 'function' && typeof campDgN === 'function' && campTileOf(campDgN())); }
+
+/* ══ 🧰 지형 부품 표 — 맵을 만들 때 꺼내 쓰는 요소 전부 (2026-12-08) ════════════════════════
+ *   사용자: 「앞으로 지형이나 맵을 만들 때 모든 요소를 쓸 수 있게, 따로 말하지 않은 지형·칸·요소도 바로 만들 수 있게 저장해 놔 줘」.
+ *   ⭐ **요소 하나 = 표 한 줄**이다. 놓는 길은 `campTerrPlace(이름, x, y, w, h)` 하나이고(칸 = 지형 칸 · 마름모 축),
+ *     그 한 줄이 그림(굽기) · 통행(흐름장) · 연결성 검사까지 한꺼번에 건다. 생성기(`campTerrGen`)의 벽도 이 길로 놓는다.
+ *   📖 카탈로그(뜻 · 언제 쓰나 · 견본 그림)는 **ART.md §18-11** · 견본 시트는 `node scripts/camp-terr-shot.mjs` → docs/mock/camp-terr-kit.png.
+ *   표의 열:
+ *     `block` — 1 = 길을 막는다(벽과 같은 자 `T.w`) · 0 = **뚫는다**(다리 — 구덩이·물 위에 놓으면 그 칸이 다시 열린다) · 없음 = 통행과 무관(바닥 장식)
+ *     `up`    — 솟은 것(값 = 높이 · 절벽 높이의 배수). 뒤에서 앞으로 그리고, 바닥에 기초 자리와 그늘을 깐다.
+ *     `draw(K, b)` — 그림. K = 굽기 도구(아래 `campTerrBake` 가 준다) · b = 놓인 자리 {x,y,w,h}.
+ *   ⛔ 요소를 표 밖에서(굽기 안에 직접) 그리지 말 것 — 그러면 다음 맵에서 꺼내 쓸 수 없다.
+ *   ⛔ 색을 새로 정하지 말 것 — 재질은 스킨(`TERR_SKIN`)에서 꺼낸다(던전이 바뀌면 같이 바뀐다). 재질과 무관한 것(물·경고색·표지등)만 `TERR_KIT_COL`.
+ *   ⚠ 생성기 밖에서 놓은 것은 **지형이 다시 파일 때 사라진다**(씨앗 생성물이 아니다) — 맵에 늘 있어야 하면 `campTerrGen` 안에서 놓는다.
+ *   ⚠ 시야(안개 고저)는 안 건드린다 — 벽도 시야는 안 막는다(막는 것은 고원뿐이다). */
+const TERR_KIT_COL = { pit:'#0b0e13', water:'rgba(38,108,138,.90)', glint:'rgba(196,238,255,.46)', shore:'rgba(168,222,246,.62)',
+  hazA:'#cfab3a', hazB:'#1a1b1e', glow:'rgba(118,230,255,.92)', halo:'rgba(118,230,255,.17)',
+  road:'rgba(226,236,252,.11)', mark:'rgba(226,236,252,.34)', soot:'rgba(4,6,9,.21)' };
+// 솟은 상자 — 벽·난간·기둥이 같이 쓴다. 밑동은 발판에서 절벽 높이만큼 아래다(절벽·벽의 옛 관례 그대로) · 윗면은 거기서 H 위.
+function _terrBox(K, b, H, groove){
+  const SW = K.SW, top = K.F - H, P = K.P, n = P(b.x, b.y, top), e = P(b.x + b.w, b.y, top), s = P(b.x + b.w, b.y + b.h, top), w = P(b.x, b.y + b.h, top);
+  K.dia(K.add(SW.top), b.x, b.y, b.w, b.h, top);
+  if(groove && b.w > 1.2 && b.h > 1.2){                    // 윗면의 홈 — 어두운 마름모 위에 윗면 색을 다시 얹어 **한 줄**만 남긴다
+    K.dia(K.add(SW.inset), b.x + 0.28, b.y + 0.28, b.w - 0.56, b.h - 0.56, top);
+    K.dia(K.add(SW.top), b.x + 0.42, b.y + 0.42, b.w - 0.84, b.h - 0.84, top); }
+  const edge = K.add(SW.edge); K.band(edge, w[0], w[1], n[0], n[1], 0, K.LIP * 1.4); K.band(edge, n[0], n[1], e[0], e[1], 0, K.LIP * 1.4);   // 북쪽 두 변의 밝은 테
+  K.band(K.add(SW.face), w[0], w[1], s[0], s[1], 0, H); K.band(K.add(SW.face2), s[0], s[1], e[0], e[1], 0, H);
+  const seam = K.add(SW.seam), sh = Math.max(0, H - 2 * K.LIP);                  // 판 이음 — 칸 경계마다
+  for(let i = 1; i < b.w; i++){ const q = P(b.x + i, b.y + b.h, top); seam.rect(q[0] - K.seamW / 2, q[1] + K.LIP, K.seamW, sh); }
+  for(let j = 1; j < b.h; j++){ const q = P(b.x + b.w, b.y + j, top); seam.rect(q[0] - K.seamW / 2, q[1] + K.LIP, K.seamW, sh); }
+  const lip = K.add(SW.lip); K.band(lip, w[0], w[1], s[0], s[1], 0, K.LIP); K.band(lip, s[0], s[1], e[0], e[1], 0, K.LIP);
+  const line = K.add(SW.line); K.band(line, w[0], w[1], s[0], s[1], H - K.LIP, H); K.band(line, s[0], s[1], e[0], e[1], H - K.LIP, H); }
+// 꺼진 자리 — 구덩이·물이 같이 쓴다. 깊이 D 만큼 내려간 바닥과, 위에서 보이는 **북쪽 두 안벽**(절벽의 거울: 솟은 것은 남쪽 면이 보이고 꺼진 것은 북쪽 면이 보인다).
+function _terrSink(K, b, D, floor){
+  const d = Math.min(K.dd(D), b.w * 0.6, b.h * 0.6), x = b.x, y = b.y, w = b.w, h = b.h, t = 0.11;
+  K.dia(K.add(floor), x, y, w, h, 0);
+  K.poly(K.add(K.SH.face2), [[x, y + h], [x, y], [x + d, y + d], [x + d, y + h]]);     // 북서 안벽 — 남동을 본다(볕)
+  K.poly(K.add(K.SH.face),  [[x, y], [x + w, y], [x + w, y + d], [x + d, y + d]]);     // 북동 안벽 — 남서를 본다(그늘)
+  K.poly(K.add(K.SH.line),  [[x, y], [x + w, y], [x + w, y + t], [x + t, y + t], [x + t, y + h], [x, y + h]]);   // 북쪽 두 변 — 떨어지는 모서리
+  return d; }
+const TERR_KIT = {
+  // ── 솟은 것(길을 막는다) ──
+  wall:   { block:1, up:1.0,  draw:(K, b) => _terrBox(K, b, K.F, true) },                 // 🧱 구조물 벽 — 통로를 가르는 덩어리(생성기가 쓰는 것)
+  fence:  { block:1, up:0.42, draw:(K, b) => _terrBox(K, b, K.F * 0.42, false) },         // 🚧 난간·낮은 담 — 길은 막되 낮아서 뒤가 보인다(구역을 가를 때)
+  pillar: { block:1, up:2.1,  draw:(K, b) => _terrBox(K, b, K.F * 2.1, true) },           // 🗼 기둥·탑신 — 좁고 높다(1~2칸 · 길목의 표지)
+  rock:   { block:1, up:0.9,  draw:(K, b) => {                                            // 🪨 암반 더미 — 모서리를 깎은 자연물(판 이음·홈 없음)
+    const SW = K.SW, H = K.F * 0.9, top = K.F - H, c = Math.min(0.42, b.w * 0.3, b.h * 0.3), x = b.x, y = b.y, w = b.w, h = b.h;
+    const A = K.P(x + w, y + c, top), B = K.P(x + w, y + h - c, top), Cq = K.P(x + w - c, y + h, top), D = K.P(x + c, y + h, top);
+    K.poly(K.add(SW.top), [[x + c, y, top], [x + w - c, y, top], [x + w, y + c, top], [x + w, y + h - c, top], [x + w - c, y + h, top], [x + c, y + h, top], [x, y + h - c, top], [x, y + c, top]]);
+    K.poly(K.add(SW.edge), [[x + c, y, top], [x + w - c, y, top], [x + w - c, y + 0.13, top], [x + c + 0.13, y + 0.13, top], [x + 0.13, y + c + 0.13, top], [x, y + c, top]]);   // 볕 받는 북쪽 모서리
+    K.band(K.add(SW.face2), A[0], A[1], B[0], B[1], 0, H); K.band(K.add(SW.inset), B[0], B[1], Cq[0], Cq[1], 0, H); K.band(K.add(SW.face), Cq[0], Cq[1], D[0], D[1], 0, H);
+    const line = K.add(SW.line); K.band(line, A[0], A[1], B[0], B[1], H - K.LIP, H); K.band(line, B[0], B[1], Cq[0], Cq[1], H - K.LIP, H); K.band(line, Cq[0], Cq[1], D[0], D[1], H - K.LIP, H); } },
+  // ── 꺼진 것(길을 막는다) ──
+  pit:    { block:1, draw:(K, b) => { _terrSink(K, b, K.F * 0.9, TERR_KIT_COL.pit); } },  // 🕳 구덩이 — 못 건너는 낮은 곳(다리로 잇는다)
+  water:  { block:1, draw:(K, b) => {                                                     // 💧 물·냉각수 — 얕게 꺼진 자리에 물이 찼다(물가는 밝은 테)
+    const d = _terrSink(K, b, K.F * 0.34, TERR_KIT_COL.water), x = b.x, y = b.y, w = b.w, h = b.h, g = K.add(TERR_KIT_COL.glint);
+    K.poly(K.add(TERR_KIT_COL.shore), [[x + d, y + d], [x + w, y + d], [x + w, y + d + 0.1], [x + d + 0.1, y + d + 0.1], [x + d + 0.1, y + h], [x + d, y + h]]);   // 물가 — 안벽이 물에 닿는 선
+    for(let i = 0; i < Math.max(2, Math.round(w * h / 3)); i++){                          // 물결 — 화면에서 **가로로** 누운 짧은 빛(축에서는 대각선)
+      const cx = x + d + 0.5 + K.hash(b.x * 7 + i, b.y) * (w - d - 1), cy = y + d + 0.5 + K.hash(b.y * 5 + i, b.x + 3) * (h - d - 1), l = 0.22 + K.hash(i, b.x + b.y) * 0.3;
+      K.poly(g, [[cx - l, cy + l], [cx + l, cy - l], [cx + l + 0.06, cy - l + 0.06], [cx - l + 0.06, cy + l + 0.06]]); } } },
+  // ── 뚫는 것 ──
+  bridge: { block:0, draw:(K, b) => {                                                     // 🌉 다리·통로 판 — 구덩이·물 위에 놓으면 그 칸이 다시 열린다
+    const SW = K.SW, x = b.x, y = b.y, w = b.w, h = b.h, t = 0.14, lon = w >= h, s = K.P(x + w, y + h), wq = K.P(x, y + h), e = K.P(x + w, y);
+    K.band(K.add(SW.face), wq[0], wq[1], s[0], s[1], 0, K.F * 0.2); K.band(K.add(SW.face2), s[0], s[1], e[0], e[1], 0, K.F * 0.2);   // 판의 두께
+    K.dia(K.add(K.SK.step[0]), x, y, w, h, 0);
+    const seam = K.add(SW.seam), rail = K.add(SW.edge);
+    if(lon){ for(let i = 1; i < w; i++) K.dia(seam, x + i - 0.04, y, 0.08, h, 0); K.dia(rail, x, y, w, t, 0); K.dia(rail, x, y + h - t, w, t, 0); }   // 가는 쪽으로 난간 둘 · 가로 이음
+    else   { for(let j = 1; j < h; j++) K.dia(seam, x, y + j - 0.04, w, 0.08, 0); K.dia(rail, x, y, t, h, 0); K.dia(rail, x + w - t, y, t, h, 0); } } },
+  // ── 바닥 장식(통행과 무관) ──
+  road:   { draw:(K, b) => { const t = 0.1, lon = b.w >= b.h, m = K.add(TERR_KIT_COL.mark);  // 🛣 포장 길 — 옅게 밝은 띠 + 양옆 선(가는 방향을 말한다)
+    K.dia(K.add(TERR_KIT_COL.road), b.x, b.y, b.w, b.h, 0);
+    if(lon){ K.dia(m, b.x, b.y, b.w, t, 0); K.dia(m, b.x, b.y + b.h - t, b.w, t, 0); for(let i = 0.25; i < b.w - 0.4; i++) K.dia(m, b.x + i, b.y + b.h / 2 - t / 2, 0.5, t, 0); }   // 가운데 점선 — 칸마다 한 토막
+    else   { K.dia(m, b.x, b.y, t, b.h, 0); K.dia(m, b.x + b.w - t, b.y, t, b.h, 0); for(let j = 0.25; j < b.h - 0.4; j++) K.dia(m, b.x + b.w / 2 - t / 2, b.y + j, t, 0.5, 0); } } },
+  hazard: { draw:(K, b) => { const t = 0.34, A = K.add(TERR_KIT_COL.hazA), B = K.add(TERR_KIT_COL.hazB), x = b.x, y = b.y, w = b.w, h = b.h;   // ⚠ 경고 띠 — 둘레를 도는 노랑·검정 토막(위험 구역·기지 가장자리)
+    for(let i = 0; i < w * 2; i++){ const q = i % 2 ? B : A, l = Math.min(0.5, w - i * 0.5); K.dia(q, x + i * 0.5, y, l, t, 0); K.dia(q, x + i * 0.5, y + h - t, l, t, 0); }
+    for(let j = 1; j < h * 2 - 1; j++){ const q = j % 2 ? B : A; K.dia(q, x, y + j * 0.5, t, 0.5, 0); K.dia(q, x + w - t, y + j * 0.5, t, 0.5, 0); } } },
+  pad:    { draw:(K, b) => { const t = 0.13, m = K.add(TERR_KIT_COL.mark), x = b.x, y = b.y, w = b.w, h = b.h, c = 0.55;   // 🔲 표지 판 — 가는 테 + 모서리 꺾쇠 + 가운데 불빛(착륙장·거점 자리)
+    K.dia(K.add(TERR_KIT_COL.road), x, y, w, h, 0);
+    K.dia(m, x, y, w, t, 0); K.dia(m, x, y + h - t, w, t, 0); K.dia(m, x, y + t, t, h - 2 * t, 0); K.dia(m, x + w - t, y + t, t, h - 2 * t, 0);
+    const k = K.add('rgba(226,236,252,.62)'); for(const q of [[x, y], [x + w - c, y], [x, y + h - c], [x + w - c, y + h - c]]){ K.dia(k, q[0], q[1], c, t * 1.6, 0); K.dia(k, q[0], q[1], t * 1.6, c, 0); }
+    K.dia(K.add(TERR_KIT_COL.halo), x + w / 2 - 0.7, y + h / 2 - 0.7, 1.4, 1.4, 0); K.dia(K.add(TERR_KIT_COL.glow), x + w / 2 - 0.22, y + h / 2 - 0.22, 0.44, 0.44, 0); } },
+  vent:   { draw:(K, b) => { const SW = K.SW, x = b.x, y = b.y, w = b.w, h = b.h;   // ♨ 환기구 — 어두운 구멍 위의 **밝은 살**(바닥에 박힌 설비 · 살이 어두우면 그냥 구멍으로 읽힌다)
+    K.dia(K.add(SW.edge), x, y, w, h, 0); K.dia(K.add(TERR_KIT_COL.pit), x + 0.13, y + 0.13, w - 0.26, h - 0.26, 0);
+    const sl = K.add(SW.top);                                                             // ⚠ 구멍 **뒤에** 더한다 — 경로는 더한 차례대로 칠한다(앞에 더하면 구멍이 살을 덮는다)
+    for(let j = 0.36; j < h - 0.3; j += 0.42) K.dia(sl, x + 0.26, y + j, w - 0.52, 0.15, 0); } },
+  light:  { draw:(K, b) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2;                 // 💡 바닥 표지등 — 길·입구를 짚는 작은 불
+    K.dia(K.add(TERR_KIT_COL.halo), cx - 0.75, cy - 0.75, 1.5, 1.5, 0); K.dia(K.add(TERR_KIT_COL.glow), cx - 0.2, cy - 0.2, 0.4, 0.4, 0); } },
+  scorch: { draw:(K, b) => { const c = K.P(b.x + b.w / 2, b.y + b.h / 2), rx = (b.w + b.h) * K.T.K * K.T.cw / 4, ry = (b.w + b.h) * K.T.K * K.T.ch / 8;   // 🔥 그을음 — 겹쳐 진해지는 타원 셋(폭발 자국·불탄 자리)
+    for(const k of [1, 0.7, 0.42]) K.add(TERR_KIT_COL.soot).ellipse(c[0], c[1], rx * k, ry * k, 0, 0, Math.PI * 2); } },
+  rubble: { draw:(K, b) => { const SW = K.SW, dk = K.add('rgba(4,6,9,.42)'), a = K.add(SW.face2), t = K.add(SW.edge), n = Math.max(3, Math.round(b.w * b.h * 1.5));   // 🧱 잔해 — 흩어진 돌 조각(무너진 자리 · 자원 둘레)
+    for(let i = 0; i < n; i++){ const cx = b.x + 0.3 + K.hash(b.x * 3 + i, b.y + 1) * (b.w - 0.6), cy = b.y + 0.3 + K.hash(b.y * 3 + i, b.x + 2) * (b.h - 0.6), r = 0.13 + K.hash(i, b.x * 5 + b.y) * 0.17, up = -K.F * 0.16;
+      K.poly(dk, [[cx - r, cy + 0.1], [cx, cy - r + 0.1], [cx + r + 0.1, cy], [cx + 0.1, cy + r + 0.1]]);
+      K.poly(a, [[cx - r, cy, up], [cx - r * 0.2, cy - r, up], [cx + r, cy - r * 0.4, up], [cx + r, cy - r * 0.4], [cx + r * 0.6, cy + r * 0.7], [cx - r * 0.3, cy + r * 0.8], [cx - r, cy]]);
+      K.poly(t, [[cx - r, cy, up], [cx - r * 0.2, cy - r, up], [cx + r, cy - r * 0.4, up], [cx + r * 0.6, cy + r * 0.7, up], [cx - r * 0.3, cy + r * 0.8, up]]); } } },
+};
+/* 🧰 **놓기 — 요소를 맵에 올리는 유일한 길.** (x,y) = 지형 칸(마름모 축 · `_terrU/_terrV` 로 격자 좌표에서 바꾼다) · (w,h) = 칸 수.
+ *   막는 요소는 벽과 같은 표(`T.w`)에 찍고, 다리는 그 칸을 다시 연다. 그림·흐름장은 다음 프레임에 다시 만든다.
+ *   ⚠ 벽은 `T.blobs` 에(연결성 검사가 「막혔으면 마지막 덩어리부터 걷는다」), 나머지는 `T.props` 에 든다.
+ *   ⚠ **길을 막아도 되는지는 부르는 쪽이 본다** — 막는 요소를 놓은 뒤에는 `campTerrConnected()` 로 길이 남았는지 확인할 것. */
+function campTerrPlace(kind, x, y, w, h){
+  const T = CAMPT, def = TERR_KIT[kind]; if(!T || !def) return null;
+  const b = { k:kind, x:x, y:y, w:w, h:h };
+  if(def.block != null) for(let yy = Math.floor(y); yy < y + h; yy++) for(let xx = Math.floor(x); xx < x + w; xx++)
+    if(xx >= 0 && yy >= 0 && xx < T.cols && yy < T.rows) T.w[yy * T.cols + xx] = def.block ? 1 : 0;
+  (kind === 'wall' ? T.blobs : T.props).push(b);
+  T._blk = null; T._flow = null; T.bake = null;
+  return b; }
 
 // ── 굽기 ──────────────────────────────────────────────────────────────────
 /* 지형 전체를 **경로 묶음**으로 만든다 — 지형이 바뀔 때만 부른다. 좌표는 격자 좌표 그대로다(그릴 때 뷰 변환을 건다).
@@ -244,8 +376,10 @@ let _terrBakes = 0;
 function campTerrBake(){
   _terrBakes++;
   const T = CAMPT; if(!T || typeof Path2D === 'undefined') return null;
-  const S = T.S, nD = S.length, dMin = T.dMin, SH = TERR_SKIN.hi, SW = TERR_SKIN.wall;
+  const S = T.S, nD = S.length, dMin = T.dMin, SK = campTerrSkin(), SH = SK.hi, SW = SK.wall;
   const out = [], add = col => { const p = new Path2D(); out.push([p, col]); return p; };
+  const SHADE = 'rgba(0,0,0,.18)', sdy = TERR_SHADOW, sdx = sdy * 2 * T.cw / T.ch;   // 🌒 그림자 = 남서(↙)로 민 그림 · 2:1 대각선
+  const seamW = 0.0022;                                                             // 판 이음의 굵기(격자 gx · 화면 1px 남짓)
   // 선분 (x0,y0)→(x1,y1) 을 수직으로 a~b 만큼 내린 띠
   const band = (p, x0, y0, x1, y1, a, b) => { p.moveTo(x0, y0 + a); p.lineTo(x1, y1 + a); p.lineTo(x1, y1 + b); p.lineTo(x0, y0 + b); p.closePath(); };
   const px = k => _terrPX(T, k + dMin), py = k => _terrPY(T, S[k] + 1);   // 밑변 꺾은선의 k 번째 점(= 그 열 테두리 칸의 남 꼭짓점)
@@ -259,44 +393,73 @@ function campTerrBake(){
   const gap = new Uint8Array(nD);                          // gap[k] = 선분 k→k+1 이 오르막이다
   for(const q of T.ramps){ q.a = q.down ? q.c0 - 1 : q.c0; q.b = q.down ? q.c1 : q.c1 + 1;   // ↘ 구간은 칸의 왼쪽 변, ↗ 구간은 오른쪽 변이 드러난다
     for(let k = q.a; k < q.b; k++) gap[k] = 1; }
-  { const fa = add(SH.face), fb = add(SH.face2), lip = add(SH.lip), line = add(SH.line);
+  { const shade = add(SHADE), rim = add('rgba(226,236,252,.11)');   // ⚠ 그림자가 **먼저**다(앞면이 그 위에 선다)
+    const fa = add(SH.face), fb = add(SH.face2), seam = add(SH.seam), lip = add(SH.lip), line = add(SH.line);
     for(let k = 0; k + 1 < nD; k++){ if(gap[k]) continue;
-      const x0 = px(k), y0 = py(k), x1 = px(k + 1), y1 = py(k + 1);
-      band(S[k + 1] > S[k] ? fa : fb, x0, y0, x1, y1, 0, TERR_FACE);
+      const x0 = px(k), y0 = py(k), x1 = px(k + 1), y1 = py(k + 1), sw = S[k + 1] > S[k];   // sw = 남서를 보는 면(↘ · 그늘)
+      if(sw){ const f = TERR_FACE - TERR_LIP;              // 🌒 그늘 면의 밑동에서 남서로 눕는 그림자(한 방향으로만 감는다 — 겹쳐도 진해지지 않는다)
+        shade.moveTo(x0, y0 + f); shade.lineTo(x1, y1 + f); shade.lineTo(x1 - sdx, y1 + f + sdy); shade.lineTo(x0 - sdx, y0 + f + sdy); shade.closePath(); }
+      band(rim, x0, y0, x1, y1, -TERR_RIM, 0);             // 윗면 가장자리 — 끝으로 갈수록 한 번 더 밝다
+      band(sw ? fa : fb, x0, y0, x1, y1, 0, TERR_FACE);
+      if(k % TERR_SEAM === 0 && !(k > 0 && gap[k - 1])) seam.rect(x0 - seamW / 2, y0 + TERR_LIP, seamW, TERR_FACE - 2 * TERR_LIP);   // 판 이음
       band(lip, x0, y0, x1, y1, 0, TERR_LIP);              // 윗입술 — 「여기서 떨어진다」
       band(line, x0, y0, x1, y1, TERR_FACE - TERR_LIP, TERR_FACE); } }   // 발치 그늘
   /* 🚪 **오르막** — 절벽에 난 **틈**이다. 고원 끝(밑변 꺾은선)에서 낮은 땅으로 **변에 수직으로**(대각선) 내려간다.
    *   ⛔⛔ 꺾은선 **위**(고원 안)에서 그리기 시작하지 말 것 — 고원과 다른 것은 무엇이든
    *     「고원에 올려놓은 상자」로 읽힌다(2026-09-11 실측 · 세 번 헛돌았다).
-   *   ⭐ 읽히게 하는 것은 셋이다: ① **단 셋**(위가 밝고 아래로 어두워진다 — 「걸어 내려간다」를 말하는
-   *     유일한 신호) ② 단마다 밑에 **어두운 홈**(밝은 선을 쓰면 사다리 가로대가 된다)
-   *     ③ **쐐기 옆면**(꼭대기는 폭 0 · 아래로 벌어지는 삼각형 — 비탈 입체의 옆구리다 · ⛔ 폭이 일정한 띠는 난간이 된다).
-   *   🔷 옆면은 **보이는 쪽 하나**만 그린다 — ↘ 변(남서를 보는 절벽)에 난 비탈은 오른쪽 옆구리(남동 · 볕)가,
-   *     ↗ 변에 난 비탈은 왼쪽 옆구리(남서 · 그늘)가 보인다. 반대쪽은 비탈에 가려 안 보이는 면이다. */
-  { const ky = TERR_RAMP_DROP, kx = ky * 2 * T.cw / T.ch, oy = TERR_FACE + ky;   // 바깥(변에 수직) 방향 = 2:1 대각선
-    const quad = (p, x0, y0, x1, y1, ox, t0, t1) => { p.moveTo(x0 + ox * t0, y0 + oy * t0); p.lineTo(x1 + ox * t0, y1 + oy * t0);
-      p.lineTo(x1 + ox * t1, y1 + oy * t1); p.lineTo(x0 + ox * t1, y0 + oy * t1); p.closePath(); };
-    const steps = []; for(let g = 0; g < TERR_RAMP_STEPS; g++) steps.push(add('rgba(150,172,206,' + (0.50 - 0.13 * g).toFixed(3) + ')'));
-    const groove = add('rgba(8,11,17,.50)'), sideA = add(SH.face), sideB = add(SH.face2);
+   *   🪜 **진짜 계단이다**(2026-12-08 사용자: 「오르막 계단을 개편」). 그 게임의 오르막에서 가져온 것은 셋이다:
+   *     멀리서는 **「밝은 절벽 테가 끊긴 틈」**으로 읽힌다 · 방향은 **변에 수직인 대각선**(남쪽으로만 내려간다) ·
+   *     **위가 밝고 아래로 어두워진다**. 양옆 장식·난간은 버렸다. 옛 그림은 반투명 띠 셋이라 바닥이 비쳐
+   *     「유리판」으로 보였다 → **불투명한 입체**로 바꿨다. 단마다 둘로 선다:
+   *       · **디딤판** = 바깥(변에 수직)으로 한 뼘 나간 평평한 면 — 위가 밝고 아래로 갈수록 그늘(`step`)
+   *       · **챌판** = 그 끝에서 **수직으로** 내려가는 면 — 절벽 앞면과 같은 볕·그늘 규칙(`rise`)
+   *     단 높이의 합 = 절벽 높이 · 나간 길이의 합 = `TERR_RAMP_DROP` 이라 꼭대기는 절벽 윗선, 바닥은 저지에 닿는다.
+   *   ⭐ 읽히게 하는 것: ① **단 셋**(「걸어 내려간다」) ② 단 사이의 **어두운 챌판**(밝은 선을 쓰면 사다리 가로대가 된다)
+   *     ③ **톱니 옆면**(계단 입체의 옆구리 — 꼭대기는 폭 0 · 아래로 벌어진다 · ⛔ 폭이 일정한 띠는 난간이 된다).
+   *   🔷 옆면은 **보이는 쪽 하나**만 그린다 — ↘ 변(남서를 보는 절벽)에 난 계단은 오른쪽 옆구리(남동 · 볕)가,
+   *     ↗ 변에 난 계단은 왼쪽 옆구리(남서 · 그늘)가 보인다. 반대쪽은 계단에 가려 안 보이는 면이다.
+   *   🧹 발치에는 **착지 자리**를 옅게 깐다(계단 아래 반 뼘 · 닳아 밝아진 바닥) — 낮은 땅에서 「여기가 입구」가 보인다. */
+  { const N = TERR_RAMP_STEPS, ky = TERR_RAMP_DROP, kx = ky * 2 * T.cw / T.ch, F = TERR_FACE;   // 바깥(변에 수직) 방향 = 2:1 대각선
+    const treads = SK.step.map(add), riseA = add(SK.rise[0]), riseB = add(SK.rise[1]);
+    const sideA = add(SH.face), sideB = add(SH.face2), foot = add('rgba(8,11,17,.46)'), land = add('rgba(226,236,252,.10)');
     for(const q of T.ramps){
-      const x0 = px(q.a), y0 = py(q.a), x1 = px(q.b), y1 = py(q.b), ox = q.down ? -kx : kx;
-      for(let g = 0; g < TERR_RAMP_STEPS; g++){ const t0 = g / TERR_RAMP_STEPS, t1 = (g + 1) / TERR_RAMP_STEPS;
-        quad(steps[g], x0, y0, x1, y1, ox, t0, t1);
-        quad(groove, x0, y0, x1, y1, ox, t1 - 0.07, t1); }
-      const ex = q.down ? x1 : x0, ey = q.down ? y1 : y0, sd = q.down ? sideB : sideA;   // 보이는 옆구리
-      sd.moveTo(ex, ey); sd.lineTo(ex, ey + TERR_FACE); sd.lineTo(ex + ox, ey + oy); sd.closePath(); } }
-  /* 🧱 벽 — 덩어리마다 **뒤에서 앞으로** 그린다(앞 덩어리가 뒤 덩어리의 앞면을 가린다).
-   *   평평한 판은 「못 지나간다」로 안 읽힌다(2026-09-10 실측) — 그래서 남쪽 두 변에 앞면을 내린다. */
+      const x0 = px(q.a), y0 = py(q.a), x1 = px(q.b), y1 = py(q.b), ox = (q.down ? -kx : kx) / N, oy = ky / N, fy = F / N;
+      const rise = q.down ? riseB : riseA;                 // ↘ 변의 챌판은 남서를 본다(그늘) · ↗ 변은 남동(볕)
+      // 착지 자리 — 계단이 끝나는 선에서 한 단 더 나간 띠(바닥 위 · 맨 먼저)
+      { const bx = ox * N, by = oy * N + F;
+        land.moveTo(x0 + bx, y0 + by); land.lineTo(x1 + bx, y1 + by); land.lineTo(x1 + bx + ox * 1.6, y1 + by + oy * 1.6); land.lineTo(x0 + bx + ox * 1.6, y0 + by + oy * 1.6); land.closePath(); }
+      for(let g = 0; g < N; g++){ const bx = ox * g, by = (oy + fy) * g, t = treads[Math.min(g, treads.length - 1)];
+        t.moveTo(x0 + bx, y0 + by); t.lineTo(x1 + bx, y1 + by); t.lineTo(x1 + bx + ox, y1 + by + oy); t.lineTo(x0 + bx + ox, y0 + by + oy); t.closePath();   // 디딤판
+        band(rise, x0 + bx + ox, y0 + by + oy, x1 + bx + ox, y1 + by + oy, 0, fy); }                                                                // 챌판
+      band(foot, x0 + ox * N, y0 + (oy + fy) * N, x1 + ox * N, y1 + (oy + fy) * N, -TERR_LIP * 0.8, TERR_LIP * 0.6);   // 맨 아래 단이 바닥에 닿는 선
+      // 톱니 옆면 — 꼭대기 끝점에서 계단을 따라 내려갔다가 바닥으로 돌아온다
+      const ex = q.down ? x1 : x0, ey = q.down ? y1 : y0, sd = q.down ? sideB : sideA;
+      sd.moveTo(ex, ey);
+      for(let g = 0; g < N; g++){ sd.lineTo(ex + ox * (g + 1), ey + (oy + fy) * g + oy); sd.lineTo(ex + ox * (g + 1), ey + (oy + fy) * (g + 1)); }
+      sd.lineTo(ex, ey + F); sd.closePath(); } }
+  /* 🧱🧰 **놓인 요소** — 벽(`T.blobs`)과 그 밖의 부품(`T.props`)을 부품 표(`TERR_KIT`)로 그린다.
+   *   순서: ① 바닥에 붙은 것(꺼진 것 · 다리 · 장식 — 놓인 차례대로) ② 솟은 것의 **기초 자리와 그늘**(전부 먼저 — 이웃의 그늘이
+   *   벽 위로 올라타지 않게) ③ 솟은 것을 **뒤에서 앞으로**(앞 덩어리가 뒤 덩어리의 앞면을 가린다).
+   *   🏗 벽의 그림(2026-12-08 개편 · 사용자: 「주변 벽 구역」): 옛 그림은 한 톤의 어두운 상자라 「바닥에 놓인 뚜껑」이었다. 넷을 더했다 —
+   *     기초 자리(밑동 둘레 바닥이 한 뼘 어둡다) · 남서로 눕는 옅은 그늘 · 윗면의 홈 한 줄 · 앞면의 판 이음.
+   *     ⛔ 윗면을 바닥보다 어둡게 되돌리지 말 것(구멍으로 읽힌다 — 솟은 것은 볕을 받는다 · 조사: 구조물 벽은 밝은 윗면 + 어두운 바닥). */
   { const VX = (x, y) => ((T.i0 + T.K * x) - (T.j0 + T.K * y)) * T.cw / 2, VY = (x, y) => T.top + ((T.i0 + T.K * x) + (T.j0 + T.K * y)) * T.ch / 4;
-    const F = TERR_FACE * 0.8;
-    for(const b of T.blobs.slice().sort((a, c) => (a.x + a.y) - (c.x + c.y))){
-      const nx = VX(b.x, b.y), ny = VY(b.x, b.y), ex = VX(b.x + b.w, b.y), ey = VY(b.x + b.w, b.y);
-      const sx = VX(b.x + b.w, b.y + b.h), sy = VY(b.x + b.w, b.y + b.h), wx = VX(b.x, b.y + b.h), wy = VY(b.x, b.y + b.h);
-      const top = add(SW.top); top.moveTo(nx, ny); top.lineTo(ex, ey); top.lineTo(sx, sy); top.lineTo(wx, wy); top.closePath();
-      const edge = add(SW.edge); band(edge, wx, wy, nx, ny, 0, TERR_LIP * 1.4); band(edge, nx, ny, ex, ey, 0, TERR_LIP * 1.4);   // 북쪽 두 변의 밝은 테
-      band(add(SW.face), wx, wy, sx, sy, 0, F); band(add(SW.face2), sx, sy, ex, ey, 0, F);
-      const lip = add(SW.lip); band(lip, wx, wy, sx, sy, 0, TERR_LIP); band(lip, sx, sy, ex, ey, 0, TERR_LIP);
-      const line = add(SW.line); band(line, wx, wy, sx, sy, F - TERR_LIP, F); band(line, sx, sy, ex, ey, F - TERR_LIP, F); } }
+    const P = (x, y, dy) => [VX(x, y), VY(x, y) + (dy || 0)];
+    const poly = (p, pts) => { pts.forEach((q, i) => { const c = P(q[0], q[1], q[2]); if(i) p.lineTo(c[0], c[1]); else p.moveTo(c[0], c[1]); }); p.closePath(); };
+    const dia = (p, x, y, w, h, dy) => poly(p, [[x, y, dy], [x + w, y, dy], [x + w, y + h, dy], [x, y + h, dy]]);
+    const hash = (a, b) => { let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    const K = { T:T, SK:SK, SH:SH, SW:SW, F:TERR_FACE, LIP:TERR_LIP, seamW:seamW, add:add, band:band, P:P, poly:poly, dia:dia, hash:hash,
+                dd:D => D / (T.K * T.ch / 2) };              // 화면에서 수직으로 D 내린 것 = 축에서 (x,y) 둘 다 이만큼
+    const items = T.blobs.concat(T.props || []), kitOf = b => TERR_KIT[b.k] || TERR_KIT.wall;
+    for(const b of items) if(!kitOf(b).up) kitOf(b).draw(K, b);
+    const ups = items.filter(b => kitOf(b).up).sort((a, c) => (a.x + a.y) - (c.x + c.y));
+    { const apron = add('rgba(6,9,14,.24)'), shade = add(SHADE);
+      for(const b of ups){ const k = kitOf(b).up, top = TERR_FACE * (1 - k), ox = sdx * Math.min(1.6, k), oy = sdy * Math.min(1.6, k);
+        dia(apron, b.x - 0.4, b.y - 0.4, b.w + 0.8, b.h + 0.8, TERR_FACE);
+        const n = P(b.x, b.y, top), e = P(b.x + b.w, b.y, top), s2 = P(b.x + b.w, b.y + b.h, TERR_FACE), w = P(b.x, b.y + b.h, top);
+        shade.moveTo(n[0] - ox, n[1] + oy); shade.lineTo(e[0] - ox, e[1] + oy); shade.lineTo(e[0] - ox, e[1] - top + TERR_FACE + oy);   // 실루엣(윗면 + 앞면)을 남서로 민 것
+        shade.lineTo(s2[0] - ox, s2[1] + oy); shade.lineTo(w[0] - ox, w[1] - top + TERR_FACE + oy); shade.lineTo(w[0] - ox, w[1] + oy); shade.closePath(); } }
+    for(const b of ups) kitOf(b).draw(K, b); }
   T.bake = { paths:out }; return T.bake; }
 
 // ── 화면에 그리기 ──────────────────────────────────────────────────────────
