@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
- * 🗺 지형층 — 벽 · 언덕(고원) · 램프                                (2026-09-10)
+ * 🗺 지형층 — 벽 · 언덕(고원) · 램프                 (2026-09-10 · 🔷 2026-12-08 마름모)
  * ═══════════════════════════════════════════════════════════════════════════
  *
  * ⭐ **왜 있나** — 그동안 「벽」을 바닥이 통째로 들어간 완성 타일로 만들려 했다.
@@ -8,145 +8,164 @@
  *      ① 바닥 = 통 텍스처(.bmapFloor)      ② **지형 = 이 파일**(투명 배경)
  *      ③ 건물·유닛 = 3D(#techMap3d)
  *
- * 📐 **격자는 안개와 같은 것을 쓴다**(FOG_COLS × 범위 비례 rows).
- *    ⛔ 지형용 격자를 따로 만들지 말 것 — 시야 차단(2단계)이 `f.height` 를 읽는데
- *      두 격자가 어긋나면 「보이는 절벽」과 「가리는 절벽」이 한 칸씩 밀린다.
+ * 🔷 **칸은 마름모다**(2026-12-08 사용자: 「다른 구역의 맵들도 다 이 방식으로 — 맵 디자인이랑 시스템」).
+ *    바닥 무늬·배치 격자가 마름모(19-camp 「🔷 마름모 격자」)인데 지형만 네모 블록이라 얹힌 것처럼 보였다.
+ *    지형 칸 = **배치 칸 `TERR_K`×`TERR_K`**(= 바닥 무늬의 작은 판)이고 원점·위상은 바닥과 같다(`campFloorPhase`).
+ *    ⛔ 네모 칸(안개 격자)으로 되돌리지 말 것. ⛔ 원점을 따로 두지 말 것(절벽이 판 한가운데를 지난다).
+ *    칸 번호 (tx,ty) = 마름모 축 (I,J) 이라 이웃 넷이 곧 변을 맞댄 넷이다 — 흐름장·직선 판정은 그 위에서 그대로 돈다.
+ *    화면에서의 자리는 **열 d = tx−ty · 줄 s = tx+ty** 로 읽는다(d 가 가로, s 가 세로).
  *
- * 🎨 **그림은 「네 조각 오토타일」이다.** 한 칸을 1/4 씩 넷으로 나누고, 각 조각은
- *    이웃 셋(가로·세로·대각)만 보고 다섯 모양 중 하나를 고른다:
- *      바깥모서리(out) · 가장자리 가로(ev) · 가장자리 세로(eh) · 채움(fill) · 안쪽모서리(in)
- *    그래서 **그림 12칸(3×3 블록 + 안쪽모서리 4개)** 이면 256가지 배치가 전부 나온다.
- *    ⛔ 회전으로 조각을 아끼지 말 것 — 빛의 방향이 같이 돌아 위아래가 뒤집힌다.
+ * 👁 **안개와는 범위만 같다**(wy0·wy1). 안개 격자는 네모 그대로라, 시야 차단용 고저(`f.height`)는
+ *    안개 칸의 **중심이 든 지형 칸**을 읽어 채운다(`campTerrPushHeight`). 한 칸 안쪽의 어긋남은 받아들였다.
+ *    ⛔ 범위를 여기서 다시 계산하지 말 것(서명이 흔들려 매 프레임 다시 굽는다 · 2026-09-10).
  *
- * ⚡ **지형은 안 변한다 → 한 번 굽고(bake) 매 프레임엔 한 장만 그린다.**
- *    ⛔ 조각을 매 프레임 그리지 말 것: 칸 하나에 4번 × 48×80칸 = 15,000 번이다.
+ * 🎨 **그림은 벡터다** — 경로(Path2D)를 한 번 만들어 두고(굽기) 매 프레임 뷰 변환만 걸어 칠한다.
+ *    고원은 「위 끝 ~ 밑변 꺾은선」 한 폴리곤 · 절벽 앞면은 그 꺾은선을 **수직으로 내린 띠**다.
+ *    ⭐ 남동을 보는 면은 밝고 남서를 보는 면은 어둡다(해는 오른쪽 위 · ART.md §18-8) — 이 두 톤이 높이를 말한다.
+ *    ⛔ 칸마다 폴리곤을 그리지 말 것(반투명 윗면에 실금이 간다 · 수천 개를 매 프레임 칠한다).
+ *    ⛔ 비트맵으로 굽지 말 것(확대하면 뭉갠다 — 바닥 붓 층이 SVG 인 것과 같은 이유).
  *
- * 🚧 **1단계는 그림만이다.** 시야 차단(2)·길막기(3)는 아직 배선하지 않았다 —
- *    지금 `techFogInit` 은 캠프에서 `flat:true` 로 불린다(23-camp-dungeon campFogSync).
- *
- * ⚠ **고원 자리는 배경 그림과 같은 자리다**(ART.md §17 「위 8~27% 가 적 고원」 · gy −0.45~−0.15).
- *   지금은 배경에 고원이 **그려져** 있으므로 여기서 또 그리면 두 겹이 된다 → 그래서
- *   같은 줄에 맞춰 그려 겹쳐 보이게 한다. 바닥이 타일로 바뀌면(5단계) 이 층만 남는다.
- *   ⛔ 고원 줄을 여기서 새로 정하지 말 것 — 23-camp-dungeon CAMP_FOE_ROW 와 한 몸이다.
+ * ⚠ **고원 자리는 적 기지 줄과 한 몸이다**(23-camp-dungeon CAMP_FOE_ROW · 위 절반이 고원에 선다).
+ *   ⛔ 고원 줄을 여기서 새로 정하지 말 것.
  */
 
 // ── 격자 ──────────────────────────────────────────────────────────────────
-const TERR_CELL_PX  = 32;    // 구운 그림에서 칸 하나의 픽셀(원본 해상도)
-const TERR_BAKE_MAX = 2048;  // 구운 그림의 최대 변(모바일 메모리) — 넘으면 칸 픽셀을 줄인다
-const TERR_FACE_K   = 0.62;  // 절벽 앞면 높이 = 칸 높이 × 이 값
+const TERR_K    = 2;        // 지형 칸 = 배치 칸 2×2(바닥 무늬의 작은 판 · 화면 약 17×9px) — ⚠ 4(큰 판)는 레인 가로가 10칸뿐이라 벽이 길을 막는다
+const TERR_FACE = 0.0128;   // 절벽 앞면 높이(격자 gy) — 옛 값(네모 칸 × 0.62)과 같은 화면 높이
+const TERR_LIP  = 0.0019;   // 윗입술·발치 그늘의 두께(격자 gy)
 
-// 🏔 적 고원의 **아래 끝** — 위쪽은 지도 끝까지 전부 고지다.
-//   값은 ART.md §17 그림의 고원 밑변(gy −0.15 언저리)과 같은 줄이다. 적 기지(CAMP_FOE_ROW −0.43~+0.02)의
-//   위쪽 절반이 여기 선다. ⛔ 여기서 새 줄을 정하지 말 것 — 23-camp-dungeon CAMP_FOE_ROW 와 한 몸이다.
+// 🏔 적 고원의 **아래 끝** — 위쪽은 지도 끝까지 전부 고지다. 밑변은 이 줄에서 `TERR_EDGE_MAX` 줄까지 올라갔다 내려온다.
+//   ⛔ 여기서 새 줄을 정하지 말 것 — 23-camp-dungeon CAMP_FOE_ROW 와 한 몸이다.
 const TERR_PLATEAU_Y1 = -0.13;
-// 🚪 램프 — 고원으로 올라가는 길. ⛔ 빼지 말 것: 3단계에서 절벽이 길을 막으면 램프가 유일한 통로다.
+/* ⛰ **밑변은 대각선 능선이다** — 마름모 변을 따라 곧게 달리다가 꺾인다(∧∨).
+ *   ⛔ 줄마다 따로 굴리지 말 것: 한두 칸짜리 이·저가 번갈아 나와 **빗살**로 보인다(2026-09-10 실측 · 네모 시절과 같은 교훈).
+ *   그래서 **곧은 구간의 길이에 바닥**을 둔다(`TERR_RUN_MIN`). 꺾일 때는 늘 반대로 꺾는다. */
+const TERR_EDGE_MAX = 12;   // 밑변이 오르내리는 폭(화면 줄 s · 12줄 ≈ gy 0.067) — 곧은 구간의 **긴 쪽 한계**이기도 하다(한 열에 한 줄씩 가므로)
+const TERR_RUN_MIN  = 9;    // 곧은 구간의 짧은 쪽 한계(화면 열 d) — ⚠ 오르막 폭 + 4 보다 짧으면 오르막 놓을 자리가 없다(꺾이는 자리에서 두 칸은 띄운다)
+// 🚪 램프 — 고원으로 올라가는 길. ⛔ 빼지 말 것: 절벽이 길을 막으므로 램프가 유일한 통로다.
 const TERR_RAMP_W  = 5;      // 램프 폭(칸) — ⚠ 3 칸이면 지도 축척에서 **사다리**로 보인다(실측)
 /* 🚪 **오르막은 한 칸 만에 올라간다**(2026-09-11 사용자 확정: 「4칸에 걸쳐서가 아니고 1칸만에 바로」).
- *   ⭐ 그래서 길이가 아니라 **모양**으로 읽힌다 — 위가 좁고 아래로 벌어지는 **사다리꼴**이다(입구가 열린다).
  *   ⛔ 여러 칸으로 늘려 「긴 비탈」로 되돌리지 말 것 — 고원을 그만큼 파먹어 적 기지 자리가 줄어든다. */
 const TERR_RAMP_H  = 1;      // 램프 길이(칸)
-const TERR_RAMP_TAPER = 0.10;   // 입구가 아래로 조금 벌어진다 — ⚠ 크면 「미끄럼틀」로 보인다(실측 0.17)
 const TERR_RAMP_N  = 2;      // 램프 개수
-const TERR_RAMP_GAP = 12;    // 램프끼리 최소 거리(칸) — ⚠ 없으면 둘이 붙어 나 「넓은 오르막 하나」로 보인다(실측)
+const TERR_RAMP_GAP = 12;    // 램프끼리 최소 거리(화면 열) — ⚠ 없으면 둘이 붙어 나 「넓은 오르막 하나」로 보인다(실측)
 const TERR_RAMP_STEPS = 3;   // 비탈의 **단** 수 — 작은 크기에서 「걸어 내려간다」를 읽게 하는 유일한 신호
+const TERR_RAMP_DROP = 0.0084;   // 비탈이 낮은 땅으로 뻗는 길이(격자 gy · 대각선의 세로 몫) — 지형 칸 한 칸 반
 /* 🧱 벽 — **적 기지와 내 격자 사이의 통로에만** 둔다.
  *   ⛔ 내 격자(techY0 = 0.18 아래)에는 절대 두지 말 것 — 건물을 짓는 자리다.
  *   ⛔ 적 기지 줄(CAMP_FOE_ROW · 맨 아래가 tower1 = +0.02)과 겹치지 말 것 —
  *     겹치면 벽이 적 건물 위에 선다(2026-09-10 실측: 병영·미사일 포탑 자리에 벽이 났다).
- *   ⚠ 그래서 지금 쓸 수 있는 띠는 **0.05 ~ 0.16 뿐**이다(약 5줄). 적 기지 안에도 벽을 두려면
- *     배치 생성기(campFoeLayout)가 자리를 비워 줘야 한다 — 4단계의 몫이다. */
+ *   ⚠ 그래서 지금 쓸 수 있는 띠는 **0.05 ~ 0.16 뿐**이다. */
 const TERR_WALL_ZONE = { y0:0.05, y1:0.16 };
 const TERR_WALL_N    = 4;    // 덩어리 수
-const TERR_WALL_W    = 4;    // 덩어리 최대 가로(칸) — 2 + 0~이 값
-const TERR_WALL_H    = 3;    // 덩어리 최대 세로(칸)
-const TERR_EDGE_MAX  = 4;    // 고원 아래 가장자리가 오르내리는 최대 칸
+const TERR_WALL_W    = 4;    // 덩어리 긴 변(칸) — 2 + 0~이 값
+const TERR_WALL_H    = 3;    // 덩어리 짧은 변(칸) — 2 + 0~(이 값 − 1)
 
 let CAMPT = null;            // 지금 지형. 던전 밖에서는 null
 
 // ── 만들기 ────────────────────────────────────────────────────────────────
-// ⚠ rows 는 **안개가 정한 것을 그대로 받는다**(campTerrSync) — 안 받으면 한 칸씩 밀린다.
-function campTerrInit(wy0, wy1, rows){
-  const cols = FOG_COLS, n = cols * rows;
-  CAMPT = { cols:cols, rows:rows, wy0:wy0, wy1:wy1,
+/* 격자를 판다 — 화면 사각형(gx 0~1 · gy wy0~wy1)을 덮는 마름모 칸 전부.
+ *   ⚠ 배열은 (I,J) 로 반듯해서 **화면 밖 칸이 절반**이다(마름모꼴로 남는다) — 그 칸들은 레인 밖이라 마스크가 막는다.
+ *   ⚠ 칸 크기(cw·ch)를 **여기서 한 번 재서 들고 있는다** — 길찾기가 프레임마다 유닛마다 좌표를 바꾸는데
+ *     그때마다 DOM 을 재면 느리고, 도중에 값이 바뀌면 칸이 밀린다(화면 크기가 바뀌면 서명이 달라져 다시 판다). */
+function campTerrInit(wy0, wy1){
+  const cw = _techCW(), ch = _techCH(), K = TERR_K, top = CAMP_ISO_TOP;
+  const b0 = 2 * (wy0 - top) / ch, b1 = 2 * (wy1 - top) / ch, aw = 1 / cw;
+  const ph = (typeof campFloorPhase === 'function') ? campFloorPhase() : { i:0, j:0 };   // 바닥 무늬를 민 양 — 칸 원점도 같이 민다
+  const al = (v, p) => Math.floor((v - p) / K) * K + p;
+  const i0 = al(b0, ph.i), j0 = al(b0 - aw, ph.j);
+  const C = Math.ceil((b1 + aw - i0) / K) + 1, W = Math.ceil((b1 - j0) / K) + 1, n = C * W;
+  const T = CAMPT = { cols:C, rows:W, K:K, i0:i0, j0:j0, cw:cw, ch:ch, top:top, wy0:wy0, wy1:wy1,
             h:new Uint8Array(n),   // 높이 0=저지 1=고지
             r:new Uint8Array(n),   // 램프 0/1 — 고지이면서 아래에서 올라올 수 있는 칸
             w:new Uint8Array(n),   // 벽 0/1
-            bake:null, sig:'' };
-  return CAMPT; }
-// ⚠ 칸 → 월드 좌표(campTerrCellX/Y)는 **2단계에서** 온다(시야·길막기가 그때 쓴다).
-//   ⛔ 미리 만들어 두지 말 것 — 죽은 코드 래칫(npm test)이 잡는다.
-function campTerrRowAt(wy){ const T = CAMPT; return Math.round(((wy - T.wy0) / (T.wy1 - T.wy0)) * T.rows - 0.5); }
+            cx:new Float32Array(n), cy:new Float32Array(n),   // 칸 중심(격자 좌표)
+            dMin:-(W - 1), S:null, ramps:[], blobs:[], bake:null, sig:'' };
+  for(let ty = 0; ty < W; ty++) for(let tx = 0; tx < C; tx++){
+    const I = i0 + (tx + 0.5) * K, J = j0 + (ty + 0.5) * K, i = ty * C + tx;
+    T.cx[i] = (I - J) * cw / 2; T.cy[i] = top + (I + J) * ch / 4; }
+  return T; }
+// 격자 좌표 → 칸 단위 실수 좌표(u = tx 쪽 · v = ty 쪽). ⚠ 객체를 안 만든다(유닛마다 프레임마다 불린다).
+function _terrU(T, gx, gy){ return ((2 * (gy - T.top) / T.ch + gx / T.cw) - T.i0) / T.K; }
+function _terrV(T, gx, gy){ return ((2 * (gy - T.top) / T.ch - gx / T.cw) - T.j0) / T.K; }
+// 꼭짓점 → 격자 좌표. 화면 열 e 는 칸의 d 와 같은 눈금이고(칸의 동·서 꼭짓점이 d±1), 줄 σ 는 칸 중심의 s 눈금이다(남 꼭짓점이 s+1).
+function _terrPX(T, e){ return (T.i0 - T.j0 + T.K * e) * T.cw / 2; }
+function _terrPY(T, sg){ return T.top + (T.i0 + T.j0 + T.K * (sg + 1)) * T.ch / 4; }
 
 /* 🎲 배치는 생성기가 뽑는다 — 규칙은 고정이고 자리만 씨앗이다(적 기지 campFoeLayout 과 같은 규약).
  *   ⛔ Math.random 을 쓰지 말 것: 저장·복원하면 지형이 바뀌고 스모크가 못 잰다. */
 function campTerrGen(dg, seed){
   const T = CAMPT; if(!T) return null;
   // 🧹 **비우고 시작한다** — 같은 지형에 두 번 부르면 램프·벽이 **쌓인다**(2026-09-11 실측: 램프 12 → 22 → 33).
-  //   보통은 campTerrInit 이 새 배열을 주지만, 검사·재생성은 같은 지형에 다시 부른다.
-  T.h.fill(0); T.r.fill(0); T.w.fill(0); T.bake = null; T._blk = null; T._flow = null;
+  T.h.fill(0); T.r.fill(0); T.w.fill(0); T.bake = null; T._blk = null; T._flow = null; T.ramps = []; T.blobs = [];
   const R = campFoeRng((seed >>> 0) ^ 0x9E3779B9 ^ ((dg | 0) * 2654435761));
-  const C = T.cols, W = T.rows;
-  // 🏔 고원 — **위 끝에서** 아래 가장자리까지 통째로 고지다.
-  //   ⛔ 위쪽에 띠의 북쪽 경계를 만들지 말 것: 지도 한가운데 가로줄 절벽이 생겨 「벽」으로 보인다.
-  const py0 = 0, py1 = Math.min(W - 1, campTerrRowAt(TERR_PLATEAU_Y1));
-  for(let ty = py0; ty <= py1; ty++){ const row = ty * C; for(let tx = 0; tx < C; tx++) T.h[row + tx] = 1; }
-  // ⛰ 아래 가장자리는 **계단**이다 — 한 칸씩만 오르내린다.
-  //   ⛔ 열마다 따로 굴리지 말 것(2026-09-10 실측): 1칸짜리 이·저가 번갈아 나와 **빗살**로 보였다.
-  let cut = 1;
-  for(let tx = 0; tx < C; tx++){
-    if(R() < 0.42) cut = Math.max(0, Math.min(TERR_EDGE_MAX, cut + (R() < 0.5 ? -1 : 1)));
-    for(let k = 0; k < cut; k++){ const ty = py1 - k; if(ty > py0) T.h[ty * C + tx] = 0; } }
-  // 🚪 램프 — 고원 아래 가장자리에 통로를 낸다
-  const rampAt = [];
-  for(let i = 0; i < TERR_RAMP_N; i++){
-    let cx = -1;
-    for(let tryN = 0; tryN < 16; tryN++){
-      const c0 = Math.floor(2 + R() * (C - 4 - TERR_RAMP_W));
-      if(rampAt.every(p => Math.abs(p - c0) >= TERR_RAMP_GAP)){ cx = c0; break; } }
-    if(cx < 0) continue;                    // 자리를 못 찾으면 그냥 하나 덜 둔다(붙여 두지 않는다)
-    rampAt.push(cx);
-    /* 📏 **오르막 자리는 고원 밑변을 평평하게 고른다.** 가장자리는 계단이라 열마다 밑변이 다른데,
-     *   거기 그대로 파면 비탈이 들쭉날쭉해 「입구」로 안 읽힌다. 가장 낮은 줄까지 채워 한 줄로 맞춘다. */
-    let base = -1;
-    for(let tx = cx; tx < cx + TERR_RAMP_W && tx < C; tx++){
-      let ty = py1; while(ty > py0 && !T.h[ty * C + tx]) ty--;              // 그 열의 실제 고원 밑변
-      if(ty > base) base = ty; }
-    for(let tx = cx; tx < cx + TERR_RAMP_W && tx < C; tx++){
-      for(let ty = py0; ty <= base; ty++) T.h[ty * C + tx] = 1;             // 밑변을 그 줄까지 채운다
-      for(let k = 0; k < TERR_RAMP_H && base - k >= py0; k++){ const i2 = (base - k) * C + tx; T.r[i2] = 1; } }
-    /* 🪜 **양옆을 한 칸씩 이어 내린다** — 평탄화는 오르막 열만 최저 줄로 맞추므로 **바깥 열과 단차**가
-     *   생긴다(가장자리가 계단이라 최대 `TERR_EDGE_MAX` 칸까지 튄다). 그대로 두면 고원 밑변이
-     *   **빗살**로 보인다(2026-09-11 · 스모크 ⑤ 가 씨앗에 따라 터졌다 — 회귀였다).
-     *   ⚠ **채우기만 한다**(내려 깎지 않는다) — 오르막 열은 건드리지 않으므로 오르막이 여전히 밑변이다.
-     *   자연 지형이 이미 충분히 낮으면 거기서 멈춘다(계단이 이어졌다는 뜻). */
-    for(const side of [-1, 1]){
-      let want = base - 1;
-      for(let k = 1; k <= TERR_EDGE_MAX + 2 && want > py0; k++){
-        const tx = (side < 0) ? (cx - k) : (cx + TERR_RAMP_W - 1 + k);
-        if(tx < 0 || tx >= C) break;
-        let b = py1; while(b > py0 && !T.h[b * C + tx]) b--;
-        if(b >= want) break;                                                // 이미 낮다 → 이어졌다
-        for(let ty = py0; ty <= want; ty++) T.h[ty * C + tx] = 1;
-        want--; } } }
-  // 🧱 벽 — 통로에 덩어리 몇 개
-  const wy0 = Math.max(py1 + 2, campTerrRowAt(TERR_WALL_ZONE.y0)), wy1 = Math.min(W - 2, campTerrRowAt(TERR_WALL_ZONE.y1));
-  const blobs = [];
-  if(wy1 > wy0) for(let i = 0; i < TERR_WALL_N; i++){
-    // 덩어리는 **네모**다 — 한 칸씩 흩어 놓으면 지형이 아니라 얼룩으로 보인다(2026-09-10 실측)
-    const bw = 2 + Math.floor(R() * TERR_WALL_W), bh = 1 + Math.floor(R() * TERR_WALL_H);
-    const bx = Math.floor(1 + R() * Math.max(1, C - bw - 2)), by = wy0 + Math.floor(R() * Math.max(1, wy1 - wy0 - bh + 1));
-    const cells = [];
-    for(let y = by; y < by + bh && y <= wy1; y++) for(let x = bx; x < bx + bw && x < C; x++){
-      const i2 = y * C + x; if(!T.w[i2]){ T.w[i2] = 1; cells.push(i2); } }
-    blobs.push(cells); }
+  const C = T.cols, W = T.rows, dMin = T.dMin, nD = C + W - 1, L = campTerrLane();
+  /* 🏔 고원 — **위 끝에서** 밑변까지 통째로 고지다. 밑변은 화면 열 d 마다 「여기까지 고지」인 줄 S[d] 다.
+   *   ⭐ 이웃 열끼리 **늘 한 줄 차이**(±1)라서 경계가 마름모 변을 타고 곧게 달린다(그게 곧 대각선이다).
+   *   ⚠ S[d] 의 홀짝은 d 와 같아야 한다 — 칸 (tx,ty) 는 d+s 가 짝수인 자리에만 있다. */
+  const sBase = Math.round((4 * (TERR_PLATEAU_Y1 - T.top) / T.ch - T.i0 - T.j0) / T.K - 1);
+  const S = T.S = new Int32Array(nD), turn = [0];          // turn = 꺾이는 자리(S 의 번호)
+  /* ⭐ 구간 길이를 **남은 폭 안에서** 뽑는다 — 폭 끝에 부딪혀 일찍 꺾이면 두세 칸짜리 토막이 나고 그게 빗살이다.
+   *   그래서 p 는 늘 「아래 띠(0~폭−바닥)」와 「위 띠」 사이를 오간다: 어느 쪽에서 꺾어도 반대쪽으로 바닥 길이만큼은 갈 수 있다. */
+  const slack = TERR_EDGE_MAX - TERR_RUN_MIN;
+  let dp = R() < 0.5 ? 1 : -1, p = dp > 0 ? Math.floor(R() * (slack + 1)) : TERR_EDGE_MAX - Math.floor(R() * (slack + 1));
+  const pick = () => TERR_RUN_MIN + Math.floor(R() * ((dp > 0 ? TERR_EDGE_MAX - p : p) - TERR_RUN_MIN + 1));
+  let run = pick();
+  const sB = sBase + ((((sBase - p - dMin) % 2) + 2) % 2);   // 홀짝 맞춤 — 줄을 하나 내린다(p 를 건드리면 띠가 깨진다)
+  for(let k = 0; k < nD; k++){
+    S[k] = sB - p;
+    if(run <= 0){ dp = -dp; run = pick(); turn.push(k); }
+    p += dp; run--; }
+  turn.push(nD - 1);
+  for(let ty = 0; ty < W; ty++) for(let tx = 0; tx < C; tx++)
+    if(tx + ty <= S[tx - ty - dMin]) T.h[ty * C + tx] = 1;
+  /* 🚪 램프 — 곧은 구간 **한가운데**의 테두리 칸 `TERR_RAMP_W` 개. 구간 안이라 입구가 저절로 한 줄이다.
+   *   ⚠ 레인 안에 있어야 한다(밖은 전장이 못 가는 자리 — 거기 난 오르막은 없는 것과 같다). */
+  const cellOf = k => { const d = k + dMin, s = S[k], tx = (s + d) / 2, ty = (s - d) / 2;
+    return (tx >= 0 && ty >= 0 && tx < C && ty < W) ? ty * C + tx : -1; };
+  const cand = [];
+  for(let t = 0; t + 1 < turn.length; t++){
+    const ka = turn[t], kb = turn[t + 1], c0 = Math.round((ka + kb) / 2 - (TERR_RAMP_W - 1) / 2), c1 = c0 + TERR_RAMP_W - 1;
+    if(c0 <= ka + 1 || c1 >= kb - 1) continue;             // 구간이 짧다 — 꺾이는 자리에 붙으면 비탈이 옆 절벽 면을 덮는다
+    let ok = true;
+    for(let k = c0; k <= c1; k++){ const i = cellOf(k); if(i < 0 || T.cx[i] < L.x0 + 0.02 || T.cx[i] > L.x1 - 0.02) ok = false; }
+    if(ok) cand.push({ c0:c0, c1:c1, down:S[kb] > S[ka] }); }
+  for(let i = cand.length - 1; i > 0; i--){ const j = Math.floor(R() * (i + 1)), t = cand[i]; cand[i] = cand[j]; cand[j] = t; }
+  for(const q of cand){
+    if(T.ramps.length >= TERR_RAMP_N) break;
+    if(!T.ramps.every(o => Math.abs(o.c0 - q.c0) >= TERR_RAMP_GAP)) continue;   // 붙어 나면 하나 덜 둔다(붙여 두지 않는다)
+    T.ramps.push(q);
+    for(let k = q.c0; k <= q.c1; k++){
+      const d = k + dMin;
+      for(let g = 0; g < TERR_RAMP_H; g++){ const s = S[k] - 2 * g, tx = (s + d) / 2, ty = (s - d) / 2;
+        if(tx >= 0 && ty >= 0 && tx < C && ty < W) T.r[ty * C + tx] = 1; } } }
+  /* 🧱 벽 — 통로에 **마름모 덩어리** 몇 개(칸 블록 = 화면에서 마름모·평행사변형).
+   *   ⚠ 서로 **한 칸은 띄운다** — 붙으면 한 덩어리로 보이는데 그림은 따로 그려 속에 테가 선다. */
+  const free = (x0, y0, bw, bh) => {
+    for(let y = y0 - 1; y <= y0 + bh; y++) for(let x = x0 - 1; x <= x0 + bw; x++){
+      if(x < 0 || y < 0 || x >= C || y >= W) return false;
+      const i = y * C + x;
+      if(T.w[i]) return false;
+      if(x >= x0 && y >= y0 && x < x0 + bw && y < y0 + bh
+         && (T.cy[i] < TERR_WALL_ZONE.y0 || T.cy[i] > TERR_WALL_ZONE.y1 || T.cx[i] < 0.02 || T.cx[i] > 0.98)) return false; }
+    return true; };
+  for(let n = 0; n < TERR_WALL_N; n++) for(let tryN = 0; tryN < 12; tryN++){
+    let bw = 2 + Math.floor(R() * (TERR_WALL_W + 1)), bh = 2 + Math.floor(R() * TERR_WALL_H);
+    if(R() < 0.5){ const t = bw; bw = bh; bh = t; }        // 긴 변이 어느 대각선으로 눕나
+    const gx = L.x0 + 0.04 + R() * (L.x1 - L.x0 - 0.08), gy = TERR_WALL_ZONE.y0 + R() * (TERR_WALL_ZONE.y1 - TERR_WALL_ZONE.y0);
+    const x0 = Math.floor(_terrU(T, gx, gy)) - (bw >> 1), y0 = Math.floor(_terrV(T, gx, gy)) - (bh >> 1);
+    if(!free(x0, y0, bw, bh)) continue;
+    for(let y = y0; y < y0 + bh; y++) for(let x = x0; x < x0 + bw; x++) T.w[y * C + x] = 1;
+    T.blobs.push({ x:x0, y:y0, w:bw, h:bh }); break; }
   // 🚧 **길이 막히면 안 된다** — 릴레이 던전은 적이 나한테 와야 성립한다.
   //   막혔으면 마지막에 놓은 덩어리부터 걷어 내고 다시 잰다(⛔ 「그냥 두기」 금지).
-  while(blobs.length && !campTerrConnected()){ const b = blobs.pop(); for(const i2 of b) T.w[i2] = 0; }
-  T.bake = null;
+  while(T.blobs.length && !campTerrConnected()){ const b = T.blobs.pop();
+    for(let y = b.y; y < b.y + b.h; y++) for(let x = b.x; x < b.x + b.w; x++) T.w[y * C + x] = 0; }
+  T._blk = null; T.bake = null;
   return T; }
 
 /* 🚧 **무엇이 길을 막나** — 한 곳에서 정한다(흐름장·연결성 검사·스모크가 같은 자를 쓴다).
- *   ① 벽 · ② **절벽의 테두리**(고지인데 4방향 중 저지가 하나라도 있는 칸).
+ *   ① 벽 · ② **절벽의 테두리**(고지인데 변을 맞댄 넷 중 저지가 하나라도 있는 칸).
  *   ⭐ 절벽을 「고원 전체」로 잡으면 적 기지가 통째로 장애물 안에 들어가 아군이 못 간다.
  *     막아야 하는 것은 **면이 아니라 경계**다 — 고원 안은 걸어 다닐 수 있어야 한다.
  *   🚪 **램프는 뚫려 있다** — 그것이 올라가는 유일한 길이다(⛔ 램프를 막으면 던전이 멈춘다).
@@ -161,8 +180,8 @@ function campTerrBlockedAt(tx, ty){
   if(!T.h[i] || T.r[i]) return false;           // 저지·램프는 안 막는다
   return !campTerrHiAt(tx - 1, ty) || !campTerrHiAt(tx + 1, ty)
       || !campTerrHiAt(tx, ty - 1) || !campTerrHiAt(tx, ty + 1); }   // ⛰ 절벽 테두리
-/* 🛤 **전장이 실제로 닿는 칸의 범위**(레인 상자 · 격자 좌표).
- *   ⚠ 지형 격자는 gx 0~1 · gy wy0~1 을 다 갖지만, **전장은 그만큼 못 간다**:
+/* 🛤 **전장이 실제로 닿는 범위**(레인 상자 · 격자 좌표).
+ *   ⚠ 지형 격자는 화면을 다 덮지만, **전장은 그만큼 못 간다**:
  *     `campG2W` 가 x 를 `0.5+(gx-0.5)/CAMP_LANE_W` 로 펴고 `strikeMoveToward` 가 0~world 로 자르므로
  *     격자 x 0.06 보다 왼쪽·0.94 보다 오른쪽은 **전부 같은 자리로 접힌다**. 세로도 마찬가지다(t 가 잘린다).
  *   ⛔ 이 범위를 흐름장에서 빼지 말 것 — 실측(2026-09-11): 유닛이 gx 0.06 에 서서 **gx 0.01 로 가라는
@@ -174,211 +193,116 @@ function campTerrLane(){
   const tmin = (typeof CAMP_LANE_TMIN !== 'undefined') ? CAMP_LANE_TMIN : (-0.14 / 0.72);
   return { x0: 0.5 - w / 2, x1: 0.5 + w / 2, y0: top + tmin * (bot - top), y1: bot }; }
 /* 막힌 칸 표 — 흐름장·직선 판정·연결성 검사가 **같은 표**를 본다(한 번만 만든다).
- *   ⚠ 「지형이 막는가」(`campTerrBlockedAt`)와 다른 자다 — 여기엔 **레인 밖**이 함께 들어간다. */
+ *   ⚠ 「지형이 막는가」(`campTerrBlockedAt`)와 다른 자다 — 여기엔 **레인 밖**이 함께 들어간다.
+ *   🔷 레인 밖 = **칸이 통째로 밖**일 때다(칸 중심이 레인에서 반 칸 넘게 나갔다). 마름모 칸은 레인의 곧은 변에
+ *     **걸쳐** 서므로, 중심만 보면 레인 끝에 선 유닛의 절반이 「막힌 칸」에 서게 된다 — 그 유닛은 프레임마다
+ *     우회 계산을 탄다(2026-12-08 실측: 레인 아래 끝에 선 8기가 180초에 막힌 칸 2,900~9,500 유닛프레임).
+ *     걸친 칸으로 난 우회점은 `campTerrWay` 가 레인 안으로 당겨 준다. */
 function campTerrMask(){
   const T = CAMPT; if(!T) return null;
   if(T._blk) return T._blk;
-  const C = T.cols, W = T.rows, m = new Uint8Array(C * W), L = campTerrLane(), span = T.wy1 - T.wy0;
-  for(let ty = 0; ty < W; ty++){ const gy = T.wy0 + ((ty + 0.5) / W) * span;
-    const outY = (gy < L.y0 || gy > L.y1);
-    for(let tx = 0; tx < C; tx++){ const gx = (tx + 0.5) / C;
-      m[ty * C + tx] = (outY || gx < L.x0 || gx > L.x1 || campTerrBlockedAt(tx, ty)) ? 1 : 0; } }
+  const C = T.cols, W = T.rows, m = new Uint8Array(C * W), L = campTerrLane(), hx = T.K * T.cw / 2, hy = T.K * T.ch / 4;
+  for(let ty = 0; ty < W; ty++) for(let tx = 0; tx < C; tx++){ const i = ty * C + tx, gx = T.cx[i], gy = T.cy[i];
+    m[i] = (gy < L.y0 - hy || gy > L.y1 + hy || gx < L.x0 - hx || gx > L.x1 + hx || campTerrBlockedAt(tx, ty)) ? 1 : 0; }
   T._blk = m; return m; }
-/* 레인 안에 **칸 중심**이 들어오는 행의 위·아래 끝.
- *   ⚠ 「gy 가 든 행」으로 잡으면 안 된다 — 마스크는 **중심**으로 판단하므로 한 행 어긋나
- *     목표 행이 통째로 막힌 행이 되어 **연결성 검사가 늘 실패한다**(2026-09-11 실측 300/300). */
-function campTerrLaneRows(){
-  const T = CAMPT, L = campTerrLane(), span = T.wy1 - T.wy0;
-  const inLane = ty => { const gy = T.wy0 + ((ty + 0.5) / T.rows) * span; return gy >= L.y0 && gy <= L.y1; };
-  let hi = 0; while(hi < T.rows && !inLane(hi)) hi++;
-  let lo = T.rows - 1; while(lo >= 0 && !inLane(lo)) lo--;
-  return { hi: hi, lo: lo }; }
-/* 🚧 내 쪽 끝에서 적 쪽 끝까지 갈 수 있나 — 4방향 flood fill.
+/* 🚧 내 쪽 끝에서 적 쪽 끝까지 갈 수 있나 — 변을 맞댄 넷으로 번지는 flood fill.
  *   ⚠ **절벽도 함께 본다** — 벽만 보면 「램프가 벽에 막혔다」를 못 잡는다.
- *   ⚠ **레인 안에서만 잰다**(campTerrMask) — 격자 맨 아랫줄·맨 윗줄은 전장이 못 가는 자리다.
- *     거기서 출발하면 늘 「막혔다」가 나와 생성기가 벽을 전부 걷어 낸다. */
+ *   ⚠ **레인 안에서만 잰다**(campTerrMask) — 그 밖은 전장이 못 가는 자리다.
+ *   출발 = 레인 아래 끝에서 **한 칸 높이** 안의 칸 · 도착 = 위 끝에서 한 칸 높이 안의 칸. */
 function campTerrConnected(){
   const T = CAMPT; if(!T) return true;
   T._blk = null;                       // 벽이 방금 바뀌었다 — 표를 다시 만든다
-  const C = T.cols, W = T.rows, m = campTerrMask(), R = campTerrLaneRows();
-  const yLo = R.lo, yHi = R.hi;   // 아래(나) ↔ 위(적)
-  const seen = new Uint8Array(C * W), q = [];
-  for(let tx = 0; tx < C; tx++){ const i = yLo * C + tx; if(!m[i]){ seen[i] = 1; q.push(i); } }
+  const C = T.cols, W = T.rows, n = C * W, m = campTerrMask(), L = campTerrLane(), one = T.K * T.ch / 2;
+  const seen = new Uint8Array(n), q = [];
+  for(let i = 0; i < n; i++) if(!m[i] && T.cy[i] >= L.y1 - one){ seen[i] = 1; q.push(i); }
   for(let p = 0; p < q.length; p++){ const i = q[p], x = i % C, y = (i / C) | 0;
-    if(y <= yHi) return true;
+    if(T.cy[i] <= L.y0 + one) return true;
     const nb = [x > 0 ? i - 1 : -1, x < C - 1 ? i + 1 : -1, y > 0 ? i - C : -1, y < W - 1 ? i + C : -1];
     for(const j of nb){ if(j < 0 || seen[j] || m[j]) continue; seen[j] = 1; q.push(j); } }
   return false; }
 
-// ── 오토타일 ──────────────────────────────────────────────────────────────
-/* 조각 하나의 모양 — 이웃 셋(가로 a · 세로 b · 대각 c)만 본다.
- *   ⛔ 8방향 비트마스크(47조각)로 되돌리지 말 것: 그림이 네 배로 늘어난다. */
-function campTerrShape(a, b, c){
-  if(!a && !b) return 'out';        // 둘 다 없다 → 바깥 모서리
-  if(a && !b)  return 'ev';         // 위(아래)가 없다 → 가로 가장자리
-  if(!a && b)  return 'eh';         // 왼(오른)이 없다 → 세로 가장자리
-  return c ? 'fill' : 'in'; }       // 대각까지 있으면 채움, 없으면 안쪽 모서리
-/* 모양 + 조각 위치(k: 0=좌상 1=우상 2=좌하 3=우하) → 그림 시트의 칸 [열, 행]
- *   시트는 4열 × 3행이다:  (0,0)좌상 (1,0)위 (2,0)우상 (3,0)안쪽모서리
- *                          (0,1)왼   (1,1)속 (2,1)오른
- *                          (0,2)좌하 (1,2)아래 (2,2)우하 */
-function campTerrSrc(shape, k){
-  const rx = (k & 1) ? 1 : 0, dy = (k & 2) ? 1 : 0;
-  if(shape === 'fill') return [1, 1];
-  if(shape === 'in')   return [3, 0];
-  if(shape === 'out')  return [rx ? 2 : 0, dy ? 2 : 0];
-  if(shape === 'eh')   return [rx ? 2 : 0, 1];
-  return [1, dy ? 2 : 0]; }
-
-/* 🎨 **그림 시트 — 지금은 코드로 그린다**(1단계).
- *   ⭐ 진짜 그림으로 바꿀 때 손댈 곳은 이 함수 하나다: 같은 4×3 배치의 이미지를 돌려주면 된다.
- *   ⛔ 다른 곳에서 조각을 직접 그리지 말 것 — 두 벌이 되면 교체가 불가능해진다. */
-/* ⚠ **고원 윗면은 반투명이다.** 지금 바닥은 배경 그림 한 장이고 거기 고원이 이미 **그려져** 있다
- *   (ART.md §17). 불투명하게 채우면 그림을 통째로 덮어 커다란 회청색 판이 된다(2026-09-10 실측).
- *   그래서 **가장자리와 절벽 앞면만 또렷하게** 그리고 윗면은 살짝 밝히기만 한다 —
- *   RTS 의 절벽이 원래 그렇게 읽힌다(면이 아니라 테와 앞면이 높이를 말한다).
- *   ⛔ 바닥이 타일로 바뀌기 전에는(5단계) 불투명으로 되돌리지 말 것.
- * 🧱 **벽은 불투명이다** — 벽은 지형이 아니라 그 위에 선 물건이다. */
+// ── 그림 ──────────────────────────────────────────────────────────────────
+/* ⚠ **고원 윗면은 반투명이다** — 바닥(타일·그림)이 비쳐야 「같은 땅이 솟았다」로 읽힌다.
+ *   불투명하게 채우면 커다란 회청색 판이 된다(2026-09-10 실측). 높이는 **테와 앞면**이 말한다.
+ * 🧱 **벽은 불투명이다** — 벽은 지형이 아니라 그 위에 선 물건이다.
+ * ☀ `face` = 남서를 보는 면(그늘) · `face2` = 남동을 보는 면(볕) — ⛔ 한 톤으로 합치지 말 것(대각선 절벽이 납작해진다). */
 const TERR_SKIN = {
-  hi:   { top:'rgba(120,140,170,.16)', face:'#232935', edge:'rgba(176,196,224,.50)', line:'rgba(8,11,17,.72)', lip:'rgba(198,216,240,.62)' },
-  ramp: { top:'rgba(150,175,205,.26)', face:'#2c3442', edge:'rgba(200,220,245,.62)', line:'rgba(8,11,17,.60)', lip:'rgba(214,232,255,.72)' },
-  wall: { top:'#3a3f4a',               face:'#20242c', edge:'#69748a',               line:'#12151b',          lip:'#7d89a0' } };
+  hi:   { face:'#232935', face2:'#3b4557', line:'rgba(8,11,17,.72)', lip:'rgba(198,216,240,.62)' },
+  wall: { top:'#3a3f4a', face:'#20242c', face2:'#30353f', edge:'#69748a', line:'#12151b', lip:'#7d89a0' } };
 /* 🧱 **바닥이 타일이면 고원을 더 진하게 칠한다**(2026-09-11).
  *   옛 배경은 **그림에 고원이 이미 그려져** 있어서 이 층은 테와 앞면만 얹으면 됐다. 타일은 평평해서
  *   그 연한 값(.16)으로는 고원인지 아닌지가 안 읽힌다 — 「높은 데」라는 것을 이 층이 혼자 말해야 한다.
  *   ⛔ 옛 그림을 쓰는 던전에서 진한 값으로 되돌리지 말 것: 그림 위에 커다란 회청색 판이 얹힌다(실측). */
-const TERR_HI_TOP   = { scene:'rgba(120,140,170,.16)', tile:'rgba(152,174,208,.30)' };
-const TERR_RAMP_TOP = { scene:'rgba(150,175,205,.26)', tile:'rgba(186,210,240,.40)' };
+const TERR_HI_TOP = { scene:'rgba(120,140,170,.16)', tile:'rgba(152,174,208,.30)' };
 function campTerrOnTile(){ return !!(typeof campTileOf === 'function' && typeof campDgN === 'function' && campTileOf(campDgN())); }
-function campTerrSkin(kind){
-  const S = TERR_SKIN[kind] || TERR_SKIN.wall, k = campTerrOnTile() ? 'tile' : 'scene';
-  if(kind === 'hi')   return Object.assign({}, S, { top: TERR_HI_TOP[k] });
-  if(kind === 'ramp') return Object.assign({}, S, { top: TERR_RAMP_TOP[k] });
-  return S; }
-function campTerrSheet(kind, px){
-  const S = campTerrSkin(kind);
-  const cv = document.createElement('canvas'); cv.width = px * 4; cv.height = px * 3;
-  const x = cv.getContext('2d'), E = Math.max(2, Math.round(px * 0.12));
-  // 12칸: 어느 변이 바깥으로 드러나는가
-  const EXP = [['tl'], ['t'], ['tr'], ['in'], ['l'], [], ['r'], null, ['bl'], ['b'], ['br'], null];
-  for(let row = 0; row < 3; row++) for(let col = 0; col < 4; col++){
-    const e = EXP[row * 4 + col]; if(e === null) continue;
-    const ox = col * px, oy = row * px;
-    x.fillStyle = S.top; x.fillRect(ox, oy, px, px);
-    const t = e[0] || '';
-    if(t === 'in'){                                    // 안쪽 모서리 — 네 귀퉁이를 조금씩 파낸다
-      x.fillStyle = S.line;
-      for(const [qx, qy] of [[0,0],[1,0],[0,1],[1,1]]) x.fillRect(ox + qx * (px - E), oy + qy * (px - E), E, E);
-      continue; }
-    const up = t.indexOf('t') === 0, dn = t.indexOf('b') === 0, lf = t.indexOf('l') >= 0, rt = t.indexOf('r') >= 0;
-    x.fillStyle = S.edge;                              // 드러난 변에 밝은 테(빛은 늘 위에서 온다)
-    if(up) x.fillRect(ox, oy, px, E);
-    if(lf) x.fillRect(ox, oy, E, px);
-    if(rt) x.fillRect(ox + px - E, oy, E, px);
-    x.fillStyle = S.line;                              // 그 바깥에 어두운 선
-    if(up) x.fillRect(ox, oy, px, Math.max(1, E * 0.35));
-    if(dn) x.fillRect(ox, oy + px - Math.max(1, E * 0.5), px, Math.max(1, E * 0.5));
-    if(lf) x.fillRect(ox, oy, Math.max(1, E * 0.35), px);
-    if(rt) x.fillRect(ox + px - Math.max(1, E * 0.35), oy, Math.max(1, E * 0.35), px); }
-  return cv; }
 
 // ── 굽기 ──────────────────────────────────────────────────────────────────
-function campTerrCellPx(){ const T = CAMPT;
-  return Math.max(8, Math.min(TERR_CELL_PX, Math.floor(TERR_BAKE_MAX / Math.max(T.cols, T.rows)))); }
-/* 지형 전체를 오프스크린 캔버스 한 장에 그린다 — **지형이 바뀔 때만** 부른다.
- *   📏 `_terrBakes` 는 **몇 번 구웠나**다(스모크가 잰다). 프레임마다 늘면 서명이 흔들린다는 뜻이고,
- *     그러면 1200×2000 캔버스가 매 프레임 새로 생겨 화면이 멎는다(2026-09-10 에 실제로 그랬다). */
+/* 지형 전체를 **경로 묶음**으로 만든다 — 지형이 바뀔 때만 부른다. 좌표는 격자 좌표 그대로다(그릴 때 뷰 변환을 건다).
+ *   📏 `_terrBakes` 는 **몇 번 구웠나**다(스모크가 잰다). 프레임마다 늘면 서명이 흔들린다는 뜻이다
+ *     (2026-09-10 에 그 때문에 화면이 멎었다 — 그때는 비트맵이었지만 가드는 그대로 둔다). */
 let _terrBakes = 0;
 function campTerrBake(){
   _terrBakes++;
-  const T = CAMPT; if(!T) return null;
-  const px = campTerrCellPx(), q = px / 2, C = T.cols, W = T.rows;
-  const cv = document.createElement('canvas'); cv.width = C * px; cv.height = W * px;
-  const x = cv.getContext('2d');
-  const sheets = { hi:campTerrSheet('hi', px), ramp:campTerrSheet('ramp', px), wall:campTerrSheet('wall', px) };
-  // 한 겹 그리기 — same(tx,ty) 가 「이 칸이 이 재료인가」
-  const layer = (same, sheet) => {
-    for(let ty = 0; ty < W; ty++) for(let tx = 0; tx < C; tx++){
-      if(!same(tx, ty)) continue;
-      for(let k = 0; k < 4; k++){
-        const dx = (k & 1) ? 1 : -1, dy = (k & 2) ? 1 : -1;
-        const s = campTerrShape(same(tx + dx, ty), same(tx, ty + dy), same(tx + dx, ty + dy));
-        const src = campTerrSrc(s, k), sx = src[0] * px + ((k & 1) ? q : 0), sy = src[1] * px + ((k & 2) ? q : 0);
-        x.drawImage(sheet, sx, sy, q, q, tx * px + ((k & 1) ? q : 0), ty * px + ((k & 2) ? q : 0), q, q); } } };
-  const inB = (tx, ty) => tx >= 0 && ty >= 0 && tx < C && ty < W;
-  const hiAt = (tx, ty) => inB(tx, ty) && T.h[ty * C + tx] > 0;
-  layer(hiAt, sheets.hi);
-  // 🏔 절벽 앞면 — 아래 칸이 낮은 곳에만. **이게 없으면 높이로 안 읽힌다.**
-  const face = Math.round(px * TERR_FACE_K);
-  for(let ty = 0; ty < W; ty++) for(let tx = 0; tx < C; tx++){
-    if(!hiAt(tx, ty) || hiAt(tx, ty + 1)) continue;
-    if(T.r[ty * C + tx]) continue;                    // 🚪 램프는 떨어지는 데가 아니다 — 아래 비탈이 그린다
-    const S = campTerrSkin('hi'), lip = Math.max(1, px * 0.09);
-    x.fillStyle = S.face; x.fillRect(tx * px, (ty + 1) * px, px, face);
-    x.fillStyle = S.lip;  x.fillRect(tx * px, (ty + 1) * px, px, lip);                       // 윗입술 — 「여기서 떨어진다」
-    x.fillStyle = S.line; x.fillRect(tx * px, (ty + 1) * px + face - lip, px, lip); }        // 발치 그늘
-  /* 🚪 **오르막** — 절벽에 난 **틈**이다. 고원 끝에서 낮은 땅으로 내려간다.
-   *   ⛔⛔ 절벽 선 **위**(고원 안)에서 그리기 시작하지 말 것 — 고원과 다른 것은 무엇이든
-   *     「고원에 올려놓은 상자」로 읽힌다(2026-09-11 실측 · `scripts/camp-ramp-pick.mjs` 1차 비교판).
-   *     그래서 그림은 **오르막 칸의 아래 모서리**(= 절벽 앞면이 시작될 자리)에서 시작한다.
+  const T = CAMPT; if(!T || typeof Path2D === 'undefined') return null;
+  const S = T.S, nD = S.length, dMin = T.dMin, SH = TERR_SKIN.hi, SW = TERR_SKIN.wall;
+  const out = [], add = col => { const p = new Path2D(); out.push([p, col]); return p; };
+  // 선분 (x0,y0)→(x1,y1) 을 수직으로 a~b 만큼 내린 띠
+  const band = (p, x0, y0, x1, y1, a, b) => { p.moveTo(x0, y0 + a); p.lineTo(x1, y1 + a); p.lineTo(x1, y1 + b); p.lineTo(x0, y0 + b); p.closePath(); };
+  const px = k => _terrPX(T, k + dMin), py = k => _terrPY(T, S[k] + 1);   // 밑변 꺾은선의 k 번째 점(= 그 열 테두리 칸의 남 꼭짓점)
+  // 🏔 고원 윗면 — 위 끝에서 밑변 꺾은선까지 한 폴리곤
+  { const p = add(TERR_HI_TOP[campTerrOnTile() ? 'tile' : 'scene']), yTop = T.wy0 - 0.5;
+    p.moveTo(px(0), yTop); for(let k = 0; k < nD; k++) p.lineTo(px(k), py(k)); p.lineTo(px(nD - 1), yTop); p.closePath(); }
+  /* 🏔 절벽 앞면 — 꺾은선을 수직으로 내린 띠. **이게 없으면 높이로 안 읽힌다.**
+   *   오른쪽으로 갈수록 내려가는 변(↘)은 남서를 보는 면이라 그늘, 올라가는 변(↗)은 남동을 보는 면이라 볕이다.
+   *   🚪 오르막 자리는 뺀다 — 거기는 떨어지는 데가 아니다. ⚠ 테(윗입술)도 같이 걷는다:
+   *     안 걷으면 밝은 선이 입구를 가로질러 「구멍에 뚜껑을 덮은」 꼴이 된다(2026-09-11). */
+  const gap = new Uint8Array(nD);                          // gap[k] = 선분 k→k+1 이 오르막이다
+  for(const q of T.ramps){ q.a = q.down ? q.c0 - 1 : q.c0; q.b = q.down ? q.c1 : q.c1 + 1;   // ↘ 구간은 칸의 왼쪽 변, ↗ 구간은 오른쪽 변이 드러난다
+    for(let k = q.a; k < q.b; k++) gap[k] = 1; }
+  { const fa = add(SH.face), fb = add(SH.face2), lip = add(SH.lip), line = add(SH.line);
+    for(let k = 0; k + 1 < nD; k++){ if(gap[k]) continue;
+      const x0 = px(k), y0 = py(k), x1 = px(k + 1), y1 = py(k + 1);
+      band(S[k + 1] > S[k] ? fa : fb, x0, y0, x1, y1, 0, TERR_FACE);
+      band(lip, x0, y0, x1, y1, 0, TERR_LIP);              // 윗입술 — 「여기서 떨어진다」
+      band(line, x0, y0, x1, y1, TERR_FACE - TERR_LIP, TERR_FACE); } }   // 발치 그늘
+  /* 🚪 **오르막** — 절벽에 난 **틈**이다. 고원 끝(밑변 꺾은선)에서 낮은 땅으로 **변에 수직으로**(대각선) 내려간다.
+   *   ⛔⛔ 꺾은선 **위**(고원 안)에서 그리기 시작하지 말 것 — 고원과 다른 것은 무엇이든
+   *     「고원에 올려놓은 상자」로 읽힌다(2026-09-11 실측 · 세 번 헛돌았다).
    *   ⭐ 읽히게 하는 것은 셋이다: ① **단 셋**(위가 밝고 아래로 어두워진다 — 「걸어 내려간다」를 말하는
    *     유일한 신호) ② 단마다 밑에 **어두운 홈**(밝은 선을 쓰면 사다리 가로대가 된다)
-   *     ③ **쐐기 옆벽**(위는 폭 0 · 아래로 벌어진다 — 고원을 깎아 낸 자국).
-   *   ⚠ 고원의 **테(밝은 입술)를 입구에서 걷어 낸다** — 안 걷으면 밝은 선이 입구를 가로질러 막아
-   *     「구멍에 뚜껑을 덮은」 꼴이 된다. 걷은 자리는 고원 윗면 값으로 메워 고원이 입구까지 이어지게 한다. */
-  { const SH = campTerrSkin('hi');
-    const apron = Math.round(px * TERR_FACE_K), lip = Math.max(1, px * 0.09);
-    const eUp = Math.max(2, Math.round(px * 0.12)) + 1;   // 오토타일 테 두께(campTerrSheet 의 E)
-    /* 오르막은 **가로로 붙은 열 묶음**이 하나다 — 열마다 따로 그리면 옆벽이 열마다 선다. */
-    const gs = [];
-    for(let tx = 0; tx < C; tx++){
-      let t0 = -1, b0 = -1;
-      for(let ty = 0; ty < W; ty++) if(T.r[ty * C + tx]){ if(t0 < 0) t0 = ty; b0 = ty; }
-      if(t0 < 0) continue;
-      const g0 = gs[gs.length - 1];
-      if(g0 && g0.x1 === tx - 1 && g0.t === t0 && g0.b === b0) g0.x1 = tx;
-      else gs.push({ x0:tx, x1:tx, t:t0, b:b0 }); }
-    for(const g of gs){
-      const X0 = g.x0 * px, X1 = (g.x1 + 1) * px;
-      const Y = (g.b + 1) * px, HH = apron + px * 0.9;    // 절벽 앞면 자리 + 낮은 땅으로 반 칸 더
-      const ins = (X1 - X0) * TERR_RAMP_TAPER, wq = Math.max(2, px * 0.34);
-      x.save();
-      x.beginPath();                                      // 위는 좁고(고원과 만나는 목) 아래로 벌어진다
-      x.moveTo(X0 + ins, Y - eUp); x.lineTo(X1 - ins, Y - eUp);
-      x.lineTo(X1, Y + HH); x.lineTo(X0, Y + HH); x.closePath();
-      x.clip();
-      x.clearRect(X0, Y - eUp, X1 - X0, HH + eUp);
-      x.fillStyle = SH.top; x.fillRect(X0, Y - eUp, X1 - X0, eUp);   // 고원이 입구까지 이어진다
-      for(let k = 0; k < TERR_RAMP_STEPS; k++){           // 🪜 단 — 위가 밝고 아래로 어두워진다
-        const t0 = k / TERR_RAMP_STEPS, t1 = (k + 1) / TERR_RAMP_STEPS;
-        x.fillStyle = 'rgba(140,162,196,' + (0.26 - 0.08 * k).toFixed(3) + ')';
-        x.fillRect(X0, Y + HH * t0, X1 - X0, HH * (t1 - t0));
-        x.fillStyle = 'rgba(8,11,17,.46)';                // 단 밑의 그늘 홈
-        x.fillRect(X0, Y + HH * t1 - lip * 0.85, X1 - X0, lip * 0.85); }
-      x.restore();
-      const wedge = (w2, col) => {                        // 옆벽 — 꼭대기는 폭 0, 아래로 벌어진다
-        for(const left of [true, false]){
-          const d = left ? 1 : -1, xa = left ? X0 + ins : X1 - ins, xb = left ? X0 : X1;
-          x.fillStyle = col;
-          x.beginPath(); x.moveTo(xa, Y - eUp); x.lineTo(xb + d * w2, Y + HH); x.lineTo(xb, Y + HH);
-          x.closePath(); x.fill(); } };
-      wedge(wq, SH.face);                                 // 깎인 면
-      wedge(lip * 0.9, SH.lip); } }                       // 윗모서리 — 빛을 받는다
-  const wallAt = (tx, ty) => inB(tx, ty) && T.w[ty * C + tx] > 0;
-  layer(wallAt, sheets.wall);
-  // 🧱 벽도 앞면을 갖는다 — 평평한 판은 「못 지나간다」로 안 읽힌다(2026-09-10 실측)
-  { const S = campTerrSkin('wall'), wf = Math.round(px * TERR_FACE_K * 0.8), lip = Math.max(1, px * 0.09);
-    for(let ty = 0; ty < W; ty++) for(let tx = 0; tx < C; tx++){
-      if(!wallAt(tx, ty) || wallAt(tx, ty + 1)) continue;
-      x.fillStyle = S.face; x.fillRect(tx * px, (ty + 1) * px, px, wf);
-      x.fillStyle = S.lip;  x.fillRect(tx * px, (ty + 1) * px, px, lip);
-      x.fillStyle = S.line; x.fillRect(tx * px, (ty + 1) * px + wf - lip, px, lip); } }
-  T.bake = cv; return cv; }
+   *     ③ **쐐기 옆면**(꼭대기는 폭 0 · 아래로 벌어지는 삼각형 — 비탈 입체의 옆구리다 · ⛔ 폭이 일정한 띠는 난간이 된다).
+   *   🔷 옆면은 **보이는 쪽 하나**만 그린다 — ↘ 변(남서를 보는 절벽)에 난 비탈은 오른쪽 옆구리(남동 · 볕)가,
+   *     ↗ 변에 난 비탈은 왼쪽 옆구리(남서 · 그늘)가 보인다. 반대쪽은 비탈에 가려 안 보이는 면이다. */
+  { const ky = TERR_RAMP_DROP, kx = ky * 2 * T.cw / T.ch, oy = TERR_FACE + ky;   // 바깥(변에 수직) 방향 = 2:1 대각선
+    const quad = (p, x0, y0, x1, y1, ox, t0, t1) => { p.moveTo(x0 + ox * t0, y0 + oy * t0); p.lineTo(x1 + ox * t0, y1 + oy * t0);
+      p.lineTo(x1 + ox * t1, y1 + oy * t1); p.lineTo(x0 + ox * t1, y0 + oy * t1); p.closePath(); };
+    const steps = []; for(let g = 0; g < TERR_RAMP_STEPS; g++) steps.push(add('rgba(150,172,206,' + (0.50 - 0.13 * g).toFixed(3) + ')'));
+    const groove = add('rgba(8,11,17,.50)'), sideA = add(SH.face), sideB = add(SH.face2);
+    for(const q of T.ramps){
+      const x0 = px(q.a), y0 = py(q.a), x1 = px(q.b), y1 = py(q.b), ox = q.down ? -kx : kx;
+      for(let g = 0; g < TERR_RAMP_STEPS; g++){ const t0 = g / TERR_RAMP_STEPS, t1 = (g + 1) / TERR_RAMP_STEPS;
+        quad(steps[g], x0, y0, x1, y1, ox, t0, t1);
+        quad(groove, x0, y0, x1, y1, ox, t1 - 0.07, t1); }
+      const ex = q.down ? x1 : x0, ey = q.down ? y1 : y0, sd = q.down ? sideB : sideA;   // 보이는 옆구리
+      sd.moveTo(ex, ey); sd.lineTo(ex, ey + TERR_FACE); sd.lineTo(ex + ox, ey + oy); sd.closePath(); } }
+  /* 🧱 벽 — 덩어리마다 **뒤에서 앞으로** 그린다(앞 덩어리가 뒤 덩어리의 앞면을 가린다).
+   *   평평한 판은 「못 지나간다」로 안 읽힌다(2026-09-10 실측) — 그래서 남쪽 두 변에 앞면을 내린다. */
+  { const VX = (x, y) => ((T.i0 + T.K * x) - (T.j0 + T.K * y)) * T.cw / 2, VY = (x, y) => T.top + ((T.i0 + T.K * x) + (T.j0 + T.K * y)) * T.ch / 4;
+    const F = TERR_FACE * 0.8;
+    for(const b of T.blobs.slice().sort((a, c) => (a.x + a.y) - (c.x + c.y))){
+      const nx = VX(b.x, b.y), ny = VY(b.x, b.y), ex = VX(b.x + b.w, b.y), ey = VY(b.x + b.w, b.y);
+      const sx = VX(b.x + b.w, b.y + b.h), sy = VY(b.x + b.w, b.y + b.h), wx = VX(b.x, b.y + b.h), wy = VY(b.x, b.y + b.h);
+      const top = add(SW.top); top.moveTo(nx, ny); top.lineTo(ex, ey); top.lineTo(sx, sy); top.lineTo(wx, wy); top.closePath();
+      const edge = add(SW.edge); band(edge, wx, wy, nx, ny, 0, TERR_LIP * 1.4); band(edge, nx, ny, ex, ey, 0, TERR_LIP * 1.4);   // 북쪽 두 변의 밝은 테
+      band(add(SW.face), wx, wy, sx, sy, 0, F); band(add(SW.face2), sx, sy, ex, ey, 0, F);
+      const lip = add(SW.lip); band(lip, wx, wy, sx, sy, 0, TERR_LIP); band(lip, sx, sy, ex, ey, 0, TERR_LIP);
+      const line = add(SW.line); band(line, wx, wy, sx, sy, F - TERR_LIP, F); band(line, sx, sy, ex, ey, F - TERR_LIP, F); } }
+  T.bake = { paths:out }; return T.bake; }
 
 // ── 화면에 그리기 ──────────────────────────────────────────────────────────
 /* 캔버스는 **`.bmap` 안 · z-index 1**(⛰ 옛 .bHill 과 같은 자리 = 「지형은 엔티티 아래」).
  *   ⚠ `renderBuildTab` 이 #cstMain 을 innerHTML 로 통째로 갈아 끼우므로 매 프레임 사라진다 —
- *     같은 요소를 **다시 꽂는다**(떼어 낸 캔버스는 그림을 그대로 갖고 있다). ⛔ 새로 만들지 말 것. */
+ *     같은 요소를 **다시 꽂는다**. ⛔ 새로 만들지 말 것. */
 let _terrCv = null;
 function campTerrCanvas(){
   const map = document.querySelector('#cstMain .bmap'); if(!map) return null;
@@ -390,48 +314,51 @@ function campTerrCanvas(){
 function campTerrOn(){ return (typeof campDgN === 'function') && campDgN() > 0; }
 /* ⭐ **범위는 안개에서 받아 온다**(`G.tech.fog.wy0/wy1`).
  *   ⛔ `campFogTop()` 을 여기서 다시 부르지 말 것 — 그 값은 적 기지 배치의 흔들림을 타서
- *     프레임마다 미세하게 달라진다. 서명이 그때마다 바뀌면 **매 프레임 다시 굽는다**
- *     (1200×2000 캔버스 + 조각 15,000개 · 2026-09-10 에 스모크가 통째로 멎었다).
- *   ⭐ 덤으로 **격자가 안개와 정확히 같아진다** — 2단계(시야 차단)의 전제다. */
+ *     프레임마다 미세하게 달라진다. 서명이 그때마다 바뀌면 **매 프레임 다시 판다**.
+ *   ⚠ 서명에 **칸 높이(ch)** 가 든다 — 마름모 칸은 화면 비율을 타므로 화면이 바뀌면 다시 파야 한다. */
 function campTerrSync(){
   const f = (typeof G !== 'undefined' && G.tech) ? G.tech.fog : null;
-  // ⚠ 안개가 **꺼져 있어도** 지형은 남는다 — 격자만 빌리는 것이지 안개에 딸린 층이 아니다.
-  //   (던전인가는 campTerrOn 이 판단한다 · 던전에 들어가면 campFogSync 가 늘 먼저 판다.)
+  // ⚠ 안개가 **꺼져 있어도** 지형은 남는다 — 범위만 빌리는 것이지 안개에 딸린 층이 아니다.
   if(!campTerrOn() || !f){
     CAMPT = null; if(_terrCv && _terrCv.parentNode) _terrCv.parentNode.removeChild(_terrCv);
     // 🧹 **집으로 돌아왔으면 안개의 고저도 걷는다**(2026-09-10 스모크가 잡았다).
-    //   `campFogSync` 는 캠프에서 `f.on=false` 로 끄기만 하고 배열은 그대로 둔다 — 그러면
-    //   **절벽이 데이터에 남아** 나중에 안개를 켜는 순간(관리자 탭·다음 던전) 없는 벽이 시야를 막는다.
     //   ⚠ **우리가 심어 둔 것일 때만** 지운다 — 안 그러면 관리자 탭의 테스트 언덕(TECH_HILL)까지 지운다.
     if(_terrPushed && f){ f.height.fill(0); _terrPushed = false; }
     return false; }
   const C0 = (typeof campState === 'function') ? campState() : null;
   const dg = campDgN(), seed = (C0 && C0.foeSeed) || 1;
   const wy0 = (f.wy0 == null ? 0 : f.wy0), wy1 = (f.wy1 == null ? 1 : f.wy1);
-  const sig = dg + '/' + seed + '/' + f.cols + 'x' + f.rows + '/' + wy0.toFixed(4) + '/' + (campTerrOnTile() ? 'T' : 'S');
+  const ph = (typeof campFloorPhase === 'function') ? campFloorPhase() : { i:0, j:0 };
+  const sig = dg + '/' + seed + '/' + wy0.toFixed(4) + '/' + wy1.toFixed(4) + '/' + _techCH().toFixed(6) + '/' + ph.i + ',' + ph.j + '/' + (campTerrOnTile() ? 'T' : 'S');
   if(CAMPT && CAMPT.sig === sig) return true;
-  campTerrInit(wy0, wy1, f.rows); campTerrGen(dg, seed); CAMPT.sig = sig;
+  campTerrInit(wy0, wy1); campTerrGen(dg, seed); CAMPT.sig = sig;
   campTerrPushHeight(f);   // 👁 지형이 새로 생겼으면 안개의 고저도 갈아 끼운다(씨앗이 바뀌면 절벽 자리도 바뀐다)
   return true; }
 /* ══ 👁 시야 차단 — 안개에 고저를 준다 (2026-09-10 · 2단계) ═══════════════════════════
  *   ⭐ **막는 일은 이미 엔진이 한다** — `_fogReveal` 의 `if(!air && fogHeightAt(...)>vh) continue;`
- *     한 줄이 「저지 → 고지」를 이미 자르고 있었다. 지금까지 그 배열이 **비어 있었을 뿐**이다
- *     (캠프는 `techFogInit(..., {flat:true})` 로 관리자 테스트 언덕조차 꺼 두었다).
- *     그래서 2단계에 새로 만든 것은 **배열을 채우는 함수 둘**뿐이다. ⛔ 차단 규칙을 새로 짜지 말 것.
+ *     한 줄이 「저지 → 고지」를 이미 자르고 있었다. 새로 만든 것은 **배열을 채우는 함수 둘**뿐이다.
+ *     ⛔ 차단 규칙을 새로 짜지 말 것.
+ *   🔷 안개 칸은 네모 · 지형 칸은 마름모다 — 안개 칸의 **중심이 든 지형 칸**의 높이를 준다.
  *   🚪 **램프는 「낮은 쪽」으로 친다.** 비탈이니 아래에서 보이는 것이 맞고, 그래야 올라갈 길이 보인다.
  *     ⛔ 램프를 고지로 치지 말 것 — 통로가 통째로 어둠에 잠겨 「어디로 올라가나」가 사라진다.
- *     ⚠ 그래서 램프 위에 선 유닛은 아직 고원을 못 본다. 램프를 다 올라 **고원 칸을 밟는 순간**
- *       시야가 열린다 — 능선을 넘는 그 느낌이 의도한 것이다.
  *   ⚠ 공중 유닛은 지형을 무시한다(엔진이 `air` 로 이미 가른다). */
 let _terrPushed = false;   // 우리가 안개에 고저를 심어 두었나(집으로 돌아갈 때 걷기 위해)
 function campTerrPushHeight(fog){
   const f = fog || ((typeof G !== 'undefined' && G.tech) ? G.tech.fog : null);
   const T = CAMPT;
-  if(!f || !T || T.cols !== f.cols || T.rows !== f.rows) return 0;
+  if(!f || !T) return 0;
+  const y0 = (f.wy0 == null ? 0 : f.wy0), span = (f.wy1 == null ? 1 : f.wy1) - y0;
   let n = 0;
-  for(let i = 0; i < f.height.length; i++){
-    const h = T.r[i] ? 0 : T.h[i];   // 🚪 램프 = 비탈 → 낮은 쪽
-    f.height[i] = h; if(h) n++; }
+  for(let fy = 0; fy < f.rows; fy++) for(let fx = 0; fx < f.cols; fx++){
+    const i = campTerrIdxAt((fx + 0.5) / f.cols, y0 + ((fy + 0.5) / f.rows) * span);
+    const h = (i < 0) ? 1 : (T.r[i] ? 0 : T.h[i]);   // 🚪 램프 = 비탈 → 낮은 쪽 · 격자 밖 = 높다(campTerrHiAt 과 같은 규약)
+    f.height[fy * f.cols + fx] = h; if(h) n++; }
+  /* 🚪 **오르막 칸이 든 안개 칸은 반드시 낮다** — 두 격자가 어긋나 있어서, 중심만 읽으면 오르막 칸의 넷 중 하나가
+   *   옆 고지 칸으로 읽혀 **통로가 어둠에 잠긴다**(2026-12-08 실측 300판: 오르막 2,700칸 중 661칸). */
+  for(let i = 0; i < T.r.length; i++){ if(!T.r[i]) continue;
+    const fx = Math.floor(T.cx[i] * f.cols), fy = Math.floor((T.cy[i] - y0) / span * f.rows);
+    if(fx < 0 || fy < 0 || fx >= f.cols || fy >= f.rows) continue;
+    const j = fy * f.cols + fx; if(f.height[j]){ f.height[j] = 0; n--; } }
   _terrPushed = true;
   return n; }
 /* 👁 **엔진이 부르는 훅** — `techFogInit` 이 격자를 새로 판 직후. 캠프 밖에서는 스스로 빠진다.
@@ -463,31 +390,27 @@ function campTerrHeightFill(f){
 const TERR_WAY_NEAR  = 1;    // 🎯 우회점을 최대 몇 칸 앞까지 줄까 — 실측으로 고른 값(표는 ARCHITECTURE §지형층)
 const TERR_WAY_STEPS = 28;    // 흐름을 따라 앞을 내다보는 칸 수(끈 당기기)
 const TERR_FLOW_KEEP = 8;     // 들고 있는 흐름장 수(목적지별)
-const TERR_SEG_MAX   = 160;   // 직선 판정에서 훑는 칸 수 상한(격자가 48×81 이라 |dx|+|dy| 는 129 를 못 넘는다)
+const TERR_SEG_MAX   = 400;   // 직선 판정에서 훑는 칸 수 상한(격자가 170×170 쯤이라 |dx|+|dy| 는 340 을 못 넘는다)
 
 function campTerrIdxAt(gx, gy){
   const T = CAMPT; if(!T) return -1;
-  const C = T.cols, W = T.rows;
-  const x = Math.floor(gx * C), y = Math.floor(((gy - T.wy0) / (T.wy1 - T.wy0)) * W);
-  return (x < 0 || y < 0 || x >= C || y >= W) ? -1 : y * C + x; }
-function campTerrCellMid(i){
-  const T = CAMPT, C = T.cols, W = T.rows;
-  return { gx: ((i % C) + 0.5) / C, gy: T.wy0 + ((((i / C) | 0) + 0.5) / W) * (T.wy1 - T.wy0) }; }
+  const x = Math.floor(_terrU(T, gx, gy)), y = Math.floor(_terrV(T, gx, gy));
+  return (x < 0 || y < 0 || x >= T.cols || y >= T.rows) ? -1 : y * T.cols + x; }
 /* 직선이 지형에 막히나 — **선이 지나는 칸을 빠짐없이 훑는다**(격자 행진 · Amanatides–Woo).
  *   ⛔⛔ **선 위에 점을 찍어 보는 방식으로 되돌리지 말 것**(2026-09-11 실측). 절벽 테두리는
- *     **한 칸 두께**라 대각선이 그 한 칸을 **점 사이로 건너뛴다** — 막혔는데 「안 막혔다」가 되어
+ *     **한 칸 두께**라 선이 그 한 칸을 **점 사이로 건너뛴다** — 막혔는데 「안 막혔다」가 되어
  *     우회가 아예 안 걸리고 유닛이 절벽을 그대로 통과했다(절벽 통과 614회 중 **38.8%** 가 이것이었다).
- *     점을 더 촘촘히 찍는 것으로는 못 고친다: 대각선은 칸 모서리를 스치므로 어떤 간격에도 빈틈이 남는다.
+ *     점을 더 촘촘히 찍는 것으로는 못 고친다: 칸 모서리를 스치므로 어떤 간격에도 빈틈이 남는다.
  *   ⚠ 이 방식은 **더 엄하다** — 모서리를 스치기만 해도 「막혔다」가 된다. 그래서 `campTerrWay` 가
  *     더 자주 걸리고(우회가 늘고) 끈 당기기의 웨이포인트도 짧아진다. 둘 다 의도한 것이다.
  *   ⚠ 벽에 바싹 붙으면 **바로 옆 칸도 「안 보인다」**가 되는데, 그 자리는 `campTerrWay` 의
  *     `best < 0 → first` 안전망이 받는다(거기 주석 참고 · 빼면 유닛이 선다).
- *   💰 값은 점 찍기와 비슷하다(지나는 칸 수 ≈ |dx|+|dy|). ⚠ 매 프레임 유닛마다 불리므로 상한을 둔다. */
+ *   ⚠ 매 프레임 유닛마다 불리므로 상한을 둔다. */
 function campTerrSegBlocked(x0, y0, x1, y1){
   const T = CAMPT; if(!T) return false;
-  const m = campTerrMask(), C = T.cols, W = T.rows, span = T.wy1 - T.wy0;
-  const ax = x0 * C, ay = ((y0 - T.wy0) / span) * W;          // 칸 단위 실수 좌표로
-  const bx = x1 * C, by = ((y1 - T.wy0) / span) * W;
+  const m = campTerrMask(), C = T.cols, W = T.rows;
+  const ax = _terrU(T, x0, y0), ay = _terrV(T, x0, y0);       // 칸 단위 실수 좌표로
+  const bx = _terrU(T, x1, y1), by = _terrV(T, x1, y1);
   const dx = bx - ax, dy = by - ay;
   let cx = Math.floor(ax), cy = Math.floor(ay);
   const ex = Math.floor(bx), ey = Math.floor(by);
@@ -551,36 +474,39 @@ function campTerrWay(gA, gB){
         const j = ny * C + nx; if(d[j] < 0 || d[j] >= pd) continue; pd = d[j]; pick = j; }
     if(pick < 0) return null; cur = pick; }
   let best = -1, first = -1, step = cur;
-  const C2 = T.cols, W2 = T.rows, sp2 = T.wy1 - T.wy0;
+  const u0 = _terrU(T, gA.gx, gA.gy), v0 = _terrV(T, gA.gx, gA.gy);
   for(let k = 0; k < TERR_WAY_STEPS; k++){
     const nx = _terrDownhill(step, d); if(nx < 0) break; step = nx;
     if(first < 0) first = nx;
-    const p = campTerrCellMid(step);
-    if(campTerrSegBlocked(gA.gx, gA.gy, p.gx, p.gy)) break;   // 여기서부터는 안 보인다 → 앞의 것이 답
+    if(campTerrSegBlocked(gA.gx, gA.gy, T.cx[step], T.cy[step])) break;   // 여기서부터는 안 보인다 → 앞의 것이 답
     best = step;
     if(d[step] === 0) break;
     /* 🎯 **너무 멀리 보지 않는다**(2026-09-11) — 끈 당기기가 「보이는 가장 먼 칸」을 주면 목표가 멀어지고,
      *   목표가 멀수록 이동 엔진의 회피·조향이 명령 방향에서 벌어질 여지가 커진다(실측 평균 38.6°).
      *   ⚠ 너무 짧게 주면 흐름장의 4방향 계단을 그대로 따라가 **지그재그**가 되어 느려진다 —
      *   값은 실측으로 골랐다(표는 ARCHITECTURE §지형층). */
-    const ddx = (p.gx - gA.gx) * C2, ddy = ((p.gy - gA.gy) / sp2) * W2;
-    if(Math.hypot(ddx, ddy) >= TERR_WAY_NEAR) break; }
+    if(Math.hypot((step % T.cols) + 0.5 - u0, ((step / T.cols) | 0) + 0.5 - v0) >= TERR_WAY_NEAR) break; }
   /* ⚠ **한 칸도 안 보여도 포기하지 않는다.** 벽에 바싹 붙어 서면 바로 옆 칸의 **중심까지도**
    *   선이 벽 모서리를 스쳐 「안 보인다」가 된다. 거기서 null 을 주면 직선으로 벽을 밀고,
    *   이동 물리의 진행도 창(`_pgHold`)이 걸려 **그대로 선다**(실측 8판 중 1판 · 2026-09-11).
    *   바로 옆 칸은 어차피 붙어 있으니 그냥 준다 — 한 걸음이라도 흐름을 타면 곧 풀린다. */
   if(best < 0) best = first;
-  return best < 0 ? null : campTerrCellMid(best); }
+  if(best < 0) return null;
+  // 🛤 레인의 변에 걸친 칸이면 중심이 레인 밖일 수 있다 — **레인 안으로 당겨** 준다(밖은 전장이 접어 버리는 자리다)
+  const L = campTerrLane();
+  return { gx:Math.max(L.x0, Math.min(L.x1, T.cx[best])), gy:Math.max(L.y0, Math.min(L.y1, T.cy[best])) }; }
 
-/* 매 프레임 — 구운 그림 한 장을 뷰 사각형에 확대해 그린다(techFogDraw 와 같은 식). */
+/* 매 프레임 — 구워 둔 경로에 뷰 변환을 걸어 칠한다. ⚠ 캔버스는 기기 픽셀로 잡는다(벡터라 선명하게 그릴 수 있다). */
 function campTerrDraw(){
   if(!campTerrSync()) return false;
   const cv = campTerrCanvas(), map = document.getElementById('cstMain'); if(!cv || !map) return false;
-  const W = map.clientWidth || 360, H = map.clientHeight || 480;
-  if(cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
-  const x = cv.getContext('2d'); x.clearRect(0, 0, W, H);
+  const W = map.clientWidth || 360, H = map.clientHeight || 480, dpr = Math.min(2, window.devicePixelRatio || 1);
+  const pw = Math.round(W * dpr), phh = Math.round(H * dpr);
+  if(cv.width !== pw || cv.height !== phh){ cv.width = pw; cv.height = phh; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
+  const x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, pw, phh);
   const T = CAMPT, bake = T.bake || campTerrBake(); if(!bake) return false;
-  const tl = _techW2S(0, T.wy0), br = _techW2S(1, T.wy1);
-  x.imageSmoothingEnabled = true;
-  x.drawImage(bake, tl.x * W, tl.y * H, (br.x - tl.x) * W, (br.y - tl.y) * H);
+  const o = _techW2S(0, 0), e = _techW2S(1, 1);
+  x.setTransform((e.x - o.x) * pw, 0, 0, (e.y - o.y) * phh, o.x * pw, o.y * phh);
+  for(const q of bake.paths){ x.fillStyle = q[1]; x.fill(q[0]); }
+  x.setTransform(1, 0, 0, 1, 0, 0);
   return true; }

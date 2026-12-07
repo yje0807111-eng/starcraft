@@ -104,6 +104,9 @@ const SPACE_TILE=380;  // 타일 한 칸 크기(px) — 원본 2048이라 줄여
 const TILE_BAD=new Image(); TILE_BAD.src='assets/tiles/badlands.webp?v=3';
 const TILE_ASH=new Image(); TILE_ASH.src='assets/tiles/ashworld.webp?v=3';
 const BAD_TILE=300, ASH_TILE=260;   // 패턴 한 칸 크기(px)
+// 🔷 샌드박스(전투 실험·이펙트 랩) 바닥 — 건설지와 같은 마름모 석판(2026-12-08 · 14-input-fx drawSandboxGround)
+const TILE_ISO=new Image(); TILE_ISO.src='assets/tiles/camp_stone_iso.webp';
+const ISO_TILE=140;   // 타일 한 장 px — 건설 탭(약 134px)과 같은 눈금
 // 결정적 해시(셀좌표→0..1) — 시드 기반 지형 변형용(고정, 깜빡임 없음)
 function hsh(x,y,s){ const v=Math.sin(x*127.1+y*311.7+s*74.7)*43758.5453; return v-Math.floor(v); }
 // 시드 노이즈 오버레이: 영역을 셀로 나눠 셀마다 어둡게/밝게 부드러운 블롭 → 단순 반복 깨기

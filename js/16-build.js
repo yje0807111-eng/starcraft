@@ -962,11 +962,14 @@ const TECH_GRADE_D=[0,0.22,0.33,0.72,0.95];   // 등급별 통과에 필요한 �
 function _techGrade(key){ return TECH_GAP_GRADE[key]||3; }
 function _techMg(bk){ return TECH_SIM_MG[TECH_SIM_GROUP[bk]||'B']; }
 // 건물 b의 이동충돌 사각(월드) — 유닛 e의 통과 등급 여유 포함. 유니온=심시티 껍질(그룹별 비대칭 여백), 그 외 종족=기존(발판+uR 대칭)
+// mg=판정 여백(셀) · cr=유닛 통과 반경(셀) · sim=심시티 판정인가 — 🔷 마름모 격자(19-camp campIsoColl)도 이 값을 쓴다
+function _techCollMg(b, e){ const race=G.tech.race;
+  if(race==='union'||race==='aetherial') return { mg:_techMg(b.bk), cr:TECH_GRADE_D[_techGrade(_techEntKey(e))]/2, sim:true };   // 심시티 판정(유니온+에테리얼)
+  const uRw=(((U[_techEntKey(e)]||{}).size||14)*0.62)*(typeof TECH_USCALE!=='undefined'?TECH_USCALE:1)*(typeof TECH_PACK!=='undefined'?TECH_PACK:1)/(GW||390);
+  return { mg:{l:0,t:0,r:0,b:0}, cr:uRw/_techCW(), sim:false }; }
 function _techCollRect(b, e){ const race=G.tech.race, cw=_techCW(), ch=_techCH(), f=(typeof _techFoot==='function')?_techFoot(race,b.bk):{w:2,h:2};
   const bcy=b.y-ch*(typeof TECH_COLL_YUP!=='undefined'?TECH_COLL_YUP:0), hx=(f.w/2)*cw, hy=(f.h/2)*ch;
-  let mg, cr;   // mg=판정 여백(셀) · cr=유닛 통과 반경(셀)
-  if(race==='union'||race==='aetherial'){ mg=_techMg(b.bk); cr=TECH_GRADE_D[_techGrade(_techEntKey(e))]/2; }   // 심시티 판정(유니온+에테리얼)
-  else { const uRw=(((U[_techEntKey(e)]||{}).size||14)*0.62)*(typeof TECH_USCALE!=='undefined'?TECH_USCALE:1)*(typeof TECH_PACK!=='undefined'?TECH_PACK:1)/(GW||390); mg={l:0,t:0,r:0,b:0}; cr=uRw/cw; }
+  const _m=_techCollMg(b,e), mg=_m.mg, cr=_m.cr;
   const R={ x0:b.x-hx+(mg.l-cr)*cw, x1:b.x+hx-(mg.r-cr)*cw, y0:bcy-hy+(mg.t-cr)*ch, y1:bcy+hy-(mg.b-cr)*ch };
   if(b._dockOf!=null){ const par=G.tech.ents.find(p=>p.eid===b._dockOf&&p.type==='bldg'&&p.bt<=0&&!p._lifted); if(par){ const pr=_techCollRect(par,e); R.y0=Math.min(R.y0,pr.y0); R.x0=Math.min(R.x0,pr.x1-0.001); } }   // 🔗 애드온 = 본체와 한 덩어리: 위쪽 노치(빈칸)·이음새를 본체 상단·우측까지 확장해 봉인(유닛 통과 불가)
   return R; }
@@ -1240,10 +1243,12 @@ function techMapRender(){ const map=document.getElementById('cstMain'); if(!map)
     resumeBtn='<div class="bArmBtns" style="left:'+(_rs.x*100).toFixed(2)+'%;top:'+(_rs.y*100).toFixed(2)+'%" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()"><button class="bArmBtn ok" onclick="techResumeBuild(event)" title="재개"><svg viewBox="0 0 24 24" width="15" height="15" style="display:block"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button><button class="bArmBtn cancel" onclick="techDemolishBuild(event)" title="철거">✕</button></div>'; } }   // 재개(▶) + 철거(✕) — 단순 아이콘
   // ⚠ 회복 구역 밖에 지으려는 순간에는 **그 경고가 안내 문구를 대신한다**(사용자: 「간단하게」).
   const hint=_armNoHeal?'⚠ 이 구역은 회복되지 않습니다':G.tech.skillArm?(((typeof SKILLS!=='undefined'&&SKILLS[G.tech.skillArm.key])||{}).arm||'🪄 대상을 탭하세요'):(G.tech.arm?('📍 '+((techGetBldg(race,G.tech.arm)||{}).name)+(G.tech.armXY?' — 드래그로 위치 조정 후 ✓ 확정':' — 지을 곳을 탭하세요')):((G.tech.selU&&G.tech.selU.length)?('👥 '+G.tech.selU.length+'기 지정 — 탭/드래그로 이동 · 해제는 우상단 ✕'):(G.tech.sel==null?'일꾼 탭=건설 메뉴 · 드래그=유닛 지정 · 두 손가락=화면 이동':'건물을 탭하면 하단 시트에 생산·연구가 표시됩니다')));
-  let _floorSt='';   // 오토배틀: 바닥 타일 1개 = 격자 STK_FLOOR_CELLS칸 — 칸 크기·격자 원점에 정확히 맞춤
-  if(techWallet()){ const _mw=map.clientWidth||375, _mh=map.clientHeight||620, _fc=STK_FLOOR_CELLS;
-    _floorSt=';background-size:'+(_techCW()*_mw*_fc).toFixed(2)+'px '+(_techCH()*_mh*_fc).toFixed(2)+'px'
-            +';background-position:'+(TECH_GRID.x0*_mw).toFixed(2)+'px '+(techY0()*_mh).toFixed(2)+'px'; }
+  // 🔷 바닥 = 마름모 타일(2026-12-08) — 타일 한 장 = 배치 칸 여덟(CAMP_ISO_TILE) · 원점 = 마름모 격자의 원점(x 0 · y CAMP_ISO_TOP).
+  //   ⛔ 크기·원점을 따로 정하지 말 것 — 칸과 무늬가 통째로 어긋난다(19-camp 「🔷 마름모 격자」). 그림은 CSS(.bmapFloor)가 정한다.
+  //   ⚠ 캠프는 바닥을 ::before 에 따로 깐다(css/30-home.css) — 여기 값은 요소 배경(none)에 걸려 아무 일도 안 한다.
+  let _floorSt='';
+  { const _mw=map.clientWidth||375, _mh=map.clientHeight||620, _px=(_techCW()*_mw*CAMP_ISO_TILE).toFixed(2);
+    _floorSt=';background-size:'+_px+'px '+_px+'px;background-position:0px '+(CAMP_ISO_TOP*_mh).toFixed(2)+'px'; }
   const _floor='<div class="bmapFloor" style="transform:'+_techViewCSS()+_floorSt+'"></div>';   // 바닥 = 메인맵과 동일한 뷰 변환(_techViewCSS = viewApply의 CSS판)
   let creepZ='';   // 🟣 크립(스웜 지형) — 항상 표시, 스웜 건물 배치 중이면 강조
   if(race==='swarm'){ const _ccw=_techCW(), _cch=_techCH(), _hot=!!(G.tech.arm&&_techNeedsCreep(G.tech.arm));

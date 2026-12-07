@@ -708,7 +708,7 @@ function btAddFoe(sid, gm, name, quiet){ if(typeof G==='undefined') return; G.bt
   if(!quiet && typeof toast==='function') toast((name||sid)+' [적] 배치'); }
 function btClear(){ if(typeof G==='undefined'||!G.btUnits) return; G.btUnits.length=0; if(G.tab==='Battle') G.units=G.btUnits; G.sel=[]; if(window.M3D&&M3D.clearGameModels) M3D.clearGameModels(); if(typeof toast==='function') toast('전장 비움'); }
 function drawSandboxGround(ctx,W,H){
-  ctx.fillStyle=(typeof mkPat==='function' && mkPat(ctx,TILE_BAD,BAD_TILE)) || '#241410';
+  ctx.fillStyle=(typeof mkPat==='function' && mkPat(ctx,TILE_ISO,ISO_TILE)) || '#3a3b3e';   // 🔷 마름모 석판(건설 탭과 같은 타일)
   ctx.fillRect(0,0,W,H);
   if(typeof terrainNoise==='function') terrainNoise(ctx,0,0,W,H,80,3.0);
   const g=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*0.72);

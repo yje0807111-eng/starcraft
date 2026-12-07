@@ -57,6 +57,19 @@ await sleep(1200);
 { const ok=await pg.evaluate(()=>campDgN()===1 && typeof CAMPT!=='undefined' && !!CAMPT);
   if(!ok){ console.error('⛔ 던전에 안 들어갔다 — 지형이 없다'); await b.close(); server.close(); process.exit(1); } }
 
+/* 🔷 **칸이 마름모다**(2026-12-08) — 이 스크립트의 물음(「고원 밑변을 어느 열에서 넘었나」)은 **화면 열**로 묻는다.
+ *   마름모 칸 (tx,ty) 를 화면 열 k = tx−ty−dMin · 줄 s = tx+ty 로 읽으면 열마다 밑변이 `CAMPT.S[k]` 한 값이다. */
+await pg.evaluate(()=>{ window.__terrView=function(){ const T=CAMPT, n=T.S.length, colRamp=new Uint8Array(n);
+  for(let k=0;k<n;k++){ const d=k+T.dMin, sv=T.S[k], tx=(sv+d)/2, ty=(sv-d)/2;
+    if(tx>=0&&ty>=0&&tx<T.cols&&ty<T.rows&&T.r[ty*T.cols+tx]) colRamp[k]=1; }
+  const at=(gx,gy)=>{ const i=campTerrIdxAt(gx,gy); if(i<0) return null; const tx=i%T.cols, ty=(i/T.cols)|0; return {i:i, k:tx-ty-T.dMin, s:tx+ty}; };
+  return {colBot:T.S, colRamp:colRamp, at:at}; }; });
+/* 🖐 **진격은 명령이 한다**(2026-09-10 사용자 확정 「아군은 자리를 지킨다」) — 그래서 스폰만 해 두면 아무도 안 올라간다
+ *   (2026-12-08 실측: 옛 지형으로도 고원 도달 0/6 — 이 스크립트가 옛 「자동 진격」 시절의 것이었다).
+ *   드래그 명령(`campMoveSel`)이 하는 일을 그대로 한다: 자리(_post)와 명령(_order)을 **고원 위**에 준다. */
+await pg.evaluate(()=>{ window.__climbOrder=function(){ const W=(CAMPB&&CAMPB.world)||4800;
+  (CAMPB.me.units||[]).forEach((u,i)=>{ const p=campG2W(0.5+((i%4)-1.5)*0.03, -0.30-((i/4)|0)*0.02, W);
+    u._post={x:p.x,y:p.y}; u._order={x:p.x,y:p.y}; u._ordBest=Infinity; u._ordT=0; u.tgtUid=null; }); }; });
 const SEEDS=+(process.argv[2]||60), RUNS=+(process.argv[3]||6), WHY=+(process.argv[4]||0), WHO=+(process.argv[5]||0);
 
 // ── ① 정적 — 마스크 위에서 저지 → 고원 물 붓기 ───────────────────────────
@@ -74,8 +87,7 @@ const stat = await pg.evaluate((N)=>{
     campTerrGen(1, seed); campTerrMask();
     const T=CAMPT, m=T._blk;
     let start=-1;                                        // 출발 = 레인 안 저지 칸(아래쪽)
-    for(let ty=W-2; ty>=0 && start<0; ty--) for(let tx=2;tx<C-2;tx++){ const i=ty*C+tx;
-      if(!T.h[i] && !m[i]){ start=i; break; } }
+    { let by=-9; for(let i=0;i<C*W;i++) if(!T.h[i] && !m[i] && T.cy[i]>by){ by=T.cy[i]; start=i; } }   // 화면 맨 아래의 열린 칸
     if(start<0){ out.bad.push(seed); continue; }
     const seen=flood(m, start);
     let hit=0; for(let i=0;i<C*W;i++) if(seen[i] && T.h[i] && !T.r[i]) hit++;
@@ -83,12 +95,10 @@ const stat = await pg.evaluate((N)=>{
     for(let i=0;i<C*W;i++) if(T.r[i]) m2[i]=1;
     const seen2=flood(m2, start);
     let hit2=0; for(let i=0;i<C*W;i++) if(seen2[i] && T.h[i] && !T.r[i]) hit2++;
-    for(let tx=0;tx<C;tx++){ let b0=-1;                  // 통로 폭 — 위까지 뚫린 열
-      for(let ty=0;ty<W;ty++) if(T.r[ty*C+tx]) b0=ty;
-      if(b0<0) continue; out.ramps++;
-      const i=b0*C+tx, up=(b0-1)*C+tx;
+    for(let i=0;i<C*W;i++){ if(!T.r[i]) continue; out.ramps++;   // 통로 폭 — 위까지 뚫린 칸
+      const tx=i%C, ty=(i/C)|0, ups=[tx>0?i-1:-1, ty>0?i-C:-1];  // 고원 안쪽 이웃(북서·북동)
       if(seen[i]) out.mouth++;
-      if(seen[i] && b0>0 && !m[up] && seen[up]) out.thru++; }
+      if(seen[i] && ups.some(j=>j>=0 && !m[j] && seen[j])) out.thru++; }
     if(hit>0) out.ok++; else out.bad.push(seed);
     if(hit>0 && hit2===0) out.viaRamp++; }
   return out; }, SEEDS);
@@ -110,18 +120,14 @@ const out = await pg.evaluate(async (RUNS)=>{
     if(CAMPB._wq) CAMPB._wq.length=0;
     campWithStk(()=>{ for(let i=0;i<8;i++) strikeSpawnUnit('me','marine'); });
     if(!CAMPB || !CAMPB.me){ R.push({err:'CAMPB 가 사라졌다'}); continue; }
-    const T=CAMPT, C=T.cols, W=T.rows, span=(T.wy1-T.wy0);
-    let botRow=-1;
-    for(let ty=0;ty<W;ty++) for(let tx=0;tx<C;tx++) if(T.h[ty*C+tx] && ty>botRow) botRow=ty;
+    __climbOrder();
+    const T=CAMPT, V=__terrView(), colBot=V.colBot, colRamp=V.colRamp;
     /* 📏 **열마다** 고원 밑변이 다르다(가장자리가 계단이라). 「넘은 자리」는 그 열의 밑변으로 재야 한다.
      *   ⭐ 넘은 열이 오르막 열이면 **오르막으로 올라간 것**, 아니면 **절벽을 뚫고 간 것**이다
      *     (밀어내기를 안 하므로 물리적으로 가능하다 — 그게 몇 번인지가 진짜 알고 싶은 값이다). */
-    const colBot=new Int16Array(C).fill(-1), colRamp=new Uint8Array(C);
-    for(let tx=0;tx<C;tx++){ for(let ty=0;ty<W;ty++) if(T.h[ty*C+tx]) colBot[tx]=ty;
-      if(colBot[tx]>=0 && T.r[colBot[tx]*C+tx]) colRamp[tx]=1; }
     let onHi=0, stuck=0, frames=0, upRamp=0, upCliff=0; const seenRamp=new Set(), lastTy=new Map();
     const dist=[];                                   // 절벽으로 넘은 자리 ↔ 가장 가까운 오르막 열의 거리
-    const rampCols=[]; for(let tx=0;tx<C;tx++) if(colRamp[tx]) rampCols.push(tx);
+    const rampCols=[]; for(let tx=0;tx<colRamp.length;tx++) if(colRamp[tx]) rampCols.push(tx);
     const nearRamp=tx=>rampCols.reduce((m,c)=>Math.min(m,Math.abs(c-tx)), 99);
     for(let f=0; f<3600; f++){
       try{ campCombatStep(0.05); }catch(e){ break; }
@@ -130,14 +136,13 @@ const out = await pg.evaluate(async (RUNS)=>{
       for(const u of (CAMPB.me.units||[])){
         if(u.dead) continue;
         const g=campW2G(u.x,u.y,(CAMPB&&CAMPB.world)||4800);
-        const tx=Math.max(0,Math.min(C-1,Math.floor(g.gx*C)));
-        const ty=Math.max(0,Math.min(W-1,Math.floor((g.gy-T.wy0)/span*W)));
-        const i=ty*C+tx;
+        const c=V.at(g.gx,g.gy); if(!c) continue;
+        const i=c.i, tx=c.k, ty=c.s;
         if(T.r[i]) seenRamp.add(u);
-        if(T.h[i] && !T.r[i] && ty<botRow) onHi++;
+        if(T.h[i] && !T.r[i] && ty<colBot[tx]) onHi++;         // 테두리 안쪽 = 고원 위에 섰다
         if(T._blk && T._blk[i]) stuck++;
         const pv=lastTy.get(u);                       // 고원 밑변을 **넘은 순간**을 잡는다
-        if(pv!==undefined && colBot[tx]>=0 && pv>colBot[tx] && ty<=colBot[tx]){
+        if(pv!==undefined && pv>colBot[tx] && ty<=colBot[tx]){
           if(colRamp[tx]) upRamp++; else { upCliff++; dist.push(nearRamp(tx)); } }
         lastTy.set(u, ty);
       }
@@ -187,9 +192,7 @@ if(WHY > 0){
         u._dBlk = campTerrSegBlocked(gA.gx,gA.gy,gB.gx,gB.gy) ? 1 : 0;
         u._dWay = campTerrWay(gA,gB) ? 1 : 0;
         u._dTgtHi = 0;                                   // 목표가 고원 위인가
-        { const T=CAMPT, C=T.cols, W2=T.rows, span=T.wy1-T.wy0;
-          const bx=Math.floor(gB.gx*C), by=Math.floor((gB.gy-T.wy0)/span*W2);
-          if(bx>=0&&by>=0&&bx<C&&by<W2) u._dTgtHi = T.h[by*C+bx] ? 1 : 0; }
+        { const ti=campTerrIdxAt(gB.gx,gB.gy); if(ti>=0) u._dTgtHi = CAMPT.h[ti] ? 1 : 0; }
         u._dMoved = 1;
       }catch(e){ u._dMoved = 0; }
       return _mv(u, tx, ty, dt); };
@@ -202,10 +205,8 @@ if(WHY > 0){
       campWithStk(()=>{ if(STK&&STK.me) STK.me.units.length=0; if(STK&&STK.ai) STK.ai.units.length=0; });
       if(CAMPB._down) CAMPB._down.length=0; if(CAMPB._wq) CAMPB._wq.length=0;
       campWithStk(()=>{ for(let i=0;i<8;i++) strikeSpawnUnit('me','marine'); });
-      const T=CAMPT, C=T.cols, W=T.rows, span=T.wy1-T.wy0;
-      const colBot=new Int16Array(C).fill(-1), colRamp=new Uint8Array(C);
-      for(let tx=0;tx<C;tx++){ for(let ty=0;ty<W;ty++) if(T.h[ty*C+tx]) colBot[tx]=ty;
-        if(colBot[tx]>=0 && T.r[colBot[tx]*C+tx]) colRamp[tx]=1; }
+      __climbOrder();
+      const V=__terrView(), colBot=V.colBot, colRamp=V.colRamp;
       const lastTy=new Map();
       for(let f=0; f<1200; f++){
         try{ campCombatStep(0.05); }catch(e){ break; }
@@ -213,10 +214,10 @@ if(WHY > 0){
         for(const u of (CAMPB.me.units||[])){
           if(u.dead) continue;
           const g=campW2G(u.x,u.y,(CAMPB&&CAMPB.world)||4800);
-          const tx=Math.max(0,Math.min(C-1,Math.floor(g.gx*C)));
-          const ty=Math.max(0,Math.min(W-1,Math.floor((g.gy-T.wy0)/span*W)));
+          const c=V.at(g.gx,g.gy); if(!c) continue;
+          const tx=c.k, ty=c.s;
           const pv=lastTy.get(u);
-          if(pv!==undefined && colBot[tx]>=0 && pv>colBot[tx] && ty<=colBot[tx] && !colRamp[tx]){
+          if(pv!==undefined && pv>colBot[tx] && ty<=colBot[tx] && !colRamp[tx]){
             tally.cross++;
             if(!u._dMoved) tally.noCall++;                // campMove 를 아예 안 탔다(다른 경로로 움직였다)
             else if(!u._dBlk) tally.notBlk++;             // 직선이 「안 막혔다」고 봤다
@@ -264,9 +265,7 @@ if(WHO > 0){
         u._dWayBlk = way ? (campTerrSegBlocked(gA.gx,gA.gy,way.gx,way.gy)?1:0) : 0;
         if(way){ const q=campG2W(way.gx,way.gy,W); u._dCx=q.x; u._dCy=q.y; }
         else { u._dCx=tx; u._dCy=ty; }
-        { const T=CAMPT, C=T.cols, W2=T.rows, sp=T.wy1-T.wy0;          // 목표가 고원 위인가
-          const bx=Math.floor(gB.gx*C), by=Math.floor((gB.gy-T.wy0)/sp*W2);
-          u._dTgtHi = (bx>=0&&by>=0&&bx<C&&by<W2 && T.h[by*C+bx]) ? 1 : 0; }
+        { const ti=campTerrIdxAt(gB.gx,gB.gy); u._dTgtHi = (ti>=0 && CAMPT.h[ti]) ? 1 : 0; }   // 목표가 고원 위인가
       }catch(e){ u._dWay=-1; }
       const r=_mv(u,tx,ty,dt); u._p1x=u.x; u._p1y=u.y; return r; };
     window.strikeSeparate = function(){ return _sep.apply(null, arguments); };
@@ -279,16 +278,13 @@ if(WHO > 0){
       campWithStk(()=>{ if(STK&&STK.me) STK.me.units.length=0; if(STK&&STK.ai) STK.ai.units.length=0; });
       if(CAMPB._down) CAMPB._down.length=0; if(CAMPB._wq) CAMPB._wq.length=0;
       campWithStk(()=>{ for(let i=0;i<8;i++) strikeSpawnUnit('me','marine'); });
-      const T=CAMPT, C=T.cols, W=T.rows, span=T.wy1-T.wy0, WD=(CAMPB&&CAMPB.world)||4800;
-      const colBot=new Int16Array(C).fill(-1), colRamp=new Uint8Array(C);
-      for(let tx=0;tx<C;tx++){ for(let ty=0;ty<W;ty++) if(T.h[ty*C+tx]) colBot[tx]=ty;
-        if(colBot[tx]>=0 && T.r[colBot[tx]*C+tx]) colRamp[tx]=1; }
-      const cellOf=(x,y)=>{ const g=campW2G(x,y,WD);
-        return { tx:Math.max(0,Math.min(C-1,Math.floor(g.gx*C))),
-                 ty:Math.max(0,Math.min(W-1,Math.floor((g.gy-T.wy0)/span*W))) }; };
+      __climbOrder();
+      const V=__terrView(), colBot=V.colBot, colRamp=V.colRamp, WD=(CAMPB&&CAMPB.world)||4800;
+      const cellOf=(x,y)=>{ const g=campW2G(x,y,WD), c=V.at(g.gx,g.gy);
+        return c ? { tx:c.k, ty:c.s } : { tx:0, ty:1e9 }; };
       // 도착 열의 밑변을 기준으로 「넘었나」 — 기존 계측기와 같은 규칙(오르막 열은 제외)
       const cross=(ax,ay,bx,by)=>{ const a=cellOf(ax,ay), b=cellOf(bx,by);
-        return colBot[b.tx]>=0 && !colRamp[b.tx] && a.ty>colBot[b.tx] && b.ty<=colBot[b.tx]; };
+        return !colRamp[b.tx] && a.ty>colBot[b.tx] && b.ty<=colBot[b.tx]; };
       const last=new Map();
       for(let f=0; f<1200; f++){
         try{ campCombatStep(0.05); }catch(e){ break; }

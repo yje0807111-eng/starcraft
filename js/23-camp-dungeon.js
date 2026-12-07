@@ -820,6 +820,13 @@ function campFoeRng(seed){                                   // mulberry32 — �
   return function(){ a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function campFoeNewSeed(){ return ((Date.now() * 2654435761) ^ (Math.floor(performance.now() * 1000))) >>> 0 || 1; }
+// 🔷 **적 건물도 마름모 칸에 선다**(2026-12-08 사용자: 「다른 구역의 맵들도 다 이 방식으로」) — 내 건물과 같은 칸(19-camp `campIsoOf/At`)이고
+//   구역 가두기만 뺀다(적 기지는 내 격자 밖이다 · `campIsoSnap` 은 내 구역 안으로 당긴다). 옮기는 양은 반 칸 이하(가로 0.011 · 세로 0.003).
+//   ⚠ 광맥·가스는 안 맞춘다 — 내 기지와 같은 **호**다(⛔ 칸으로 계단을 만들지 말 것 · 19-camp campLayMinerals).
+function campFoeIsoSnap(gx, gy, n){
+  if(typeof campIsoOn !== 'function' || !campIsoOn()) return { gx:gx, gy:gy };
+  const p = campIsoOf(gx, gy), c = campIsoAt(Math.round(p.i - n / 2) + n / 2, Math.round(p.j - n / 2) + n / 2);
+  return { gx:c.x, gy:c.y }; }
 // 표(d.bld)의 순서를 지키며 자리를 준다 — 같은 씨앗이면 같은 배치
 function campFoeLayout(d, seed){
   const R = campFoeRng(seed), j = k => (R() - 0.5) * 2 * k;
@@ -847,7 +854,7 @@ function campFoeLayout(d, seed){
       //   옆 열과 dx ≥ 0.07 · dy 0.04 → 0.081 ≥ 0.07(발판). ⛔ 가로 흔들림을 되살리지 말 것 — 0.02 만 흔들려도 0.057 로 겹친다.
       const gyRow = z === 1 ? CAMP_FOE_ROW.tower1 : z === 2 ? CAMP_FOE_ROW.tower2 : CAMP_FOE_ROW.tower3;
       gx = X(left ? 0.19 : 0.81); gy = gyRow; }   // 0.20 은 옆 열과 0.069 로 21/12000 겹쳤다(실측)
-    out.push({ gx:gx, gy:gy }); }
+    out.push(campFoeIsoSnap(gx, gy, (typeof _techFoot === 'function') ? _techFoot(d.race, q.k).w : 2)); }
   // ⛏ 광맥 — 본진 위 호(내 기지 campLayMinerals 의 거울 · 위로 볼록). 흔들림은 같은 고정 난수(campMineJit)
   const mine = [];
   { const cols = (typeof CAMP_MINE_COLS !== 'undefined') ? CAMP_MINE_COLS : 8;

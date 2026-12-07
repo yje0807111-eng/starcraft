@@ -7789,15 +7789,21 @@ async function groupLobby(){
         assert(!/no-repeat/.test(st.backgroundRepeat) && /repeat/.test(st.backgroundRepeat),
           '타일인데 반복이 아니다: '+st.backgroundRepeat);
         /* ⛔ **격자 한 칸(≈8px)에 맞추지 말 것** — 1024 짜리 그림이 뭉개져 흙은 갈색 단색,
-         *   금속은 회색 덩어리가 된다(2026-09-10 실측). 실측으로 고른 값은 180px 언저리다. */
-        const px=parseFloat(st.backgroundSize);
-        assert(px>=100,'타일 반복이 너무 작다('+px+'px) — 무늬가 통째로 뭉갠다'); }
+         *   금속은 회색 덩어리가 된다(2026-09-10 실측).
+         * 🔷 2026-12-07: 크기는 **칸이 정한다** — 타일 한 장 = 가로 여덟 칸(큰 판 = 건물 4×4칸).
+         *   사용자가 「바닥 무늬를 줄인다」를 골랐다(옛 하한 100px 은 그래서 내려갔다). */
+        const px=parseFloat(st.backgroundSize), want8=CAMP_ISO_TILE*_techCW()*document.getElementById('cstMain').offsetWidth;
+        assert(Math.abs(px-want8)<0.6,'타일 한 장이 여덟 칸이 아니다('+px+'px · 칸 기준 '+want8.toFixed(2)+'px) — 판 경계가 배치 칸과 어긋난다');
+        assert(px>=40,'타일 반복이 너무 작다('+px+'px) — 무늬가 통째로 뭉갠다'); }
       // 🌑 톤 낮추기(.60)는 **그림 한 장** 용이다 — 이미 어두운 타일에 걸면 검은 여백이 된다
       { const f=getComputedStyle(document.querySelector('#cstMain .bmapFloor')).filter||'';
         assert(!/brightness\(0?\.[0-8]/.test(f),'타일에 톤 낮추기가 걸렸다: '+f); }
       /* ⚠ 「표에 없는 던전은 옛 그림」 갈래는 **지금 화면에서 못 잰다** — 전면 개편으로 던전이 3 개뿐이라
        *   `campEnterDungeon` 이 그 위를 전부 3 으로 자른다(CAMP_DG_MAX). 코드는 유보 규칙으로 남겨 둔다. */
-      { for(let k=1;k<=CAMP_DG_MAX;k++) assert(campTileOf(k),'던전 '+k+' 에 바닥 타일이 없다 — 표를 채울 것'); } }
+      { for(let k=1;k<=CAMP_DG_MAX;k++) assert(campTileOf(k),'던전 '+k+' 에 바닥 타일이 없다 — 표를 채울 것');
+        // ♾ 무한층은 빌려 쓰는 던전의 타일을 깐다(2026-12-08) — 안 그러면 무한층만 옛 그림 한 장이라 마름모 칸과 바닥이 따로 논다
+        for(let k=CAMP_DG_MAX+1;k<=CAMP_DG_MAX+4;k++) assert(campTileOf(k) && campTileOf(k)===campTileOf(campInfBase(k)),
+          '무한층(던전 번호 '+k+')의 바닥이 빌려 쓰는 던전('+campInfBase(k)+')의 타일이 아니다'); } }
     // 🏰 **자동 이동이 없다**(2026-09-09 · 던전 = 원정). 완주하면 캠프로 돌아오고, 다음 던전은 골라서 간다.
     //   ⛔ 「50라운드를 채우면 다음 던전으로」를 되살리지 말 것 — 돌아와 재정비하는 것이 규칙이다.
     { campEnterDungeon(2);
@@ -7808,9 +7814,142 @@ async function groupLobby(){
     return '던전 1~3 + 집 = 타일 · 표 밖은 옛 그림 · 반복 크기·톤 확인';
   });
 
+  // 🖌 **지형 붓** — 바탕 타일 위에 두 번째 지형을 마름모 덩어리로 칠한다 (2026-12-07 · ART.md §18-9)
+  //    ⛔ Math.random 금지(씨앗) · ⛔ 붓은 바닥의 `::after` 한 층(새 요소 금지) · 🏠 기지 터는 늘 칠해진다.
+  await step('캠프: 지형 붓 — 바탕 위에 두 번째 지형을 칠한다', async()=>{
+    skipIf(typeof campFloorPatchSvg!=='function'||typeof campFloorPatch!=='function','지형 붓 없음');
+    const ph=document.getElementById('phone'); skipIf(!ph,'#phone 없음');
+    const a=campFloorPatchSvg(390,767,100,7,0.5,0.6,0.3,0.06), b=campFloorPatchSvg(390,767,100,7,0.5,0.6,0.3,0.06), c=campFloorPatchSvg(390,767,100,8,0.5,0.6,0.3,0.06);
+    assert(a.mask===b.mask && a.edge===b.edge,'같은 씨앗인데 붓 자리가 다르다 — 난수를 쓰고 있다');
+    assert(a.mask!==c.mask,'씨앗을 바꿔도 붓 자리가 같다');
+    assert(a.n>=16,'기지 터가 빠졌다: 칸 '+a.n);
+    { const z=campFloorPatchSvg(390,767,100,7,0.5,0.6,0,0); assert(a.n-z.n>=8,'터의 상자를 넓혀도 칸이 안 는다 — 터가 배치를 안 따라간다: '+a.n+' vs '+z.n); }
+    assert(a.n<400,'붓이 바탕을 덮었다(칸 '+a.n+') — 바탕이 주인이어야 한다');
+    for(const k of [0,1,2,3]){ campEnterDungeon(k); if(k===0) campSkin(); campFloorPatch();
+      const t=campTileOf(k);
+      if(!(t&&t.p)){ assert(!ph.classList.contains('patchFloor'),'붓 타일이 없는 던전 '+k+' 에 .patchFloor 가 남았다'); continue; }
+      assert(ph.classList.contains('patchFloor'),'던전 '+k+' 에 .patchFloor 가 안 걸렸다');
+      assert((ph.style.getPropertyValue('--campPatch')||'').indexOf(t.p)>=0,'던전 '+k+' 붓 타일이 표와 다르다');
+      const st=getComputedStyle(document.querySelector('#cstMain .bmapFloor'),'::after');
+      assert(st.content!=='none','붓 층(::after)이 안 그려진다');
+      assert(/svg/.test(st.webkitMaskImage||st.maskImage||''),'붓 층에 마스크가 없다 — 붓 타일이 바닥 전체를 덮는다'); }
+    campEnterDungeon(0); campSkin();
+    return '씨앗 결정적 · 기지 터 · 집+던전 1~3 붓 층·마스크 ok';
+  });
+  await step('캠프: 건물·유닛 각도 — 바닥 타일(2:1 마름모)에 앉힌다', async()=>{
+    skipIf(typeof m3dBuildView!=='function','건물 각도 훅 없음');
+    campEnterDungeon(0);
+    const v=m3dBuildView(); assert(v && typeof v.yaw==='function','캠프인데 훅이 값을 안 준다');
+    // 바닥 타일은 2:1 마름모 — 부감 asin(1/2) · 격자 45° 라야 건물 밑변이 타일 줄(±26.6°)과 나란하다
+    assert(Math.abs(Math.sin(v.tilt)-0.5)<1e-6,'부감이 2:1 이 아니다: '+v.tilt);
+    const y=v.yaw(CST_YAW,'cb_union_barracks'), edge=Math.atan(Math.sin(v.tilt)*Math.tan(-y))*180/Math.PI;
+    assert(Math.abs(y+Math.PI/4)<1e-6,'정면이 −45° 가 아니다: '+y);
+    assert(Math.abs(edge-26.565)<0.01,'밑변이 타일 줄과 안 나란하다: '+edge.toFixed(2)+'°');
+    assert(Math.abs(v.yaw(CST_YAW+Math.PI,'cb_union_engineering_bay')-(Math.PI*3/4))<1e-6,'건물별 보정(f)이 안 얹힌다');
+    assert(v.yaw(0.52,'cb_swarm_spore_colony')===0.52,'스웜 건물의 정면을 돌렸다');
+    // 🚶 유닛도 같은 부감이다 — 훅이 view 를 가진 모든 모델에 걸려야 한다(건물만 걸면 유닛이 건물과 다른 각도로 선다)
+    { const src=await (await fetch('js/90-m3d.module.js')).text();
+      assert(src.indexOf('if(o.view) o.view.rotation.x=_bv?_bv.tilt:VIEW_TILT')>=0,'부감 훅이 유닛에 안 걸린다(또는 훅이 없을 때 VIEW_TILT 로 안 되돌린다)');
+      assert(src.indexOf('(_bv&&it.fitW&&it.face!=null)?_bv.yaw(')>=0,'정면 회전이 격자 건물 밖으로 샌다(유닛은 가는 쪽을 봐야 한다)'); }
+    // ⛔ 공용 값은 그대로 — 초상·메인 전장이 같이 쓴다
+    assert(CST_YAW===-0.52,'CST_YAW 를 고쳤다: '+CST_YAW);
+    // 🔷 **건설 맵은 어디서나 같은 각도다**(2026-12-08) — 관리자 건설 탭·오토 배틀 건설지도 마름모 칸이라
+    //   캠프 밖에서 훅이 꺼지면 마름모 바닥 위에 건물만 옛 각도(37°/−30°)로 선다.
+    { const was=campIsOn; try{ window.campIsOn=function(){ return false; };
+        assert(m3dBuildView()===CAMP_BLD_VIEW,'캠프 밖에서 건물 각도 훅이 꺼진다 — 관리자 건설 탭·오토 배틀 건설지가 바닥과 어긋난다');
+        assert(m3dUnitShadow()===CAMP_UNIT_SHD,'캠프 밖에서 유닛 그림자 훅이 꺼진다 — 중간 톤 바닥 위에서 유닛이 뜬다');
+      } finally { window.campIsOn=was; } }
+    return '부감 30°(건물·유닛) · 건물 정면 −45° · 밑변 '+edge.toFixed(1)+'° · 건설 맵 전체';
+  });
+
   // ✨ **초반에 적 수가 깜빡이지 않는다** (2026-08-30)
   //    ⛔ 옛 식(w = min(6, n))은 R1 의 적 3마리를 **3무리로 1마리씩** 쪼갰다.
   //      거기에 「다 잡으면 즉시 다음 무리」가 겹쳐 적 1 → 0 → 1 → 0 이 반복돼 배지가 깜빡였다.
+  await step('캠프: 마름모 격자 — 배치 칸·바닥 무늬·길찾기·충돌이 한 격자다', async()=>{
+    skipIf(typeof campIsoOf!=='function','마름모 격자 없음');
+    campEnterDungeon(0); campSkin();
+    assert(campIsoOn(),'캠프인데 마름모 격자가 꺼져 있다');
+    const map=document.getElementById('cstMain'), W=map.offsetWidth, H=map.offsetHeight;
+    // ① 격자의 원점 = 바닥 그림의 원점 — 둘이 갈리면 칸과 무늬가 통째로 어긋난다
+    { const o=campIsoAt(0,0);
+      assert(Math.abs(o.x)<1e-9 && Math.abs(o.y-campFloorTop(0))<1e-9,'격자 원점이 바닥 원점이 아니다: '+o.x+','+o.y); }
+    // ② 타일 한 장 = 여덟 칸, 큰 판(4칸) 꼭짓점은 타일의 1/4 · 1/8 눈금 위
+    { const px=parseFloat(getComputedStyle(document.getElementById('phone')).getPropertyValue('--campTileSz'));
+      assert(Math.abs(px-CAMP_ISO_TILE*_techCW()*W)<0.6,'타일 크기가 여덟 칸이 아니다: '+px);
+      // 🏛 무늬는 칸의 정수배만큼 밀려 있다(본부가 큰 판 한 장 위에 서게) — 본부 발판의 위 꼭짓점이 큰 판의 꼭짓점이어야 한다
+      const cs=getComputedStyle(document.getElementById('phone')), tx=parseFloat(cs.getPropertyValue('--campTileX'))||0, ty=parseFloat(cs.getPropertyValue('--campTileY'))||0;
+      const hq=_techSnap(0.5,campRowY(CAMP_ROW_BASE),4), p=campIsoAt(hq.c0,hq.r0);
+      const X=(p.x*W-tx)/(px/4), Y=((p.y-campFloorTop(0))*H-ty)/(px/8);
+      assert(Math.abs(X-Math.round(X))<0.03 && Math.abs(Y-Math.round(Y))<0.06 && (Math.round(X)+Math.round(Y))%2===0,
+        '본부가 큰 판 한 장 위에 안 섰다(판 눈금 '+X.toFixed(3)+','+Y.toFixed(3)+')');
+      const cwp=px/CAMP_ISO_TILE, ki=(tx/(cwp/2)+ty/(cwp/4))/2, kj=(ty/(cwp/4)-tx/(cwp/2))/2;
+      assert(Math.abs(ki-Math.round(ki))<0.02 && Math.abs(kj-Math.round(kj))<0.02,'무늬를 민 양이 칸의 정수배가 아니다 — 칸 줄과 판 줄이 어긋난다: '+ki.toFixed(3)+','+kj.toFixed(3)); }
+    // ③ 발판 = 화면 외접 상자(n × n/2) · 스냅은 칸 꼭짓점 위(중심 = 칸 번호 + n/2)
+    const f=_techFoot('union','barracks');
+    assert(f.w===4 && f.h===2,'병영 발판이 4 × 2(외접 상자)가 아니다: '+f.w+'×'+f.h);
+    { const s=_techSnap(0.6,0.5,f.w,f.h), c=campIsoOf(s.cx,s.cy);
+      assert(s.w===4 && s.h===4,'스냅이 n×n 칸을 안 돌려준다');
+      assert(Math.abs(c.i-(s.c0+2))<1e-6 && Math.abs(c.j-(s.r0+2))<1e-6,'스냅 중심이 칸 꼭짓점 격자 밖이다'); }
+    const T=G.tech, save={arm:T.arm, xy:T.armXY, selU:T.selU}, added=[];
+    try{
+      T.arm='barracks'; T.selU=[];
+      const ok=(i,j)=>{ const p=campIsoAt(i,j); return techArmValid(p.x,p.y); };
+      const snapsTo=(i,j)=>{ const p=campIsoAt(i,j), s=_techSnap(p.x,p.y,4); return s.c0===i-2 && s.r0===j-2; };
+      // 빈 자리(옆 자리까지 비어 있는 곳)를 찾는다 — 앞 step 이 세운 건물이 있을 수 있다
+      const h0=campIsoOf(0.5,0.5), bi=Math.round(h0.i), bj=Math.round(h0.j); let at=null;
+      for(let a=-30;a<=30&&!at;a+=2) for(let b=-30;b<=30;b+=2){ const i=bi+a, j=bj+b;
+        if(snapsTo(i,j)&&snapsTo(i+6,j)&&ok(i,j)&&ok(i+4,j)&&ok(i+3,j)&&ok(i+6,j)){ at=[i,j]; break; } }
+      assert(at,'병영 둘을 나란히 놓을 빈 자리를 못 찾았다');
+      const i=at[0], j=at[1], cen=campIsoAt(i,j);
+      // 길: 건물이 서기 전에 재 둔다(주변에 다른 것이 있으면 견줄 수 없다)
+      const u={eid:-7,type:'worker',x:0,y:0};
+      const A=campIsoAt(i-3.5,j+0.3), B=campIsoAt(i+3.5,j+0.3);          // 발판 한가운데를 가로지른다
+      const C=campIsoAt(i-2.6,j-2.4), D=campIsoAt(i+2.6,j-2.4);          // 변 바로 밖을 스친다(화면 외접 상자 **안**)
+      u.x=A.x; u.y=A.y; const preAB=_techSegClear(u,A.x,A.y,B.x,B.y);
+      u.x=C.x; u.y=C.y; const preCD=_techSegClear(u,C.x,C.y,D.x,D.y);
+      const bd={eid:T.eseq++,type:'bldg',bk:'barracks',x:cen.x,y:cen.y,bt:0,hp:1000,hpMax:1000}; T.ents.push(bd); added.push(bd);
+      // ④ 겹침은 칸으로 잰다 — 같은 자리 ✗ · 한 칸 걸친 자리 ✗ · 변을 맞댄 자리 ○
+      assert(!ok(i,j),'건물 위에 또 지어진다');
+      assert(!ok(i+3,j),'한 칸 걸쳤는데 지어진다');
+      assert(!ok(i+2,j+2),'대각으로 반쯤 걸쳤는데 지어진다');
+      assert(ok(i+4,j),'변을 맞댄 옆자리에 못 짓는다 — 겹침을 화면 상자로 재고 있다');
+      // ⑤ 길찾기 — 마름모를 가로지르는 직선은 막히고, 길은 발판 밖으로 돈다
+      if(preAB){ u.x=A.x; u.y=A.y;
+        assert(!_techSegClear(u,A.x,A.y,B.x,B.y),'발판을 가로지르는 직선이 안 막힌다');
+        const path=_techFindPath(u,B.x,B.y);
+        assert(path.length>=2,'건물을 돌아가는 길이 없다(경유점 '+path.length+')');
+        const pts=[A].concat(path);
+        for(let k=1;k<pts.length;k++){ const m=campIsoOf((pts[k-1].x+pts[k].x)/2,(pts[k-1].y+pts[k].y)/2);
+          assert(!(m.i>i-2+0.01&&m.i<i+2-0.01&&m.j>j-2+0.01&&m.j<j+2-0.01),'길이 발판 안을 지난다'); }
+        const e=path[path.length-1]; assert(Math.hypot(e.x-B.x,e.y-B.y)<1e-6,'길의 끝이 목표가 아니다'); }
+      // 변 바로 밖은 지나간다 — 화면 외접 상자로 막았다면 여기가 막힌다(마름모가 아니라는 뜻)
+      if(preCD){ u.x=C.x; u.y=C.y;
+        assert(_techSegClear(u,C.x,C.y,D.x,D.y),'마름모 변 밖의 빈 삼각형이 막혀 있다 — 충돌이 화면 상자다'); }
+      // ⑥ 밀어내기 — 발판 안에 들어온 유닛은 가장 가까운 변으로 나온다
+      { const p0=campIsoAt(i+0.3,j-1.2), w={eid:T.eseq++,type:'worker',x:p0.x,y:p0.y}; T.ents.push(w); added.push(w);
+        campIsoPush(); const p=campIsoOf(w.x,w.y);
+        assert(Math.abs(p.j-(j-2))<1e-6 && Math.abs(p.i-(i+0.3))<1e-6,'유닛이 가장 가까운 변으로 안 나왔다: '+p.i.toFixed(2)+','+p.j.toFixed(2));
+        T.ents.splice(T.ents.indexOf(w),1); added.pop(); }
+      // ⑦ 일꾼이 건물에 붙는 자리는 마름모 밖이다(안이면 밀려나 영영 못 붙는다)
+      { const sp=_techMineSpot(bd,cen.x,cen.y+0.2), p=campIsoOf(sp.x,sp.y);
+        assert(p.i>=i+2 || p.j>=j+2 || p.i<=i-2 || p.j<=j-2,'일꾼이 붙는 자리가 발판 안이다'); }
+      // ⑧ 발판 표시 — 마름모(가로:세로 2:1) + 칸 줄, 확정·취소 버튼은 화면 안
+      { const q=campIsoAt(i+6,j); T.armXY={x:q.x,y:q.y}; techMapRender();
+        const ft=document.querySelector('#cstMain .bfoot, #cstLabels .bfoot');
+        assert(ft && ft.classList.contains('iso'),'배치 발판이 마름모로 안 바뀌었다');
+        assert(ft.querySelectorAll('svg path').length===3,'4칸 발판에 칸 줄이 셋이 아니다');
+        const r=ft.getBoundingClientRect();
+        assert(r.width>4 && Math.abs(r.width/r.height-2)<0.08,'발판이 2:1 마름모가 아니다: '+r.width.toFixed(1)+'×'+r.height.toFixed(1));
+        const bt=document.querySelector('#cstMain .bArmBtns, #cstLabels .bArmBtns');
+        assert(bt,'확정·취소 버튼이 없다');
+        const bl=parseFloat(bt.style.left), btop=parseFloat(bt.style.top);
+        assert(bl>-50&&bl<150&&btop>-50&&btop<150,'확정·취소 버튼이 화면 밖으로 나갔다: '+bl+'%,'+btop+'%'); }
+    } finally {
+      for(const e of added){ const k=T.ents.indexOf(e); if(k>=0) T.ents.splice(k,1); }
+      T.arm=save.arm; T.armXY=save.xy; T.selU=save.selU; techMapRender();
+    }
+    return '원점=바닥 · 타일 8칸 · 스냅 · 겹침(맞대면 ○) · 길찾기 · 빈 삼각형 통과 · 밀어내기 · 발판 2:1';
+  });
   await step('캠프: 초반 라운드는 무리를 쪼개지 않는다', async()=>{
     skipIf(typeof campFoeCount!=='function'||typeof CAMP_WAVE_MIN_N==='undefined','캠프 없음');
     const split=n=>{ const w=Math.max(1,Math.min(CAMP_WAVE_MAX,Math.ceil(n/CAMP_WAVE_MIN_N)));
@@ -9020,10 +9159,10 @@ async function groupLobby(){
     } finally { C.dg=back.dg; campBattleClose(); campFogSync(); campBarReset(); }
   });
 
-  /* 🗺 **지형층**(벽·언덕·램프 · js/24-terrain.js · 2026-09-10 1단계 = 그림만)
-   *   재는 것은 다섯이다: ① 집에는 없다 ② 격자가 **안개와 같다** ③ 씨앗이 같으면 지형도 같다
-   *   ④ 길이 안 막힌다 ⑤ **서명이 같으면 다시 굽지 않는다**(이걸 어겼을 때 스모크가 통째로 멎었다). */
-  await step('캠프 던전: 지형층 — 격자는 안개와 같고 · 길은 안 막히고 · 다시 굽지 않는다', async()=>{
+  /* 🗺 **지형층**(벽·언덕·램프 · js/24-terrain.js · 2026-09-10 · 🔷 2026-12-08 마름모 칸)
+   *   재는 것은 여섯이다: ① 집에는 없다 ② 범위는 **안개와 같고 칸은 바닥 무늬에 맞는다** ③ 씨앗이 같으면 지형도 같다
+   *   ④ 길이 안 막힌다 ⑤ **서명이 같으면 다시 굽지 않는다**(이걸 어겼을 때 스모크가 통째로 멎었다) ⑥ 밑변이 대각선 능선이다. */
+  await step('캠프 던전: 지형층 — 칸은 마름모이고 · 길은 안 막히고 · 다시 굽지 않는다', async()=>{
     skipIf(typeof campTerrDraw!=='function'||typeof campTerrWay!=='function','지형층 없음');
     const C=campState(); const back={dg:C.dg};
     try{
@@ -9031,16 +9170,26 @@ async function groupLobby(){
       campEnterDungeon(0); campBattleClose(); campFogSync(); campTerrDraw();
       assert(typeof CAMPT==='undefined'||!CAMPT,'캠프(집)에 지형이 생겼다 — 집은 평지다');
       if(G.tech.fog) assert(!Array.prototype.some.call(G.tech.fog.height,v=>v>0),'캠프(집)에 고지가 남아 있다');
-      // ② 던전 — 격자는 안개에서 받아 온다(⛔ 따로 계산하면 절벽이 한 칸 밀린다)
+      // ② 던전 — 범위는 안개에서 받아 온다(⛔ 따로 계산하면 서명이 흔들려 매 프레임 다시 판다)
       campEnterDungeon(1); CAMPB=null; campCombatStep(0.05);
       skipIf(!CAMPB,'전장이 안 열림');
       for(let i=0;i<3;i++){ campCombatStep(0.05); try{ campFrame(performance.now()+i*40); }catch(_e){} }
       campTerrDraw();
       assert(CAMPT,'던전인데 지형이 없다');
       const f=G.tech.fog;
-      assert(CAMPT.cols===f.cols&&CAMPT.rows===f.rows,'지형 격자가 안개와 다르다: '
-        +CAMPT.cols+'x'+CAMPT.rows+' vs '+f.cols+'x'+f.rows);
-      assert(Math.abs(CAMPT.wy0-(f.wy0==null?0:f.wy0))<1e-9,'지형이 덮는 세로 범위가 안개와 다르다');
+      assert(Math.abs(CAMPT.wy0-(f.wy0==null?0:f.wy0))<1e-9 && Math.abs(CAMPT.wy1-(f.wy1==null?1:f.wy1))<1e-9,'지형이 덮는 세로 범위가 안개와 다르다');
+      /* 🔷 **칸은 마름모이고 바닥 무늬와 한 몸이다**(2026-12-08 사용자: 「다른 구역의 맵들도 다 이 방식으로」).
+       *   ⚠ 아래 2 는 **글자 그대로 쓴 설계값**(지형 칸 = 배치 칸 2×2 = 바닥 무늬의 작은 판)이다.
+       *   재는 것: 칸 원점이 바닥 위상(`campFloorPhase`)에서 칸 크기의 배수만큼 떨어져 있다 ·
+       *     칸 중심이 마름모 축 위의 제 자리다 · 중심 ↔ 칸 번호가 왕복한다. */
+      { const T=CAMPT, ph=campFloorPhase();
+        assert(T.K===2,'지형 칸이 배치 칸 '+T.K+'×'+T.K+' 이다 — 바닥 무늬의 작은 판(2×2)과 어긋난다');
+        assert(Number.isInteger((T.i0-ph.i)/2) && Number.isInteger((T.j0-ph.j)/2),'지형 칸 원점이 바닥 무늬와 어긋났다 — 절벽이 판 한가운데를 지난다');
+        let rs=77, rnd=()=>((rs=(rs*1664525+1013904223)>>>0)/4294967296);
+        for(let k=0;k<200;k++){ const i=Math.floor(rnd()*T.h.length), tx=i%T.cols, ty=(i/T.cols)|0;
+          const p=campIsoOf(T.cx[i],T.cy[i]);
+          assert(Math.abs(p.i-(T.i0+(tx+0.5)*2))<1e-3 && Math.abs(p.j-(T.j0+(ty+0.5)*2))<1e-3,'지형 칸 중심이 마름모 축에서 벗어났다(칸 '+tx+','+ty+')');
+          assert(campTerrIdxAt(T.cx[i],T.cy[i])===i,'칸 중심 → 칸 번호가 왕복하지 않는다(칸 '+tx+','+ty+')'); } }
       // 화면 층 — .bmap 안 · 바닥 위 · 엔티티 아래(z 1)
       { const cv=document.querySelector('#cstMain .bmap canvas.bmapTerr');
         assert(cv,'지형 캔버스(.bmapTerr)가 맵 안에 없다');
@@ -9048,29 +9197,36 @@ async function groupLobby(){
         const fl=document.querySelector('#cstMain .bmap .bmapFloor');
         assert(fl&&(fl.compareDocumentPosition(cv)&Node.DOCUMENT_POSITION_FOLLOWING),'지형이 바닥보다 앞에 있다'); }
       // ③ **다시 굽지 않는다** — 서명이 그대로면 굽는 횟수가 안 늘어야 한다.
-      //   ⚠ 굽는 **횟수**로 잰다(캔버스 동일성이 아니라) — 다시 구우면 화면이 멎어 검사 자체가
+      //   ⚠ 굽는 **횟수**로 잰다 — 다시 구우면 화면이 멎어 검사 자체가
       //     죽어 버려 「가드가 물었는지」를 알 수 없다(2026-09-10 주입 시험에서 겪었다).
       const b0=CAMPT.bake, n0=_terrBakes;
-      assert(b0,'지형을 안 구웠다');
+      assert(b0 && b0.paths && b0.paths.length,'지형을 안 구웠다');
       for(let i=0;i<5;i++){ try{ campFrame(performance.now()+400+i*40); }catch(_e){} campTerrDraw(); }
-      assert(_terrBakes===n0,'프레임마다 지형을 다시 굽는다('+(_terrBakes-n0)+'회) — 1200×2000 캔버스가 매 프레임 새로 생긴다');
+      assert(_terrBakes===n0,'프레임마다 지형을 다시 굽는다('+(_terrBakes-n0)+'회) — 서명이 흔들린다');
       assert(CAMPT.bake===b0,'구운 그림이 바뀌었다 — 지형을 다시 만들었다');
       // ④ 길이 안 막힌다 · 램프가 있다 · 아무 데나 벽이 나지 않는다
       assert(campTerrConnected(),'벽이 길을 막았다 — 릴레이 던전은 적이 나한테 와야 성립한다');
       let hi=0, wall=0, ramp=0; for(let i=0;i<CAMPT.h.length;i++){ if(CAMPT.h[i])hi++; if(CAMPT.w[i])wall++; if(CAMPT.r[i])ramp++; }
       assert(hi>0,'고원이 없다'); assert(ramp>0,'램프가 없다 — 절벽이 길을 막으면 올라갈 길이 사라진다');
-      { const y0=techY0(), tower1=CAMP_FOE_ROW.tower1, span=CAMPT.wy1-CAMPT.wy0;
-        for(let ty=0;ty<CAMPT.rows;ty++){ const wy=CAMPT.wy0+((ty+0.5)/CAMPT.rows)*span;
-          for(let tx=0;tx<CAMPT.cols;tx++){ if(!CAMPT.w[ty*CAMPT.cols+tx]) continue;
-            assert(wy<y0,'내 격자 안에 벽이 났다(gy='+wy.toFixed(3)+') — 건물을 짓는 자리다');
-            assert(wy>tower1,'적 기지 줄에 벽이 났다(gy='+wy.toFixed(3)+') — 건물 위에 선다'); } } }
-      // ⑤ 고원 아래 가장자리는 **계단**이다 — 이웃 열의 밑변이 한 칸 넘게 차이 나면 빗살로 보인다
-      { const C2=CAMPT.cols; let prev=null, worst=0;
-        for(let tx=0;tx<C2;tx++){ let last=-1;
-          for(let ty=0;ty<CAMPT.rows;ty++) if(CAMPT.h[ty*C2+tx]) last=ty;
-          if(prev!=null) worst=Math.max(worst,Math.abs(last-prev));
-          prev=last; }
-        assert(worst<=1,'고원 밑변이 이웃 열끼리 '+worst+'칸 튄다 — 빗살로 보인다'); }
+      { const y0=techY0(), tower1=CAMP_FOE_ROW.tower1;
+        for(let i=0;i<CAMPT.w.length;i++){ if(!CAMPT.w[i]) continue; const wy=CAMPT.cy[i];
+          assert(wy<y0,'내 격자 안에 벽이 났다(gy='+wy.toFixed(3)+') — 건물을 짓는 자리다');
+          assert(wy>tower1,'적 기지 줄에 벽이 났다(gy='+wy.toFixed(3)+') — 건물 위에 선다'); } }
+      /* ⑤ 고원 밑변은 **대각선 능선**이다 — 이웃 열끼리 늘 한 줄 차이(그래야 경계가 마름모 변을 탄다).
+       *   그리고 **곧은 구간이 길다** — 두세 칸짜리 토막이 번갈아 나오면 빗살로 보인다.
+       *   ⚠ 아래 9 는 **글자 그대로 쓴 설계 바닥**이다(`TERR_RUN_MIN` 으로 재면 그 상수를 2 로 내려도 늘 통과한다).
+       *   ⚠ 첫 구간·마지막 구간은 지도 끝에서 잘린 것이라 안 잰다. */
+      { const S=CAMPT.S; let bad=0, minRun=99, last=0, dir=S[1]-S[0], first=true;
+        for(let k=1;k<S.length;k++) if(Math.abs(S[k]-S[k-1])!==1) bad++;
+        assert(bad===0,'고원 밑변이 이웃 열끼리 한 줄 차이가 아닌 곳이 '+bad+'군데다 — 경계가 마름모 변을 안 탄다');
+        for(let k=2;k<S.length;k++){ const d2=S[k]-S[k-1];
+          if(d2!==dir){ if(!first) minRun=Math.min(minRun,k-1-last); first=false; last=k-1; dir=d2; } }
+        assert(minRun>=9,'고원 밑변의 곧은 구간이 '+minRun+'칸짜리가 있다 — 빗살로 보인다');
+        // 높이 배열이 그 능선과 같은 말을 한다(생성기와 그림이 같은 S 를 본다)
+        const T=CAMPT; let off=0;
+        for(let ty=0;ty<T.rows;ty++) for(let tx=0;tx<T.cols;tx++)
+          if((T.h[ty*T.cols+tx]?1:0)!==((tx+ty)<=S[tx-ty-T.dMin]?1:0)) off++;
+        assert(off===0,'높이 배열이 능선(S)과 '+off+'칸 다르다 — 그림과 길막기가 어긋난다'); }
       /* 👁 **안개를 새로 팔 때 그 자리에서 고저가 채워진다**(10-engine techFogInit 의 훅).
        *   ⚠ 「다음 프레임에 채워진다」로는 부족하다 — `techFogInit` 은 끝에서 **바로**
        *     `techFogCompute()` 를 돌린다. 그때 고저가 0 이면 **첫 시야가 절벽을 넘어** 퍼지고,
@@ -9082,19 +9238,27 @@ async function groupLobby(){
         assert(hi0>0,'안개를 새로 팠는데 고저가 비어 있다 — 첫 시야가 절벽을 넘는다');
         for(let i=0;i<3;i++){ campCombatStep(0.05); try{ campFrame(performance.now()+800+i*40); }catch(_e){} }
         campTerrDraw(); }
-      // 👁 **시야 차단**(2단계) — 안개의 고저가 지형에서 온다. 램프는 **낮은 쪽**으로 친다.
-      { const ff=G.tech.fog; let bad=0, rampHi=0;
-        for(let i=0;i<ff.height.length;i++){ const want=CAMPT.r[i]?0:CAMPT.h[i];
-          if(ff.height[i]!==want) bad++; if(CAMPT.r[i]&&ff.height[i]) rampHi++; }
+      /* 👁 **시야 차단**(2단계) — 안개의 고저가 지형에서 온다. 램프는 **낮은 쪽**으로 친다.
+       *   🔷 안개 칸은 네모 · 지형 칸은 마름모라 **안개 칸의 중심이 든 지형 칸**을 읽는다.
+       *     단 오르막 칸의 중심이 든 안개 칸은 **반드시 낮다**(중심만 읽으면 넷 중 하나가 어둠에 잠긴다 · 실측). */
+      { const ff=G.tech.fog, T=CAMPT; let bad=0, rampHi=0;
+        const sp0=(ff.wy0==null?0:ff.wy0), span=(ff.wy1==null?1:ff.wy1)-sp0, C2=ff.cols;
+        const low=new Uint8Array(ff.height.length);
+        for(let i=0;i<T.r.length;i++){ if(!T.r[i]) continue;
+          const fx=Math.floor(T.cx[i]*C2), fy=Math.floor((T.cy[i]-sp0)/span*ff.rows);
+          if(fx<0||fy<0||fx>=C2||fy>=ff.rows) continue;
+          low[fy*C2+fx]=1; if(ff.height[fy*C2+fx]) rampHi++; }
+        for(let fy=0;fy<ff.rows;fy++) for(let fx=0;fx<C2;fx++){ const j=fy*C2+fx; if(low[j]) continue;
+          const i=campTerrIdxAt((fx+0.5)/C2, sp0+((fy+0.5)/ff.rows)*span), want=(i<0)?1:(T.r[i]?0:T.h[i]);
+          if(ff.height[j]!==want) bad++; }
         assert(bad===0,'안개 고저가 지형과 다르다: '+bad+'칸');
-        assert(rampHi===0,'램프를 고지로 쳤다 — 통로가 어둠에 잠겨 올라갈 길이 안 보인다');
+        assert(rampHi===0,'램프를 고지로 쳤다('+rampHi+'칸) — 통로가 어둠에 잠겨 올라갈 길이 안 보인다');
         // 아래에서 쏜 시야가 절벽을 못 넘는다 · 공중은 넘는다
-        const C2=ff.cols, tx=Math.floor(C2/2);
+        const tx=Math.floor(C2/2);
         let last=-1; for(let ty=0;ty<ff.rows;ty++) if(ff.height[ty*C2+tx]) last=ty;
         assert(last>=0,'전제: 가운데 열에 고지가 있다');
         const below=last+4;
         assert(below<ff.rows,'전제: 절벽 아래에 설 자리가 있다');
-        const sp0=(ff.wy0==null?0:ff.wy0), span=(ff.wy1==null?1:ff.wy1)-sp0;
         const cwx=t=>(t+0.5)/C2, cwy=t=>sp0+((t+0.5)/ff.rows)*span;
         const shoot=(air)=>{ for(let i=0;i<ff.state.length;i++) ff.state[i]=1;
           _fogReveal(cwx(tx), cwy(below), 8, air, ff, 1);
@@ -9107,55 +9271,57 @@ async function groupLobby(){
       /* 🚶 **길막기**(3단계) — 지형이 직선을 막으면 흐름장이 다음 지점을 준다.
        *   ⛔ 지형을 `_techNavRects` 에 얹는 방식으로 되돌리지 말 것 — `_techFindPath` 는 기지 격자
        *     전용(`p[1]>0.12`)이라 격자 위 지형의 꼭짓점을 전부 버려 **아군이 갇힌다**(실측 6판 중 2판). */
-      { const T=CAMPT, L=campTerrLane(), m=campTerrMask(), C2=T.cols, W2=T.rows, span=T.wy1-T.wy0;
-        const mid=i=>({gx:((i%C2)+0.5)/C2, gy:T.wy0+((((i/C2)|0)+0.5)/W2)*span});
+      { const T=CAMPT, L=campTerrLane(), m=campTerrMask(), C2=T.cols, W2=T.rows;
         // 램프는 뚫려 있고 절벽 테두리는 막혀 있다
-        let ramp=-1, rim=-1;
+        let rampI=-1, rim=-1;
         for(let ty=0;ty<W2;ty++) for(let tx=0;tx<C2;tx++){ const i=ty*C2+tx;
-          if(ramp<0 && T.r[i] && !m[i]) ramp=i;
+          if(rampI<0 && T.r[i] && !m[i]) rampI=i;
           if(rim<0 && T.h[i] && !T.r[i] && campTerrBlockedAt(tx,ty)) rim=i; }
-        assert(ramp>=0,'램프가 통로가 아니다 — 올라갈 길이 사라진다');
+        assert(rampI>=0,'램프가 통로가 아니다 — 올라갈 길이 사라진다');
         /* 🚪 **오르막은 절벽을 「잇는」 비탈이다**(2026-09-11 사용자: 「언덕으로 올라가는 오르막도 만들어야해」).
-         *   ⛔ 고원 한가운데 뚫린 구멍이 되면 안 된다 — 아래 끝이 **저지에 닿아야** 올라가는 길이다.
-         *   📏 **한 칸 만에 올라간다**(2026-09-11 사용자 확정: 「4칸에 걸쳐서 올라가는게 아니고 1칸만에」).
-         *     ⚠ 아래 1 은 **글자 그대로 쓴 설계값**이다 — `TERR_RAMP_H` 로 재면 그 상수를 4 로 되돌려도
-         *     같이 늘어나 늘 통과한다(자기 자신을 기준으로 재는 덫 · 2026-09-11 주입 시험).
-         *   🚪 그리고 **입구는 평평하다** — 그림이 열 묶음 하나를 사다리꼴 + 쐐기 옆벽으로 그리므로
-         *     열마다 줄이 다르면 옆벽이 계단처럼 어긋난다(`campTerrGen` 이 base 로 고른다). */
-        { const cols=[], botOf={};
-          for(let tx=0;tx<C2;tx++){ let run=0, bot=-1, runs=0;
-            for(let ty=0;ty<W2;ty++){ if(T.r[ty*C2+tx]){ run++; bot=ty; } else { if(run){ runs++; } run=0; } }
-            if(run) runs++;
-            if(bot<0) continue;
-            cols.push(tx); botOf[tx]=bot;
-            assert(runs===1,'한 열에 오르막이 '+runs+'토막이다(tx='+tx+') — 비탈은 이어져야 한다');
-            let len=0; for(let ty=bot;ty>=0&&T.r[ty*C2+tx];ty--) len++;
-            assert(len===1,'오르막이 '+len+'칸이다(tx='+tx+') — **한 칸 만에** 올라가기로 했다(사용자 확정)');
-            assert(len===TERR_RAMP_H,'오르막 칸 수('+len+')가 TERR_RAMP_H('+TERR_RAMP_H+')와 다르다 — 표와 생성기가 어긋났다');
-            assert(bot+1<W2 && !T.h[(bot+1)*C2+tx],
-              '오르막 아래가 저지가 아니다(tx='+tx+') — 고원 한가운데 뚫린 구멍이다'); }
+         *   ⛔ 고원 한가운데 뚫린 구멍이 되면 안 된다 — **저지와 변을 맞대야** 올라가는 길이다.
+         *   📏 **한 칸 만에 올라간다**(2026-09-11 사용자 확정) — 화면 열마다 오르막 칸이 **하나**다.
+         *     ⚠ 아래 1 은 **글자 그대로 쓴 설계값**이다(`TERR_RAMP_H` 로 재면 그 상수를 4 로 되돌려도 늘 통과한다).
+         *   🚪 그리고 **입구는 한 변 위에 있다** — 그림이 묶음 하나를 비탈 한 장 + 쐐기 옆면으로 그리므로
+         *     묶음 안에서 능선이 꺾이면 비탈이 접힌다(생성기가 곧은 구간 한가운데에 놓는다). */
+        { const byD={}, ds=[];
+          for(let ty=0;ty<W2;ty++) for(let tx=0;tx<C2;tx++){ const i=ty*C2+tx; if(!T.r[i]) continue;
+            const d=tx-ty; if(!byD[d]){ byD[d]=[]; ds.push(d); } byD[d].push(tx+ty);
+            assert(T.h[i],'오르막 칸이 고지가 아니다 — 절벽을 잇는 비탈이 아니다');
+            assert(!campTerrHiAt(tx+1,ty)||!campTerrHiAt(tx,ty+1),'오르막 아래가 저지가 아니다(칸 '+tx+','+ty+') — 고원 한가운데 뚫린 구멍이다'); }
+          ds.sort((a,b)=>a-b);
+          for(const d of ds){ assert(byD[d].length===1,'한 열에 오르막이 '+byD[d].length+'칸이다 — **한 칸 만에** 올라가기로 했다(사용자 확정)');
+            assert(byD[d].length===TERR_RAMP_H,'오르막 칸 수가 TERR_RAMP_H('+TERR_RAMP_H+')와 다르다 — 표와 생성기가 어긋났다'); }
           /* ⚠ **자기 자신을 기준으로 재지 말 것**(2026-09-11 주입 시험에서 둘이 안 물었다):
-           *   `cols.length >= TERR_RAMP_W` 는 폭을 1 로 바꾸면 같이 줄어 늘 통과하고,
-           *   「그룹 사이 거리」는 둘을 **붙여 놓으면 한 그룹으로 합쳐져** 검사 자체가 사라진다.
-           *   ⭐ 그래서 **그룹의 폭**으로 잰다: 아래로는 설계 바닥(4칸 · 그 아래는 사다리로 보인다),
+           *   ⭐ **묶음의 폭**으로 잰다: 아래로는 설계 바닥(4칸 · 그 아래는 사다리로 보인다),
            *     위로는 `TERR_RAMP_W`(넘으면 둘이 붙어 「넓은 오르막 하나」가 된 것이다). */
-          const grp=[]; for(const tx of cols){ if(!grp.length || tx-grp[grp.length-1][1]>1) grp.push([tx,tx]); else grp[grp.length-1][1]=tx; }
+          const grp=[]; for(const d of ds){ if(!grp.length || d-grp[grp.length-1][1]>1) grp.push([d,d]); else grp[grp.length-1][1]=d; }
           assert(grp.length>=1,'오르막이 하나도 없다');
+          assert(grp.length===T.ramps.length,'오르막 묶음 수('+grp.length+')가 생성기 기록('+T.ramps.length+')과 다르다 — 그림이 다른 자리에 비탈을 그린다');
           for(const g2 of grp){ const w2=g2[1]-g2[0]+1;
             assert(w2>=4,'오르막 폭이 '+w2+'칸뿐이다 — 지도 축척에서 사다리로 보인다');
-            assert(w2<=TERR_RAMP_W,'오르막 폭이 '+w2+'칸이다 — 둘이 붙어 하나로 보인다'); }
+            assert(w2<=TERR_RAMP_W,'오르막 폭이 '+w2+'칸이다 — 둘이 붙어 하나로 보인다');
+            const st=byD[g2[0]+1][0]-byD[g2[0]][0];
+            assert(Math.abs(st)===1,'오르막 입구가 마름모 변을 안 탄다');
+            for(let d=g2[0]+1;d<=g2[1];d++) assert(byD[d][0]-byD[d-1][0]===st,
+              '오르막 입구가 꺾였다(열 '+d+') — 비탈 한 장으로 못 그린다'); }
           for(let i=1;i<grp.length;i++) assert(grp[i][0]-grp[i-1][1] >= TERR_RAMP_GAP-TERR_RAMP_W,
-            '오르막 둘이 '+(grp[i][0]-grp[i-1][1])+'칸 거리로 붙었다 — 하나로 보인다');
-          for(const g2 of grp){ const b0=botOf[g2[0]];
-            for(let tx=g2[0];tx<=g2[1];tx++) assert(botOf[tx]===b0,
-              '오르막 입구가 들쭉날쭉하다(tx='+tx+' 줄 '+botOf[tx]+' ≠ '+b0+') — 옆벽이 계단처럼 어긋난다'); } }
+            '오르막 둘이 '+(grp[i][0]-grp[i-1][1])+'칸 거리로 붙었다 — 하나로 보인다'); }
         assert(rim>=0,'절벽 테두리가 하나도 안 막힌다');
+        /* 🚪 **오르막이 유일한 통로다** — 오르막을 메우면 길이 끊겨야 한다.
+         *   대각선 능선은 테두리 칸이 **변을 맞대고** 이어져야 샐 틈이 없다(모서리만 닿으면 네 방향 걸음으로 못 넘어도 그림이 거짓말이 된다). */
+        { const keep=T.r.slice(); T.r.fill(0); T._blk=null; const open=campTerrConnected(); T.r.set(keep); T._blk=null; campTerrMask();
+          assert(!open,'오르막을 메웠는데도 길이 통한다 — 절벽이 샌다'); }
         // 레인 밖은 못 가는 자리다(campG2W 가 접는다) → 마스크가 막아야 한다
-        { let outOpen=0;
-          for(let ty=0;ty<W2;ty++){ const gy=T.wy0+((ty+0.5)/W2)*span;
-            for(let tx=0;tx<C2;tx++){ const gx=(tx+0.5)/C2;
-              if((gx<L.x0||gx>L.x1||gy<L.y0||gy>L.y1) && !m[ty*C2+tx]) outOpen++; } }
-          assert(outOpen===0,'레인 밖 칸이 열려 있다('+outOpen+') — 유닛이 못 가는 자리로 길을 낸다'); }
+        //   🔷 「밖」= 칸이 **통째로** 밖(중심이 반 칸 넘게 나갔다). 레인의 곧은 변에 걸친 칸은 열려 있어야 한다 —
+        //     막으면 레인 끝에 선 유닛이 프레임마다 「막힌 칸에 섰다」로 우회 계산을 탄다(2026-12-08 실측).
+        { let outOpen=0, edgeShut=0; const m2=campTerrMask(), hx=T.cw, hy=T.ch/2;   // 반 칸 = 배치 칸 2×2 의 절반
+          for(let i=0;i<m2.length;i++){ const gx=T.cx[i], gy=T.cy[i];
+            if((gx<L.x0-hx-1e-9||gx>L.x1+hx+1e-9||gy<L.y0-hy-1e-9||gy>L.y1+hy+1e-9) && !m2[i]) outOpen++;
+            // 레인 아래 끝(내 유닛이 서는 줄)에 걸친 저지 칸
+            if(gy>L.y1 && gy<L.y1+hy*0.9 && gx>L.x0+hx && gx<L.x1-hx && !T.w[i] && !T.h[i] && m2[i]) edgeShut++; }
+          assert(outOpen===0,'레인 밖 칸이 열려 있다('+outOpen+') — 유닛이 못 가는 자리로 길을 낸다');
+          assert(edgeShut===0,'레인 끝에 걸친 칸이 막혀 있다('+edgeShut+') — 거기 선 유닛이 프레임마다 우회 계산을 탄다'); }
         /* 📏 **직선 판정은 선이 지나는 칸을 빠짐없이 봐야 한다**(2026-09-11).
          *   ⛔ 「선 위에 점을 찍어 본다」로 되돌리면 절벽 테두리가 **한 칸 두께**라 대각선이 그 칸을
          *     점 사이로 건너뛴다 → 막혔는데 「안 막혔다」가 되어 우회가 안 걸리고 유닛이 절벽을 통과한다
@@ -9163,18 +9329,15 @@ async function groupLobby(){
          *   ⭐ 재는 법: **아주 촘촘한 점 찍기를 기준자로 삼아** 둘을 견준다. 기준자가 「막혔다」는데
          *     본 함수가 「안 막혔다」면 실패다(반대는 괜찮다 — 칸 훑기가 더 엄해서 모서리를 스쳐도 잡는다).
          *   ⚠ 씨앗을 고정한다(Math.random 금지 — 실패가 재현돼야 한다). */
-        { const span2=T.wy1-T.wy0;
+        { const span2=T.wy1-T.wy0, mk=campTerrMask();
           const dense=(x0,y0,x1,y1)=>{ const n=4000;
-            for(let k=0;k<=n;k++){ const t=k/n;
-              const x=Math.floor((x0+(x1-x0)*t)*C2), y=Math.floor((((y0+(y1-y0)*t)-T.wy0)/span2)*W2);
-              if(x<0||y<0||x>=C2||y>=W2) continue;
-              if(m[y*C2+x]) return true; }
+            for(let k=0;k<=n;k++){ const t=k/n, i=campTerrIdxAt(x0+(x1-x0)*t, y0+(y1-y0)*t);
+              if(i>=0 && mk[i]) return true; }
             return false; };
           let rs=20260911, rnd=()=>((rs=(rs*1664525+1013904223)>>>0)/4294967296);
-          let miss=0, tried=0, blkRef=0, ex=null;
+          let miss=0, blkRef=0, ex=null;
           for(let k=0;k<600;k++){
             const a={gx:rnd(), gy:T.wy0+rnd()*span2}, b2={gx:rnd(), gy:T.wy0+rnd()*span2};
-            tried++;
             const ref=dense(a.gx,a.gy,b2.gx,b2.gy); if(ref) blkRef++;
             const got=campTerrSegBlocked(a.gx,a.gy,b2.gx,b2.gy);
             if(ref && !got){ miss++; if(!ex) ex=a.gx.toFixed(3)+','+a.gy.toFixed(3)+' → '+b2.gx.toFixed(3)+','+b2.gy.toFixed(3); } }
@@ -9183,7 +9346,6 @@ async function groupLobby(){
         /* 🎯 **우회점은 가깝게 준다**(2026-09-11 · `TERR_WAY_NEAR`).
          *   옛 끈 당기기는 「보이는 **가장 먼** 칸」을 줬는데, 목표가 멀수록 이동 엔진의 회피·조향이
          *   명령 방향에서 벌어져(실측 평균 38.6°) 유닛이 절벽을 넘었다.
-         *   가깝게 주니 절벽 통과 33.0% → 23.1% · 떨림 9.4 → 6.6회/유닛 로 **둘 다** 좋아졌다.
          *   ⚠ 아래 6 은 **글자 그대로 쓴 설계 상한**이다 — `TERR_WAY_NEAR` 로 재면 그 상수를 99 로
          *     되돌려도 같이 늘어나 늘 통과한다(자기 자신을 기준으로 재는 덫).
          *   ⚠ 1 칸이 아니라 6 인 이유: 막힌 칸에 밀려 들어간 유닛은 **주변 3칸**에서 출발점을 다시
@@ -9193,7 +9355,7 @@ async function groupLobby(){
           for(let k=0;k<400;k++){
             const a={gx:rnd2(), gy:T.wy0+rnd2()*span3}, b3={gx:rnd2(), gy:T.wy0+rnd2()*span3};
             const w3=campTerrWay(a,b3); if(!w3) continue; n2++;
-            const dd=Math.hypot((w3.gx-a.gx)*C2, ((w3.gy-a.gy)/span3)*W2);
+            const dd=Math.hypot(_terrU(T,w3.gx,w3.gy)-_terrU(T,a.gx,a.gy), _terrV(T,w3.gx,w3.gy)-_terrV(T,a.gx,a.gy));
             if(dd>worst) worst=dd;
             if(dd>6) far++; }
           assert(n2>30,'우회점을 준 표본이 모자란다('+n2+') — 지형이 거의 안 깔렸다');
@@ -9202,9 +9364,11 @@ async function groupLobby(){
         { const a={gx:0.5,gy:0.55}, bb={gx:0.52,gy:0.5};
           assert(campTerrWay(a,bb)===null,'안 막혔는데 우회 지점을 준다 — 평지에서 길이 휜다'); }
         { let wi=-1; for(let i=0;i<T.w.length;i++) if(T.w[i]){ wi=i; break; }
-          if(wi>=0){ const wx=wi%C2, wy=(wi/C2)|0;
-            const sg=mid(Math.min(W2-1,wy+5)*C2+wx), tg=mid(Math.max(0,wy-5)*C2+wx);
-            if(!m[Math.min(W2-1,wy+5)*C2+wx] && !m[Math.max(0,wy-5)*C2+wx]){
+          if(wi>=0){ const mk=campTerrMask();
+            // 벽 칸의 **화면 위·아래**(세로로 0.045 = 벽 덩어리 하나를 넘는 거리)
+            const sg={gx:T.cx[wi], gy:T.cy[wi]+0.045}, tg={gx:T.cx[wi], gy:T.cy[wi]-0.045};
+            const si=campTerrIdxAt(sg.gx,sg.gy), ti=campTerrIdxAt(tg.gx,tg.gy);
+            if(si>=0 && ti>=0 && !mk[si] && !mk[ti]){
               const way=campTerrWay(sg,tg);
               assert(way,'벽 너머로 가라는데 우회 지점을 안 준다');
               assert(way.gx>=L.x0-1e-6 && way.gx<=L.x1+1e-6 && way.gy>=L.y0-1e-6 && way.gy<=L.y1+1e-6,
@@ -9217,12 +9381,12 @@ async function groupLobby(){
                 const d0=Math.hypot(p1.x-u.x,p1.y-u.y);
                 /* ⚠ **「도착했나」만으로는 부족하다.** 지형은 밀어내기를 안 하므로 우회를 꺼도 벽을
                  *   뚫고 지나가 도착한다 — 그래서 가드가 안 물었다(2026-09-11 주입 시험).
-                 *   ⭐ **막힌 칸을 밟은 프레임 수**로 잰다: 우회 켬 0~1 · 끔 3~8(실측 8판). */
+                 *   ⭐ **막힌 칸을 밟은 프레임 수**로 잰다: 우회를 켜면 거의 0 이고 끄면 훨씬 많다. */
                 let onBlk=0;
                 campWithStk(()=>{ for(let i=0;i<450;i++){ u.hp=1e9; u.maxHp=1e9; u.dead=false;
                   campMove(u,p1.x,p1.y,1/30);
-                  const gg=campW2G(u.x,u.y,W3), cx=Math.floor(gg.gx*C2), cy=Math.floor(((gg.gy-T.wy0)/span)*W2);
-                  if(cx>=0&&cy>=0&&cx<C2&&cy<W2&&m[cy*C2+cx]) onBlk++; } });
+                  const gg=campW2G(u.x,u.y,W3), ci=campTerrIdxAt(gg.gx,gg.gy);
+                  if(ci>=0 && mk[ci]) onBlk++; } });
                 const d1=Math.hypot(p1.x-u.x,p1.y-u.y);
                 assert(d1 < d0*0.25,'벽 너머로 못 갔다(갇혔다): '+Math.round(d0)+' → '+Math.round(d1));
                 assert(onBlk<=2,'막힌 칸을 '+onBlk+'프레임 밟고 지나갔다 — 우회가 안 걸렸다(campMove 가 campTerrWay 를 안 쓴다)');
@@ -9231,12 +9395,12 @@ async function groupLobby(){
       //   ⚠ 램프까지 함께 본다 — 생성기가 배열을 안 비우면 **두 번째 호출에서 쌓인다**(실측 12 → 22).
       /* ⚠ **같은 씨앗으로 두 번 부르는 것만으로는 「쌓임」을 못 잡는다** — 같은 자리에 다시 칠하니
        *   결과가 같다(2026-09-11 주입 시험에서 안 물었다). **다른 씨앗을 한 번 끼워** 넣어야 보인다. */
-      { const sig=()=>Array.from(CAMPT.h).join('')+'|'+Array.from(CAMPT.w).join('')+'|'+Array.from(CAMPT.r).join('');
+      { const sig=()=>Array.from(CAMPT.h).join('')+'|'+Array.from(CAMPT.w).join('')+'|'+Array.from(CAMPT.r).join('')+'|'+CAMPT.ramps.length+'|'+CAMPT.blobs.length;
         const seed=C.foeSeed||1, a=sig();
         campTerrGen(campDgN(), (seed ^ 0x5bf03635) >>> 0);   // 남의 씨앗으로 한 번
         campTerrGen(campDgN(), seed);                        // 원래 씨앗으로 되돌린다
         assert(sig()===a,'같은 씨앗인데 지형이 다르다 — Math.random 이 섞였거나 생성기가 안 비우고 쌓는다'); }
-      return CAMPT.cols+'x'+CAMPT.rows+' · 고지 '+hi+' · 벽 '+wall+' · 오르막 '+ramp+'칸 · 한 번만 구웠다';
+      return CAMPT.cols+'x'+CAMPT.rows+' 마름모 칸 · 고지 '+hi+' · 벽 '+wall+' · 오르막 '+ramp+'칸 · 한 번만 구웠다';
     } finally { C.dg=back.dg; campBattleClose(); campFogSync(); campTerrDraw(); campBarReset(); }
   });
 
@@ -9309,6 +9473,12 @@ async function groupLobby(){
       const d=campDgDef(1);
       for(let dn=1;dn<=3;dn++){ const dd=campDgDef(dn); if(!dd||!dd.bld) continue;
         for(let sd=1;sd<=300;sd++){ const L=campFoeLayout(dd, sd*7919+1).bld, mi=dd.bld.findIndex(q=>q.kind==='main');
+          // 🔷 적 건물도 **마름모 칸**에 선다(2026-12-08 · campFoeIsoSnap) — 칸에서 벗어난 것 · 칸이 겹치는 쌍이 없다
+          const IB=L.map((g,i)=>{ const w=_techFoot(dd.race,dd.bld[i].k).w, p=campIsoOf(g.gx,g.gy);
+            assert(Math.abs(p.i-w/2-Math.round(p.i-w/2))<1e-6 && Math.abs(p.j-w/2-Math.round(p.j-w/2))<1e-6,'던전 '+dn+' 씨앗 '+sd+': '+dd.bld[i].k+' 이 마름모 칸에 안 섰다');
+            return {i0:Math.round(p.i-w/2), j0:Math.round(p.j-w/2), w:w}; });
+          for(let i=0;i<IB.length;i++) for(let j=i+1;j<IB.length;j++){ const a=IB[i], b=IB[j];
+            assert(!(a.i0<b.i0+b.w && b.i0<a.i0+a.w && a.j0<b.j0+b.w && b.j0<a.j0+a.w),'던전 '+dn+' 씨앗 '+sd+': 적 건물의 마름모 칸이 겹친다 '+dd.bld[i].k+' · '+dd.bld[j].k); }
           for(let i=0;i<L.length;i++){ const q=dd.bld[i];
             assert(L[i].gy>=-0.43,'던전 '+dn+' 씨앗 '+sd+': '+q.k+' 이 전장 위로 나갔다 gy='+L[i].gy.toFixed(3));
             if(i!==mi && q.role==='prog') assert(L[i].gy>L[mi].gy,'던전 '+dn+' 씨앗 '+sd+': '+q.k+' 이 본진보다 뒤다');
@@ -18169,6 +18339,16 @@ async function groupGame(){
       { const c=cells(); assert(c[0].classList.contains('navBk'),'건설지에 뒤로가기 칸이 없음');
         assert(c.slice(1).map(e=>e.textContent.trim()).join('/')==='건설/강화','건설지 하위가 다름');
         assert(G.tab==='Build','건설지인데 건설 화면이 아님: '+G.tab); }
+      // 🔷 건설지도 마름모 칸이다(2026-12-08) — 바닥 타일 한 장 = 칸 여덟 · 원점 = 격자 원점 · 어두운 덮개 없음
+      if(typeof campIsoOn==='function'){ const map=$('cstMain'), fl=map&&map.querySelector('.bmapFloor');
+        assert(campIsoOn() && !campIsOn(),'오토 배틀 건설지에서 마름모 격자가 꺼져 있다');
+        if(fl && map.clientWidth){ const cs=getComputedStyle(fl), px=parseFloat(cs.backgroundSize), want=CAMP_ISO_TILE*_techCW()*map.clientWidth;
+          assert(/_iso\.webp/.test(cs.backgroundImage),'오토 배틀 건설지 바닥이 마름모 타일이 아니다: '+cs.backgroundImage.slice(-48));
+          assert(Math.abs(px-want)<0.6,'바닥 타일이 칸 여덟이 아니다: '+px+' ↔ '+want.toFixed(2));
+          assert(Math.abs(parseFloat(cs.backgroundPositionY)-CAMP_ISO_TOP*map.clientHeight)<0.6,'바닥 원점이 격자 원점이 아니다: '+cs.backgroundPositionY);
+          assert(getComputedStyle(fl,'::after').content==='none','건설지 바닥에 어두운 덮개가 되살아났다(접지 그림자가 묻힌다)'); }
+        const sn=_techSnap(techView().x, techView().y, 4, 3);
+        assert(sn.w===4 && sn.h===4,'건설지 발판이 마름모 n×n 이 아니다: '+sn.w+'×'+sn.h); }
       // 건설 = 일꾼이 자동 지정되어 그 일꾼의 건설 그리드가 바로 뜬다(빈 화면으로 들어가지 않는다)
       { assert(G.tech,'건설 상태(G.tech)가 없음');
         assert((G.tech.selU||[]).length===1,'건설인데 일꾼이 자동 지정되지 않음: '+JSON.stringify(G.tech.selU));
@@ -18912,6 +19092,50 @@ async function groupSandbox(){
     assert(document.querySelector('.bres'),'관리자 건설에 자원 바(.bres)가 없음');
     assert(!$('btCardCtl'),'건설 시트에 접기 버튼(#btCardCtl)이 남아 있음');
     return 'ok'; });
+  // 🔷 **건설 격자는 어디서나 마름모다**(2026-12-08 사용자: 「다른 구역의 맵들도 다 이 방식으로 — 맵 디자인이랑 시스템」).
+  //   캠프에서만 마름모였을 때는 관리자 건설 탭·오토 배틀 건설지가 네모 칸 + 정사각 무늬였다.
+  //   여기서 잠그는 것: ① 캠프 밖에서도 격자가 켜져 있다 ② 발판 = n×n 이고 중심이 칸 위 ③ 바닥 타일 = 칸 여덟 · 원점 = 격자 원점
+  //   ④ 배치 발판이 마름모로 그려진다 ⑤ 애드온은 본체의 I+ 변에 붙는다 ⑥ 심시티 여백이 (I,J) 에서 그대로 산다
+  //   (맞댄 병영 사이 = 레인저는 지나가고 화력병은 못 지나간다 — 옛 격자와 같은 결론).
+  await step('관리자 건설: 마름모 격자 — 칸·바닥·발판·애드온·심시티 여백', async()=>{
+    skipIf(typeof campIsoOn!=='function' || typeof _techDockSpot!=='function','마름모 격자 없음');
+    switchTab('Build', document.querySelector('.tab[data-tab="Build"]')); await sleep(300);
+    skipIf(!G.tech,'건설 상태 없음');
+    assert(!campIsOn() && !techWallet(),'관리자 건설 탭이 아니다');
+    assert(campIsoOn(),'캠프 밖에서 마름모 격자가 꺼져 있다 — 관리자 건설 탭이 네모 칸으로 돌아갔다');
+    // ② 발판
+    const sn=_techSnap(0.5,0.5,4,3), mid=campIsoAt(sn.c0+2, sn.r0+2);
+    assert(sn.w===4 && sn.h===4,'발판이 n×n 이 아니다: '+sn.w+'×'+sn.h);
+    assert(Math.abs(mid.x-sn.cx)<1e-9 && Math.abs(mid.y-sn.cy)<1e-9,'발판 중심이 마름모 칸 위가 아니다');
+    // ③ 바닥
+    { const map=$('cstMain'), fl=map.querySelector('.bmapFloor'), cs=getComputedStyle(fl), px=parseFloat(cs.backgroundSize), want=CAMP_ISO_TILE*_techCW()*map.clientWidth;
+      assert(/_iso\.webp/.test(cs.backgroundImage),'바닥이 마름모 타일이 아니다: '+cs.backgroundImage.slice(-48));
+      assert(cs.backgroundImage.indexOf('gradient')<0,'반듯한 격자선(옛 28px 줄)이 되살아났다 — 마름모 칸 위에 네모 줄이 얹힌다');
+      assert(Math.abs(px-want)<0.6,'바닥 타일이 칸 여덟이 아니다: '+px+' ↔ '+want.toFixed(2));
+      assert(Math.abs(parseFloat(cs.backgroundPositionY)-CAMP_ISO_TOP*map.clientHeight)<0.6,'바닥 원점이 격자 원점이 아니다: '+cs.backgroundPositionY); }
+    // ④ 배치 발판
+    { const T=TECH_TREE[G.tech.race], bk=(T.buildings.find(b=>b.k==='barracks')||T.buildings[1]).k, arm0=G.tech.arm, xy0=G.tech.armXY;
+      try{ G.tech.arm=bk; G.tech.armXY={x:sn.cx,y:sn.cy}; techMapRender();
+        const f=document.querySelector('#cstMain .bfoot, #cstLabels .bfoot');
+        assert(f && f.classList.contains('iso') && f.querySelector('svg polygon.o'),'배치 발판이 마름모로 안 그려진다');
+        assert(getComputedStyle(f).borderTopWidth==='0px','발판에 네모 테두리가 남았다(공용 .bfoot 규칙이 이긴다 — CSS 순서)');
+        const bl=document.querySelector('#cstMain .bfootBlk'); assert(!bl || getComputedStyle(bl).display==='none','네모 점유 칸(.bfootBlk)이 보인다');
+      } finally { G.tech.arm=arm0; G.tech.armXY=xy0; techMapRender(); } }
+    // ⑤ 애드온 자리
+    { const d=_techDockSpot(sn,{w:2,h:2}), c=campIsoAt(sn.c0+5, sn.r0+3);
+      assert(d && d.c0===sn.c0+4 && d.r0===sn.r0+2 && d.w===2 && d.h===2,'애드온이 본체의 I+ 변·아래 꼭짓점 쪽에 안 붙는다: '+JSON.stringify(d));
+      assert(Math.abs(d.cx-c.x)<1e-9 && Math.abs(d.cy-c.y)<1e-9,'애드온 중심이 칸 위가 아니다');
+      const far=_techSnap(0.5, techY1(), 4, 4);   // 맨 아래 줄의 본체 — 애드온은 본체보다 반 칸 아래로 나간다(구역 밖)
+      assert(_techDockSpot(far,{w:2,h:2})===null,'구역 밖에도 애드온이 붙는다'); }
+    // ⑥ 심시티 여백 — 맞댄 A 그룹 둘 사이의 틈
+    { skipIf(G.tech.race!=='union','유니온이 아니다');
+      const a=campIsoAt(sn.c0+2, sn.r0+2), b=campIsoAt(sn.c0+6, sn.r0+2);
+      const b1={type:'bldg',bk:'barracks',x:a.x,y:a.y}, b2={type:'bldg',bk:'barracks',x:b.x,y:b.y};
+      const gap=uid=>{ const e={type:'unit',uid:uid}, m=_techCollMg(b1,e), g=campIsoColl(b2,e).i0-campIsoColl(b1,e).i1;
+        assert(Math.abs(g-((m.mg.l+m.mg.r)-2*m.cr))<1e-6,'판정 사각이 여백·통과 반경을 안 쓴다('+uid+'): '+g); return g; };
+      assert(gap('marine')>0,'맞댄 병영 사이를 레인저가 못 지나간다(옛 격자는 지나갔다)');
+      assert(gap('machinegun')<0,'맞댄 병영 사이를 화력병이 지나간다(옛 격자는 막았다)'); }
+    return '캠프 밖 격자 ○ · 발판 4×4 · 타일 8칸 · 마름모 발판 · 애드온 I+ 변 · 심시티 틈(레인저 ○ / 화력병 ✕)'; });
   // 재화는 미네랄(위)·가스(아래) 두 자리를 언제나 예약한다 — 값이 없다고 줄을 빼면 칸마다 재화 높이가 달라진다.
   await step('관리자 건설: 재화는 미네랄·가스 두 자리 예약', async()=>{
     switchTab('Build', document.querySelector('.tab[data-tab="Build"]')); await sleep(300);

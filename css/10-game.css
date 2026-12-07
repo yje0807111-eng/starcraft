@@ -993,15 +993,15 @@
   #cstMain{flex:1;min-height:0;width:100%;position:relative;overflow:hidden;padding:0}
   #bpBuild{display:none}   /* 건설은 자체 슬라이드 시트(#btSheet) 사용 → 하단 패널 미사용(다른 탭에서 32px 잔여공간 제거) */
   .bmap{position:absolute;inset:0;overflow:hidden;cursor:crosshair;background:#0a0d14}
-  .bmapFloor{position:absolute;inset:0;z-index:0;pointer-events:none;transform-origin:0 0;   /* 바닥 타일·격자 = 메인맵 viewApply와 동일한 변환(translate 50% · scale zoom · translate -v)으로 유닛과 함께 확대/축소/팬 */
-    background:linear-gradient(0deg,rgba(120,150,190,.06) 1px,transparent 1px),
-      linear-gradient(90deg,rgba(120,150,190,.06) 1px,transparent 1px),
-      url('/assets/tiles/badlands.webp');
-    background-repeat:repeat;background-size:28px 28px,28px 28px,132px 132px}
-  /* 오토배틀 건설지: 바닥만 오토배틀 보드 타일로 교체(격자선 제거·어둡게) — 그리드·발판·프로필 등 시스템은 관리자와 동일 */
+  /* 🔷 **바닥 = 마름모 타일**(2026-12-08 사용자: 「다른 구역의 맵들도 다 이 방식으로」 · 캠프와 같은 타일 · scripts/floor-iso.mjs).
+     배치 칸이 마름모라(19-camp campPatchIso) 바닥 무늬도 같은 마름모다 — 타일 한 장 = 칸 여덟이고 **크기·원점은 인라인**이 정한다(16-build techMapRender).
+     ⛔ 반듯한 격자선(옛 28px 줄)·정사각 무늬 타일(badlands · terran_tile_light)을 되살리지 말 것 — 마름모 칸 위에 네모 무늬가 얹힌다.
+     ⛔ 어두운 덮개를 되살리지 말 것 — 타일이 중간 톤이라야 접지 그림자가 묻히지 않는다(캠프에서 잰 값 · ART.md §18-8). */
+  .bmapFloor{position:absolute;inset:0;z-index:0;pointer-events:none;transform-origin:0 0;   /* 바닥 = 메인맵 viewApply와 동일한 변환(translate 50% · scale zoom · translate -v)으로 유닛과 함께 확대/축소/팬 */
+    background:url('../assets/tiles/camp_stone_iso.webp') repeat}   /* 관리자 건설 탭 = 석판(흙은 줄눈이 없어 마름모가 안 읽힌다 — 찍어 보고 바꿨다) */
+  /* 오토배틀 건설지: 바닥만 금속 갑판으로 — 그리드·발판·프로필 등 시스템은 관리자와 동일 */
   .bmap.stk{background:#05080c}
-  .bmap.stk .bmapFloor{background:url('../assets/tiles/terran_tile_light.webp?v=1');background-repeat:repeat;background-size:150px 150px}
-  .bmap.stk .bmapFloor::after{content:'';position:absolute;inset:-200%;background:rgba(7,11,16,.62)}   /* 오토배틀 보드와 같은 어두운 오버레이 */
+  .bmap.stk .bmapFloor{background:url('../assets/tiles/camp_metal_iso.webp') repeat}
   .bmap.stk .bHill,.bmap.stk .bGasZone{display:none}   /* ⛰ 언덕·⛽ 가스 구역 = 관리자 전용 지형(오토배틀은 채취 경제 미사용) */
   .bmap.stk .bhint{display:none}   /* 조작 안내 문구 미사용(오토배틀) */
   .bOob{position:absolute;z-index:2;pointer-events:none;background:#05080c}   /* 진입 불가 구역 — 4면 같은 농도(맵 배경색과 동일하게 완전히 비움) */

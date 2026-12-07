@@ -958,13 +958,17 @@ function techArm(bk){ const race=G.tech.race, b=techGetBldg(race,bk); if(!b) ret
   const sh=G.tech.sheet||(G.tech.sheet={open:false,sec:null}); sh.open=(G.tech.arm==null); if(G.tech.arm==null) sh.sec='ent';   // 배치 중 = 시트 내려 맵 확보, 취소 = 일꾼 건설 시트로 복귀
   techUIRender(); }
 // 🔗 애드온 자동 도킹(스타1): 완성된 본체 중 애드온이 없는 것을 찾아 오른쪽·하단 정렬로 즉시 부착. 본체가 직접 건설(일꾼 불필요) — 본체-애드온 사이는 심시티 판정상 완전 밀봉
+// 애드온이 붙는 자리 — 본체 발판 pf 의 바로 오른쪽·하단 정렬. 격자 밖이면 null.
+//   🔷 마름모 격자(19-camp campPatchIso)가 이 함수를 감싼다 — 칸 번호가 (I,J) 라 「격자 밖」과 중심 계산이 다르다.
+function _techDockSpot(pf, f){ const c0=pf.c0+pf.w, r0=pf.r0+pf.h-f.h;
+  if(c0+f.w>techCols()||r0<0||r0+f.h>_techRows()) return null;
+  return { c0, r0, w:f.w, h:f.h, cx:TECH_GRID.x0+(c0+f.w/2)*_techCW(), cy:techY0()+(r0+f.h/2)*_techCH() }; }
 function techDockAddon(b, preferEid){ const race=G.tech.race, cw=_techCW(), ch=_techCH(), rows=_techRows(), f2=_techFoot(race,b.k);
   let parent=null, dock=null;
   const _cand=G.tech.ents.filter(p=>p.type==='bldg'&&p.bk===b.addonTo&&p.bt<=0&&!p._addonEid).sort((a,c)=>((a.eid===preferEid)?-1:0)-((c.eid===preferEid)?-1:0));   // 선택된 본체 우선
   for(const p of _cand){ if(p.type!=='bldg'||p.bk!==b.addonTo||p.bt>0||p._addonEid) continue;   // 완성 본체 + 애드온 미부착
-    const pf=_techEntFoot(p), c0=pf.c0+pf.w, r0=pf.r0+pf.h-f2.h;   // 본체 바로 오른쪽·하단 정렬(스타1 규칙)
-    if(c0+f2.w>techCols()||r0<0||r0+f2.h>rows) continue;   // 격자 밖
-    const s={c0,r0,w:f2.w,h:f2.h}; let clash=false;
+    const s=_techDockSpot(_techEntFoot(p), f2); if(!s) continue;   // 본체 바로 오른쪽·하단 정렬(스타1 규칙) · 격자 밖이면 건너뛴다
+    let clash=false;
     for(const o of G.tech.ents){ if(o.type!=='bldg') continue; const of2=_techEntFoot(o);
       if(s.c0<of2.c0+of2.w && s.c0+s.w>of2.c0 && s.r0<of2.r0+of2.h && s.r0+s.h>of2.r0){ clash=true; break; } }   // 다른 건물과 겹침
     if(clash) continue;
@@ -973,7 +977,7 @@ function techDockAddon(b, preferEid){ const race=G.tech.race, cw=_techCW(), ch=_
   if(!parent){ if(typeof toast==='function') toast('⛔ 부착할 자리가 없음 — 본체 오른쪽 하단을 비워주세요'); return; }
   _techSpend(b.m,b.g);
   const bt=_techBuildTime(race,b.k);
-  const ne={eid:G.tech.eseq++, type:'bldg', bk:b.k, x:TECH_GRID.x0+(dock.c0+dock.w/2)*cw, y:techY0()+(dock.r0+dock.h/2)*ch, bt:bt, btMax:bt, waiting:false, _dockOf:parent.eid};
+  const ne={eid:G.tech.eseq++, type:'bldg', bk:b.k, x:dock.cx, y:dock.cy, bt:bt, btMax:bt, waiting:false, _dockOf:parent.eid};
   G.tech.ents.push(ne); parent._addonEid=ne.eid;   // 본체당 애드온 1개(스타1)
   if(bt<=0) techFinishBuild(ne);
   G.tech.arm=null; G.tech.armXY=null; const sh=G.tech.sheet||(G.tech.sheet={open:false,sec:null}); sh.open=true; sh.sec='ent';
@@ -1120,15 +1124,17 @@ function strikeRandomRace(){ return STK_RACE_ORDER[Math.floor(Math.random()*STK_
 const STRIKE_GROUND=new Image();     // 전장 지형(마른 흙) — 맵 바깥쪽
 const STRIKE_PAVE=new Image();       // 신전 잇는 포장 길(석판) — 화면의 대부분을 차지한다
 const STRIKE_MACRO=new Image();      // 월드 전체 얼룩 지도 — 타일 위에 soft-light 로 얹어 반복감을 깬다
-const STRIKE_BUILDTILE=new Image(); STRIKE_BUILDTILE.src='assets/tiles/terran_tile_light.webp?v=1';  // 건설 보드(깔끔한 금속 · 작아서 부팅 로드해도 된다)
+const STRIKE_BUILDTILE=new Image(); STRIKE_BUILDTILE.src='assets/tiles/camp_metal_iso.webp';  // 관전 보드(금속 갑판 · 건설지와 같은 마름모 타일 · 작아서 부팅 로드해도 된다)
 // 데코 스프라이트 — 512×512 시트에 2×2(칸 256)로 네 변형. 종류마다 한 장.
 const STRIKE_DECO={ rock:new Image(), crater:new Image(), tuft:new Image(), bone:new Image() };
 const STK_DECO_CELL=256;
 let _stkAssetsAsked=false;
 function strikeAssetsReady(){
   if(!_stkAssetsAsked){ _stkAssetsAsked=true;
-    STRIKE_GROUND.src='assets/tiles/auto/ground.webp';
-    STRIKE_PAVE.src  ='assets/tiles/auto/pave.webp';
+    // 🔷 바닥 둘은 **마름모 타일**이다(2026-12-08 사용자: 「다른 구역의 맵들도 다 이 방식으로」 · 캠프·건설지와 같은 타일 · scripts/floor-iso.mjs).
+    //   옛 그림(auto/ground.webp · auto/pave.webp)은 정사각 무늬라 건설지(마름모)와 전장이 서로 다른 세계로 보였다. 파일은 남겨 뒀다.
+    STRIKE_GROUND.src='assets/tiles/camp_dirt_iso.webp';
+    STRIKE_PAVE.src  ='assets/tiles/camp_stone_iso.webp';
     STRIKE_MACRO.src ='assets/tiles/auto/macro.webp';
     for(const k in STRIKE_DECO) STRIKE_DECO[k].src='assets/tiles/auto/deco_'+k+'.webp'; }
   return !!(STRIKE_GROUND.complete && STRIKE_GROUND.naturalWidth); }

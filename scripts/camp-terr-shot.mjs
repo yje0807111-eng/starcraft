@@ -56,7 +56,7 @@ const info=await pg.evaluate(()=>{
   for(let i=0;i<T.h.length;i++){ if(T.h[i])hi++; if(T.w[i])wall++; if(T.r[i])ramp++; }
   const cv=document.querySelector('#cstMain .bmapTerr');
   return { cols:T.cols, rows:T.rows, wy0:+T.wy0.toFixed(3), hi, wall, ramp,
-           baked:!!T.bake, bakeW:T.bake?T.bake.width:0, bakeH:T.bake?T.bake.height:0,
+           baked:!!T.bake, paths:T.bake?T.bake.paths.length:0, ramps:T.ramps.length, blobs:T.blobs.length,
            canvas:!!cv, cw:cv?cv.width:0, ch:cv?cv.height:0,
            conn:(typeof campTerrConnected==='function')?campTerrConnected():null,
            fogHi:(function(){ const f=G.tech&&G.tech.fog; if(!f) return -1; let n=0; for(const v of f.height) if(v) n++; return n; })() };
@@ -67,26 +67,26 @@ console.log('지형:', JSON.stringify(info));
 await pg.screenshot({path:path.join(OUT,'camp-terr-enter.png')});
 // ② 안개를 걷고 **끝까지 축소**해 본다 — 지형 전체가 한 화면에 들어와야 판단이 된다
 await pg.evaluate(()=>{ try{ if(G.tech&&G.tech.fog) G.tech.fog.on=false;
-  const v=techView(), t=techViewT(); v.zoom=t.zoom=1.0; v.x=t.x=0.5; v.y=t.y=0.16; }catch(e){} });
+  const v=techView(), t=techViewT(); t.zoom=1.0; t.x=0.5; t.y=0.16; }catch(e){} });
 await sleep(900);
 await pg.screenshot({path:path.join(OUT,'camp-terr-nofog.png')});
 // ③ 고원 밑변으로 당겨 본다 — 절벽·램프가 높이로 읽히나
 await pg.evaluate(()=>{ try{ const v=techView(), t=techViewT();
-  v.zoom=t.zoom=2.6; v.x=t.x=0.5; v.y=t.y=-0.13; }catch(e){} });
+  t.zoom=2.6; t.x=0.5; t.y=-0.13; }catch(e){} });
 await sleep(900);
 await pg.screenshot({path:path.join(OUT,'camp-terr-cliff.png')});
 // ④ 벽 구역
 await pg.evaluate(()=>{ try{ const v=techView(), t=techViewT();
-  v.zoom=t.zoom=2.2; v.x=t.x=0.5; v.y=t.y=0.02; }catch(e){} });
+  t.zoom=2.2; t.x=0.5; t.y=0.02; }catch(e){} });
 await sleep(900);
 await pg.screenshot({path:path.join(OUT,'camp-terr-wall.png')});
 // ④-B 🚪 **오르막(램프) 확대** — 「여기로 올라간다」가 그림으로 읽히나
 await pg.evaluate(()=>{ try{
-  const T=CAMPT, C=T.cols, W=T.rows, span=T.wy1-T.wy0;
+  const T=CAMPT;
   let ri=-1; for(let i=0;i<T.r.length;i++) if(T.r[i]){ ri=i; break; }
   if(ri<0) return;
-  const gx=((ri%C)+0.5)/C, gy=T.wy0+((((ri/C)|0)+0.5)/W)*span;
-  const v=techView(), t=techViewT(); v.zoom=t.zoom=3.2; v.x=t.x=gx; v.y=t.y=gy+0.02;
+  const gx=T.cx[ri], gy=T.cy[ri];   // 🔷 칸이 마름모라 중심은 지형이 들고 있다
+  const v=techView(), t=techViewT(); t.zoom=3.2; t.x=gx; t.y=gy+0.02;
 }catch(e){ console.log('ramp '+e.message); } });
 await sleep(900);
 await pg.screenshot({path:path.join(OUT,'camp-terr-ramp.png')});
@@ -106,7 +106,7 @@ await pg.evaluate(()=>{ try{
   const sy=(t*0.72+0.14)*W;
   CAMPB.me.units.forEach((u,i)=>{ u.x=W*(0.5+(i-2)*0.02); u.y=sy; });
   techFogCompute(); techFogDraw();
-  const v=techView(), vt=techViewT(); v.zoom=vt.zoom=1.0; v.x=vt.x=0.5; v.y=vt.y=0.16;
+  const v=techView(), vt=techViewT(); vt.zoom=1.0; vt.x=0.5; vt.y=0.16;
 }catch(e){ console.log('shot5 '+e.message); } });
 await sleep(1000);
 await pg.screenshot({path:path.join(OUT,'camp-terr-fog.png')});
@@ -115,11 +115,15 @@ await pg.screenshot({path:path.join(OUT,'camp-terr-fog.png')});
     return { hi:f.state[last*C+tx], low:f.state[(last+4)*C+tx], last:last }; });
   console.log('시야: 선 자리 '+r.low+'(2=열림) · 고원 위 '+r.hi+'(2 아니면 차단됨)'); }
 
-// ⑥ 구운 그림 원본 — 조각이 맞물리는지는 이걸 봐야 정확하다
+// ⑥ 구운 그림 원본 — 🔷 이제 **벡터 경로**라 여기서 한 장에 칠해 꺼낸다(지형 범위 전체 · 바닥 없이)
 const bake=await pg.evaluate(()=>{ try{
   if(typeof CAMPT==='undefined'||!CAMPT) return 'ERR:CAMPT 없음';
   if(!CAMPT.bake) return 'ERR:bake 없음';
-  return CAMPT.bake.toDataURL('image/png'); }catch(e){ return 'ERR:'+e.message; } });
+  const T=CAMPT, W=900, H=Math.round(W*(T.wy1-T.wy0)*(_techCW()/_techCH())/2), cv=document.createElement('canvas');
+  cv.width=W; cv.height=H; const x=cv.getContext('2d'); x.fillStyle='#4a5160'; x.fillRect(0,0,W,H);
+  x.setTransform(W,0,0,H/(T.wy1-T.wy0),0,-T.wy0*H/(T.wy1-T.wy0));
+  for(const q of T.bake.paths){ x.fillStyle=q[1]; x.fill(q[0]); }
+  return cv.toDataURL('image/png'); }catch(e){ return 'ERR:'+e.message; } });
 if(bake.indexOf('ERR:')===0) console.error('⛔ 구운 그림을 못 꺼냈다 — '+bake);
 else { fs.writeFileSync(path.join(OUT,'camp-terr-bake.png'), Buffer.from(bake.split(',')[1],'base64'));
   console.log('구운 그림: '+(bake.length/1024|0)+'KB'); }

@@ -83,7 +83,6 @@ const STK_TECH_ROWS=30;      // 세로 칸 수(이전 12칸의 2.5배) — 밴�
 const STK_TECH_TOP=0.14;     // 밴드 위 경계 — 위쪽 진입 불가 구역은 얇게, 아래쪽을 넓게 남겨 하단 프로필 시트와 겹치지 않게
 const STK_TECH_EXT=1.5;      // 광산 최대 강화 시 기본 건설지 '아래로' 열리는 추가 구역(기본 대비 배수)
 const STK_TECH_WORKERS=4;    // 오토배틀 시작 일꾼 수
-const STK_FLOOR_CELLS=4;     // 바닥 타일 1개가 덮는 격자 칸 수(오토배틀 건설지)
 const STK_TECH_BUILD_T=1;    // 오토배틀 건설 시간(초) — 건물 종류 무관 동일
 const STK_TECH_PAD=0.13;     // 이동 여유 — 구역 경계에 딱 붙지 않고 화면의 13%만큼 더 밀 수 있게
 const STK_TECH_LIFT=0.10;    // 화면에서 밴드를 이만큼 위로(하단 시트가 올라와도 건설 구역이 화면 중앙에 오도록)
@@ -309,19 +308,18 @@ function strikeDrawBuildMap(spec){ const S=STK; if(!S) return; const cvEl=docume
   const ox=W/2-b.cam.x*sc, oy=H/2-b.cam.y*sc, pw=b.W*sc, ph=b.H*sc;
   b._sc=sc; b._ox=ox; b._oy=oy;
   const use3d=(!spec && window.M3D && M3D.ready && M3D.ready() && !(G.opt&&G.opt.model3d===false));   // 3D면 일꾼/모델보유 건물은 cvMarine(syncBuild)이 렌더 → 2D 생략
-  // 타일 바닥(어둡고 단조롭게 — 나중에 건물이 잘 보이게)
+  // 타일 바닥 — 🔷 건설지와 같은 마름모 갑판(2026-12-08 · 어두운 덮개는 걷었다: 중간 톤이라야 건설지와 같은 바닥으로 읽힌다)
   strikeTileRect(ctx, ox,oy, pw,ph, STRIKE_BUILDTILE, Math.max(10, (b.W/8)*sc));
-  ctx.save(); ctx.beginPath(); ctx.rect(ox,oy,pw,ph); ctx.clip(); ctx.fillStyle='rgba(7,11,16,.62)'; ctx.fillRect(ox,oy,pw,ph); ctx.restore();   // 어둡게+패턴 차분
   // (그리드·테두리·프레임·구역 하이라이트 제거 — 요청) 건물은 자유 배치, 위치는 드래그 실루엣으로 안내
   const mc=spec?(spec.col||'#7fd0ff'):(S.me.compCol||'#7fd0ff'), cells=(spec&&spec.cells)||[];   // 관전 전용(내 건설은 관리자 건설 화면)
-  for(const c of cells){ const fw=(c.w||60)*sc, fh=(c.h||60)*sc, cx=ox+c.x*sc, cy=oy+c.y*sc, built=c.built>=1,
-    rx=cx-fw/2, ry=cy-fh/2, rr=Math.min(fw,fh)*0.14;
+  for(const c of cells){ const fw=(c.w||60)*sc, fh=fw/2, cx=ox+c.x*sc, cy=oy+c.y*sc, built=c.built>=1,   // 🔷 발판 = 2:1 마름모(가로 fw · 세로 fw/2 — 건설지의 칸과 같은 꼴)
+    ry=cy-fh/2, _dia=g=>{ ctx.beginPath(); ctx.moveTo(cx,cy-fh/2-g); ctx.lineTo(cx+fw/2+g*2,cy); ctx.lineTo(cx,cy+fh/2+g); ctx.lineTo(cx-fw/2-g*2,cy); ctx.closePath(); };
     const _mk=STK_BUILD_MODEL[c.type&&c.type.key], has3d=use3d&&_mk&&M3D.hasModel(_mk);   // 3D 모델 보유 건물이면 본체는 syncBuild가 렌더 → 2D 본체 생략
     ctx.save();
     if(!has3d){
-      if(built){ ctx.globalAlpha=0.5; ctx.strokeStyle=mc; ctx.lineWidth=Math.max(2,Math.min(fw,fh)*0.1); _strkRR(ctx,rx-1,ry-1,fw+2,fh+2,rr); ctx.stroke(); ctx.globalAlpha=1; }   // 완성 건물 외곽 소프트 글로우
-      ctx.globalAlpha=built?1:0.5; ctx.fillStyle=built?'rgba(30,52,84,.94)':'rgba(48,78,116,.5)'; _strkRR(ctx,rx,ry,fw,fh,rr); ctx.fill();
-      ctx.globalAlpha=built?1:0.75; ctx.strokeStyle=mc; ctx.lineWidth=Math.max(1.5,Math.min(fw,fh)*0.05); _strkRR(ctx,rx,ry,fw,fh,rr); ctx.stroke();
+      if(built){ ctx.globalAlpha=0.5; ctx.strokeStyle=mc; ctx.lineWidth=Math.max(2,Math.min(fw,fh)*0.1); _dia(1); ctx.stroke(); ctx.globalAlpha=1; }   // 완성 건물 외곽 소프트 글로우
+      ctx.globalAlpha=built?1:0.5; ctx.fillStyle=built?'rgba(30,52,84,.94)':'rgba(48,78,116,.5)'; _dia(0); ctx.fill();
+      ctx.globalAlpha=built?1:0.75; ctx.strokeStyle=mc; ctx.lineWidth=Math.max(1.5,Math.min(fw,fh)*0.05); _dia(0); ctx.stroke();
       ctx.globalAlpha=1; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.font=Math.max(12,Math.min(fw,fh)*0.5)+'px sans-serif'; ctx.fillStyle='#fff'; ctx.fillText(c.type.ico, cx, cy);
     }
     if(!built){ const bw=fw*0.82, by2=ry+fh+5; ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(cx-bw/2,by2,bw,5); ctx.fillStyle='#6fe89a'; ctx.fillRect(cx-bw/2,by2,bw*c.built,5); }   // 건설 진행바(3D여도 표시)

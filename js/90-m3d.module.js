@@ -1387,10 +1387,18 @@ window.M3D={
     if(bossModel) bossModel.holder.visible=false;
     for(const [,m] of bossRemoteModels) m.holder.visible=false;
     const seen=new Set(), seenGhost=new Set(), mul=scaleMul||0.5;
+    // 🌑 화면이 유닛 발밑 그림자를 정할 수 있다(훅 `m3dUnitShadow` → {k 농도 배수, dx·dz 반지름 대비 밀기} · 없으면 손대지 않는다).
+    //   캠프가 쓴다(19-camp.js): 원이 몸통 바로 밑이라 통째로 가려져 유닛이 떠 보였다 → 왼쪽 아래로 밀고 진하게.
+    const _ush=(typeof window.m3dUnitShadow==='function')?window.m3dUnitShadow():null;
+    // 🧭 화면이 **부감과 건물 정면**을 정할 수 있다(훅 `m3dBuildView` → {tilt 부감 = 건물·유닛 전부, yaw(face,id) 정면 = 격자 건물(fitW)만} · 없으면 공용 값 그대로).
+    //   캠프가 쓴다(19-camp.js): 바닥 타일이 2:1 마름모라 건물도 그 각도(부감 30° · 격자 45°)로 앉혀야 밑변이 타일 줄과 나란하다.
+    //   ⚠ 매 프레임 건다 — 훅이 없으면 VIEW_TILT 로 **되돌려야** 한다(같은 풀을 다른 화면이 이어 쓴다). 그림자·선택 링은 view 의 자식이라 부감을 따라 눕는다.
+    const _bv=(typeof window.m3dBuildView==='function')?window.m3dBuildView():null;
+    const _bvSet=(o,it)=>{ if(o.view) o.view.rotation.x=_bv?_bv.tilt:VIEW_TILT; return (_bv&&it.fitW&&it.face!=null)?_bv.yaw(it.face,it.id):it.face; };
     for(const it of (list||[])){ if(!MODELS[it.id]) continue;
       if(it.ghost){ let g=buildGhostModels.get(it.id); if(!g){ g=makeBuildGhost(it.id); if(!g) continue; g.kind='buildghost'; buildGhostModels.set(it.id,g); }   // 반투명 회색 예비 건물
         seenGhost.add(it.id); g.holder.visible=true; if(g.inner)g.inner.visible=true; if(g.shadow) g.shadow.visible=false;   // 원형 그림자 숨김(사각 footprint가 지면 역할 · 하단 넘침 방지)
-        if(it.face!=null) g.yaw.rotation.y=it.face + (MODEL_YAW_OFF[it.id]||0);
+        { const _f=_bvSet(g,it); if(_f!=null) g.yaw.rotation.y=_f + (MODEL_YAW_OFF[it.id]||0); }
         g.holder.scale.setScalar((SCALE[it.id]||MODEL_SCALE)*mul*(it.scl||1));
         g.holder.position.set(it.x*W, (H-it.y*H)-Y_DROP-(it.yoff||0), (it.z!=null?it.z:it.y*H*2.5)); g.holder.rotation.x=it.pitch||0;   // z=화면 아래일수록 앞(painter 정렬 — 겹칠 때 아래 건물이 위 건물을 가림)
         if(it.fitW){ const _fw=it.fitW*(CB_FIT_MUL[it.id]||1); g.holder.updateWorldMatrix(true,true); let _bb=new THREE.Box3().setFromObject(g.yaw); const _pw=_bb.max.x-_bb.min.x; if(_pw>0.5){ g.holder.scale.multiplyScalar(_fw/_pw); g.holder.updateWorldMatrix(true,true); _bb=new THREE.Box3().setFromObject(g.yaw); } g.holder.position.y += ((H-it.y*H)+1) - _bb.min.y - (it.dy||0); }   // 폭을 footprint에 꽉 맞춤(모델별 보정 배율) + 실제 최하단을 footprint 하단 1px 위로
@@ -1404,12 +1412,14 @@ window.M3D={
       else applyPlayerTintInst(m, it.id);   // 건설 구역도 전부 내 유닛 → NPC 공유 모델(레이스·드랍쉽 등)에 인스턴스 틴트
       m.holder.visible=!it.hidden; if(m.rim){ m.rim.visible=!!it.sel&&!it.hidden; if(it.sel) m.rim.scale.setScalar(1.12); } if(m.shadow) m.shadow.visible=((it.fitW||it.noShadow)?false:true)&&!it.hidden;   // 🌫️ it.hidden=활성 시야 밖 → 숨김 · 그리드 건물(fitW)·공중 유닛(noShadow)은 원형 그림자 숨김(DOM 그림자로 대체)
       if(it.hidden){ continue; }   // 시야 밖: 위치/애니 갱신 생략(숨김 유지)
+      if(_ush && m.shadow && m.shadow.visible){ const r=m.shadow.geometry.parameters.radius||0.5; m.shadow.material.opacity=0.22*_ush.k; m.shadow.position.x=-r*_ush.dx; m.shadow.position.z=r*_ush.dz; }
       if(it.working && m.workInner){ if(m.inner)m.inner.visible=false; if(m.runInner)m.runInner.visible=false; m.workInner.visible=true; if(m.gun)m.gun.visible=false; if(m.atkInner)m.atkInner.visible=false; m.anim.position.set(0,0,0); m.anim.rotation.set(0,0,0); if(m.workMixer) m.workMixer.update(dt); }   // 🔨 건설(작업) 모션 — 일꾼이 건물 지을 때
       else if(it.moving && m.runInner){ if(m.inner)m.inner.visible=false; m.runInner.visible=true; if(m.workInner)m.workInner.visible=false; if(m.gun)m.gun.visible=false; if(m.atkInner)m.atkInner.visible=false; m.anim.position.set(0,0,0); m.anim.rotation.set(0,0,0); if(m.runMixer) m.runMixer.update(dt); }   // 이동: 달리기 모션
       else if(it.moving){ if(m.inner)m.inner.visible=true; if(m.runInner)m.runInner.visible=false; if(m.workInner)m.workInner.visible=false; if(m.gun)m.gun.visible=true; m.walk=(m.walk||0)+dt*WALK_SPD; m.anim.position.set(0,Math.abs(Math.sin(m.walk))*m.h*WALK_BOB,0); m.anim.rotation.z=Math.sin(m.walk*0.5)*WALK_SWAY; }   // 이동(달리기 모델 없음): 절차적 걷기
       else { if(m.inner)m.inner.visible=true; if(m.runInner)m.runInner.visible=false; if(m.workInner)m.workInner.visible=false; if(m.gun)m.gun.visible=true; m.anim.position.set(0,0,0); m.anim.rotation.set(0,0,0); }   // 정지
       if(it.airlift && AIR_FLOAT[it.id]){ m.anim.position.x=0; m.anim.position.y=AIR_LIFT_PX/(SCALE[it.id]||MODEL_SCALE); m.anim.rotation.z=0; m.anim.rotation.x=0; if(m.shadow) m.shadow.material.opacity=0.26; }   // 공중 비행체: 메인 sync와 동일한 고정 부양(airlift 플래그 있을 때만 — 직스 등 기존 호출 무영향)
-      if(it.face!=null){ const _tgt=it.face + (it.yawFix?(MODEL_YAW_OFF[it.id]||0):0);   // yawFix=모델별 정면 보정(템페스트·레이서·팔콘 등 옆으로 틀어지는 모델 +90° 등)
+      const _face=_bvSet(m,it);
+      if(_face!=null){ const _tgt=_face + (it.yawFix?(MODEL_YAW_OFF[it.id]||0):0);   // yawFix=모델별 정면 보정(템페스트·레이서·팔콘 등 옆으로 틀어지는 모델 +90° 등)
         if(it.yawFix){ let _d=_tgt-m.yaw.rotation.y; _d=Math.atan2(Math.sin(_d),Math.cos(_d)); m.yaw.rotation.y+=_d*Math.min(1,dt*ROT_SPD); }   // 메인 sync와 동일: 부드럽게 회전 보간(끊김 방지)
         else m.yaw.rotation.y=_tgt; }
       m.holder.scale.setScalar((SCALE[it.id]||MODEL_SCALE)*mul*(it.scl||1));
