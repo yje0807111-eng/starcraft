@@ -820,18 +820,21 @@ function _partsOf(inner, id){
   return { brls, engs, dish, lat };
 }
 // 🎯 부착점 만들기 — anim 이 아직 어디에도 안 달린 때에 부른다: 월드 = anim 공간이라 상자·자리를 그대로 잰다(makeModel)
-function _sockMake(id, base, anim, gun, parts){
-  const T=FX_SOCK[id]; if(!T) return null;
+//   'hit'(맞는 자리)는 표 없이 **모든 모델**에 단다 = 정지 모델 상자의 가운데 — 적의 키·보스 확대·부유·기울기를 그대로 따라간다
+function _sockMake(id, base, anim, inner, gun, parts){
+  const T=FX_SOCK[id]||{};
   const off=(MODEL_YAW_OFF[id]||0)+ROT_OFFSET, fw=new THREE.Vector3(-Math.sin(off),0,Math.cos(off)), lat=new THREE.Vector3(Math.cos(off),0,Math.sin(off));
   anim.updateMatrixWorld(true);
   const S={};
   const tip=o=>{ const b=new THREE.Box3().setFromObject(o), c=b.getCenter(new THREE.Vector3()), e=b.getSize(new THREE.Vector3());   // 상자의 앞쪽 끝 가운데
     return c.addScaledVector(fw, 0.5*(Math.abs(fw.x)*e.x+Math.abs(fw.z)*e.z)); };
   const hang=(k, p, host)=>{ const o=new THREE.Object3D(); o.position.copy(p); anim.add(o); if(host) host.attach(o); S[k]=o; };   // attach = 자리는 그대로 두고 부모만 바꾼다
+  hang('hit', new THREE.Box3().setFromObject(inner).getCenter(new THREE.Vector3()), null);
+  const tur=inner.getObjectByName('turret');   // 🔫 도는 포탑 마디가 있으면 점도 거기 단다 — 구조물은 바닥이 안 돌고 포탑만 돈다(미사일 포탑 포드가 겨눈 쪽을 안 따라갔다)
   for(const k in T){ const v=T[k];
     if(v==='gun'){ if(gun) hang(k, tip(gun), gun); }
     else if(v==='brl') parts.brls.forEach((b,i)=>hang(i?k+i:k, tip(b.o), b.o));
-    else hang(k, new THREE.Vector3().addScaledVector(fw, v[0]*base.h).addScaledVector(lat, v[1]*base.h).setY(v[2]*base.h), null); }
+    else hang(k, new THREE.Vector3().addScaledVector(fw, v[0]*base.h).addScaledVector(lat, v[1]*base.h).setY(v[2]*base.h), tur); }
   return S; }
 function _partsStep(m, mv, dt){
   if(m.brls.length){ m.brlK*=Math.max(0, 1-dt*BARREL_RET); for(const b of m.brls) b.o.position.copy(b.p0).addScaledVector(b.d, m.brlK); }   // 쏜 순간 1 → 줄어든다
@@ -945,7 +948,7 @@ function makeModel(id){
     else if(id==='worker_human' && inner){   // 유니온 엔지니어 공격(펀치) GLB는 베이스 텍스처(webp)가 손상돼 디코드 실패 → 맵이 없어 흰색으로 렌더됨(공격모션에서만 하얗게 뜨는 원인). 정상인 정지(idle) 워커 머티리얼을 펀치 모델 메시에 그대로 입혀 색·텍스처를 통일(같은 캐릭터 재익스포트라 UV 동일)
       let _im=null; inner.traverse(o=>{ if(!_im && o.isMesh && o.material) _im=Array.isArray(o.material)?o.material[0]:o.material; });
       if(_im) atkInner.traverse(o=>{ if(o.isMesh) o.material=_im; }); } }   // 워든 공격: 림 + 쌍검(손 본)
-  const parts=_partsOf(inner, id), sock=_sockMake(id, base, anim, gun, parts);   // 🔩 부품(노드 이름으로 저절로 — 통짜 모델은 빈 목록) + 🎯 이펙트 부착점 — ⚠ anim 을 몸 위계에 달기 **전에**(그래야 월드 = anim 공간 · 뒤에서 부르면 두 번째 점부터 홀더 배율·부감이 섞인다)
+  const parts=_partsOf(inner, id), sock=_sockMake(id, base, anim, inner, gun, parts);   // 🔩 부품(노드 이름으로 저절로 — 통짜 모델은 빈 목록) + 🎯 이펙트 부착점 — ⚠ anim 을 몸 위계에 달기 **전에**(그래야 월드 = anim 공간 · 뒤에서 부르면 두 번째 점부터 홀더 배율·부감이 섞인다)
   const feel=new THREE.Group(); feel.add(anim);              // 🎢 몸 전체 손맛(스프링) — 자세 갈래(anim)와 따로 받는다
   const yaw=new THREE.Group(); yaw.add(feel);                // 적 방향으로 제자리 회전(세운 채 yaw)
   const view=new THREE.Group(); view.add(yaw); view.rotation.x=VIEW_TILT;  // 카메라 부감(소량, 발끝 기준)
@@ -1288,9 +1291,10 @@ window.M3D={
   unitSprite:(id,dir)=>unitSprite(id,dir),   // 3D 모델 → 원래 재질 그대로 구운 8방향 전장 스프라이트 dataURL(없으면 null · 던전 적)
   muzzleAt:(uid)=>{ const m=models.get(uid); return (m&&m.muzzleN)?m.muzzleN:null; },
   /* 🎯 이펙트 부착점(FX_SOCK)의 지금 자리 — 이펙트 좌표(게임 px · 줌 전)로. 마지막으로 그린 자세 그대로다.
-   *   ux,uy 를 주면 모델이 그 자리에 있는지 본다(SOCK_TOL) — 관전을 오가며 같은 uid 의 남의 모델이 남아 있으면 null. */
+   *   ux,uy(땅 위 자리)를 주면 모델이 그 자리에 있는지 본다(SOCK_TOL) — 관전을 오가며 같은 uid 의 남의 모델이 남아 있으면 null.
+   *   적은 키가 'e'+eid · 'hit' = 맞는 자리(모든 모델). */
   sockAt:(uid, k, ux, uy)=>{ const m=models.get(uid), o=m&&m.sock&&m.sock[k]; if(!o||m.dying||!m.holder.visible||!_syncH) return null;
-    if(ux!=null && Math.abs(m.holder.position.x-ux)+Math.abs(_syncH-m.holder.position.y-uy)>SOCK_TOL) return null;
+    if(ux!=null && !(Math.abs(m.gx-ux)+Math.abs(m.gy-uy)<=SOCK_TOL)) return null;   // 공중 적은 홀더가 떠 있다 — 땅 위 자리(gx,gy)로 잰다
     o.getWorldPosition(_sockV); return { x:_sockV.x, y:_syncH-_sockV.y }; },
   sockAll:()=>{ const r=[]; if(!_syncH) return r;   // 전부(__sockDbg 점 찍기 · 스모크)
     for(const [uid,m] of models){ if(!m.sock||m.dying||!m.holder.visible) continue;
@@ -1449,7 +1453,7 @@ window.M3D={
         m.gun.position.set(m.gunBase.x, m.gunBase.y - rl*RELOAD_DIP, m.gunBase.z - m.lean*GUN_RECOIL);
         m.gun.rotation.x = rl*RELOAD_TILT; }
       _feelStep(m, u, _id, dt);   // 🎢 반동·기울기·출렁임
-      m.holder.position.set(px, worldY - Y_DROP, _zOf(u, _id, worldY, H));
+      m.holder.position.set(px, worldY - Y_DROP, _zOf(u, _id, worldY, H)); m.gx=px; m.gy=u.y*H;   // 🎯 땅 위 자리(게임 px) — sockAt 이 「이 모델이 그 유닛인가」를 잰다
       if(u.dead&&u.fixed){ if(!m._deadDim){ m._deadDim=true; if(m.rim) m.rim.visible=false; m._deadMats=cloneMats(m.inner); for(const mt of m._deadMats) dimDeadMat(mt); }   // 파괴된 신전: 무채색 반투명(1회 적용)
         if(u.fade!=null && m._deadMats) for(const mt of m._deadMats){ mt.transparent=true; mt.depthWrite=false; mt.opacity=(mt._dimOp==null?(mt._dimOp=mt.opacity):mt._dimOp)*u.fade; } }   // 그 뒤 서서히 사라짐(파괴 잔해가 전장에 계속 남지 않게)
       if(m.holder.scale.x!==_hs) m.holder.scale.setScalar(_hs);   // 맵 스케일 연동 + 파괴 축소 + 유닛 배율
@@ -1473,7 +1477,7 @@ window.M3D={
       m.anim.rotation.z = Math.sin(m.breathe*0.6)*HOVER_WOBBLE;        // 기우뚱 흔들
       m.anim.rotation.x = 0;
       const _hb=_nemoHover();
-      m.holder.position.set(p.x, (H-p.y) - Y_DROP + _hb, 0);  // 지면에서 띄움(📏 네모는 칸 단위 높이)
+      m.holder.position.set(p.x, (H-p.y) - Y_DROP + _hb, 0); m.gx=p.x; m.gy=p.y;  // 지면에서 띄움(📏 네모는 칸 단위 높이) · 🎯 땅 위 자리
       if(e.bossScale) m.bossScale=e.bossScale;   // 라운드 보스: 모델 확대(일반 적보다 크게)
       m.nmul=_nemoMul(m.id,m.id,true);   // 📏 네모: 원작 비율 · 길 폭을 못 넘는다
       { const _es=(SCALE[m.id]||MODEL_SCALE)*(m.bossScale||1)*m.nmul; if(m.holder.scale.x!==_es) m.holder.scale.setScalar(_es);
