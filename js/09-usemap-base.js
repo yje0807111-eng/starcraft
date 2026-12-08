@@ -324,7 +324,7 @@ function combineOneOfType(gid, quiet){
   _consumeUnits(con);
   let outId; if(res.type==='transcend') outId=res.id;
   else { const pool=gachaUnitsOfTier(res.nextTier); outId=pool[Math.floor(Math.random()*pool.length)].id; }
-  spawnGachaUnit(outId, cx, cy); const tg=GACHA_UNITS[outId];
+  spawnGachaUnit(outId, cx, cy, pick.map(u=>({x:u.x, y:u.y}))); const tg=GACHA_UNITS[outId];   // 재료 자리 → 소환 연출이 가운데로 모인다
   if(!quiet){ toast((res.type==='transcend'?'✦ ':'⭐ ')+tg.displayName+' '+GACHA_TIERS[tg.tier].name+(res.type==='transcend'?' 강림!':' 진화!'));
     if(typeof playSfx==='function') playSfx('hero_merge'); }
   _combSig=''; _sellSig=''; refreshSelCard(); renderUnits(); updateHud(); renderHomeLeft(); }

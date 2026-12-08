@@ -368,7 +368,7 @@ const GS_LOAD_MS=800;     // 진입 로딩 막대의 **최소** 시간(ms) — �
 const GS_LOAD_MAX=15000;  // 안전판 — 실제 로딩이 이 시간을 넘으면 막대를 100% 로 열어 준다(사용자를 가두지 않는다)
 const GS_READY_MS=5000;   // 준비 대기 시간(단일 소스) — 시작 버튼 진행 표시·자동 시작·상대 준비 시차가 모두 이 값을 따름
 const GS_HOLD_MS=500;     // 전원 준비 → 전환 시작까지 잠깐 머무는 시간
-const GS_WARP_MS=750;     // 🗄 지금은 안 쓴다 — 로딩→게임을 컷으로 바꾸며 워프를 껐다(2026-08-31). 되살릴 때의 길이.
+const GS_WARP_MS=750;     // 🗄 안 쓴다 — 워프(두 화면 겹침 디졸브)는 껐다(2026-08-31). 지금 진입은 「닫힘(.dive) → 착지(gameIntroStart)」(2026-12-08 · DESIGN.md §6).
 // 진행 표시가 다 차면 자동 준비완료 → 1초 뒤 게임 시작
 function _gsAutoReady(){ if(typeof G==='undefined'||!_gsReady) return; const me=(G.myPlayer||1);
   if(!_gsReady.has(me)){ _gsReady.add(me); _gsMarkMeReadyUI(); _renderGsPlayers(); }   // 자동 준비완료(즉시 종료 X)
@@ -376,7 +376,8 @@ function _gsAutoReady(){ if(typeof G==='undefined'||!_gsReady) return; const me=
 function _gsSet(p){ if(!_gsReady) return; _gsReady.add(p); _renderGsPlayers();
   const list=(G.activePlayers&&G.activePlayers.length)?G.activePlayers:[1];
   if(list.every(function(x){ return _gsReady.has(x); })){   // 전원 준비 → 0.5초 머문 뒤 전환(즉시 잘리지 않게)
-    const op=document.getElementById('opening'); if(op){ if(op._holdT) return; op._holdT=setTimeout(function(){ op._holdT=null; _gsFinish(); }, GS_HOLD_MS); _gsTimers.push(op._holdT); }
+    // ⚡ 혼자면 머물지 않는다 — 머무름은 「다른 사람도 준비됐다」를 보여 주려는 것이다. 혼자일 때는 누른 뒤 0.5초 화면이 멎어 굼떠 보였다(2026-12-08 프레임으로 확인).
+    const op=document.getElementById('opening'); if(op && !_gsSolo()){ if(op._holdT) return; op._holdT=setTimeout(function(){ op._holdT=null; _gsFinish(); }, GS_HOLD_MS); _gsTimers.push(op._holdT); }
     else _gsFinish(); } }
 let _gsReady=null, _gsTimers=[], _gsDone=null, _gsSoloPct=0;   // _gsSoloPct = 진입 로딩 진행률(0~1)
 let _gsLoading=false;     // 로딩 단계인가 — true 면 막대는 LOADING%, 시작 버튼은 잠김
@@ -472,20 +473,39 @@ function gameStartCountdown(done){ const op=document.getElementById('opening');
   _gsReady=new Set(); _renderGsPlayers();
   const sb=document.getElementById('opStart'), st=document.getElementById('opStartTxt');
   if(sb){ sb.disabled=false; sb.classList.remove('done'); } if(st){ st.textContent=_gsSolo()?'전투 시작':'준비 완료'; }
-  op.classList.remove('hide','warp','ready','timing'); op.classList.add('counting');
+  clearTimeout(op._diveT); op._diveT=null;
+  op.classList.remove('hide','warp','ready','timing','dive'); op.classList.add('counting');
   titleArtShow(false);   // 진입 카운트다운은 자기 아트(.gsArt)를 쓴다 — 타이틀 그림을 뒤에 두지 않는다
   { const fill=document.getElementById('gsBarFill'); if(fill) fill.style.width='0%'; }
   _gsEnterLoading(); }   // 로딩 단계부터 — 막대가 100% 가 되면 스스로 준비 단계로 넘어간다
 // 준비 완료(전원 또는 5초 자동) → 워프 전환 후 게임 진행
 function _gsFinish(){ const op=document.getElementById('opening'); if(!op||op._finished) return; op._finished=true; _gsLoading=false;
   _gsTimers.forEach(function(t){ if(t&&t.__iv) clearInterval(t.__iv); else clearTimeout(t); }); _gsTimers=[];
-  // 🎬 **로딩 → 게임도 뚝 끊는다**(2026-08-31 사용자 확정).
-  //   ⛔ 워프(흐려지며 확대되는 디졸브)를 되살리지 말 것 — 두 화면이 겹쳐 보여 어지럽다는 판단.
-  //   ⚠ 그래서 GS_WARP_MS 만큼 기다리지도 않는다: 기다리면 그림은 그대로인 채 0.75초 멎어 버린다.
-  op.classList.add('hide'); op.classList.remove('warp','counting','ready','timing'); op._finished=false;
-  if(typeof G!=='undefined'&&G) G.loading=false;                     // 로딩 종료 → 게임 타이머 10초부터 진행
-  if(typeof bgmStart==='function') bgmStart('ingame');               // 라운드 시작 → 인게임 BGM(로비 BGM 정지)
-  if(typeof _gsDone==='function') _gsDone(); }
+  // 🎬 **로딩 판이 닫히고 전장에 내려앉는다**(2026-12-08 사용자: 「게임 속으로 이동되는 듯한 자연스러운 움직임」 → 「다」안).
+  //   ① 닫힘(--t-dive) — 로딩 판(#opening z90) **하나만** 안쪽으로 빨려 들며 어두워진다. 그 아래 검은 판(#titleBlack z88)을
+  //      **먼저 즉시** 깔아 두므로 판이 걷히면 보이는 것은 검정이다(게임이 비치지 않는다).
+  //   ② 착지(gameIntroStart · 14-input-fx) — 로딩 판을 치우고 검은 판이 걷히는 동안 전장 카메라가 확대된 채 물러나고
+  //      정보 줄·하단이 미끄러져 든다. 게임 시간(G.loading)은 **착지가 끝나야** 흐른다.
+  //   ⛔ 워프(두 화면을 겹쳐 흐리는 디졸브)를 되살리지 말 것(2026-08-31 「어지럽다」) — 어느 순간에도 움직이는 층은 하나다.
+  //   ⚠ 「기다렸다가 감춘다」만 하면 그림이 멎어 보인다(옛 0.75초) — 기다리는 동안 판이 움직이므로 여기서는 해당 없다.
+  const ph=document.getElementById('phone'), done=_gsDone;
+  // 연출할 것이 없으면 곧장 — 로딩 판이 이미 치워졌거나(다른 화면이 가져갔다) 게임 시간이 이미 흐른다(G.loading 이 풀렸다)
+  if(op.classList.contains('hide') || !(typeof G!=='undefined' && G && G.loading)){
+    op.classList.add('hide'); op.classList.remove('warp','dive','counting','ready','timing'); op._finished=false;
+    if(typeof G!=='undefined'&&G) G.loading=false;
+    if(typeof bgmStart==='function') bgmStart('ingame');
+    if(typeof done==='function') done(); return; }
+  if(ph) ph.classList.add('artBlack','blackNow');   // 검은 판을 **전이 없이** 즉시(.blackNow) — 강제 레이아웃(offsetWidth)으로 끊지 않는다
+  op.classList.remove('warp'); op.classList.add('dive');
+  clearTimeout(op._diveT);
+  op._diveT=setTimeout(function(){ op._diveT=null;
+    if(!op.classList.contains('dive')) return;                         // 그사이 다른 화면으로 갔다(진입 화면을 다시 열었다)
+    op.classList.add('hide'); op.classList.remove('dive','counting','ready','timing'); op._finished=false;
+    if(typeof bgmStart==='function') bgmStart('ingame');               // 전장이 보이기 시작할 때 인게임 BGM(로비 BGM 정지)
+    gameIntroStart(function(){
+      if(typeof G!=='undefined'&&G) G.loading=false;                   // 착지 끝 → 게임 타이머 10초부터 진행
+      if(typeof done==='function') done(); });
+  }, _cssMs('--t-dive', .36)); }
 // ── 부팅 흐름: 오프닝 → 로그인 화면 ──
 //   저장된 세션이 있어도 화면은 반드시 거친다(자동 로그인 안 함). 빈 칸으로 로그인 = 그 세션 그대로 입장.
 async function bootApp(){

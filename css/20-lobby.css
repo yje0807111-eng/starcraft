@@ -938,6 +938,15 @@
   #titleBlack{position:absolute;inset:0;z-index:88;background:#05070c;pointer-events:none;
     opacity:0;transition:opacity var(--t-screen) ease}
   #phone.artBlack #titleBlack{opacity:1}
+  #phone.blackNow #titleBlack{transition:none}   /* 🎬 게임 진입: 로딩 판 아래에 즉시 깐다(걷을 때는 이 클래스를 같이 빼서 전이로 걷힌다) */
+  /* 🎬 게임 진입 ① 닫힘(2026-12-08 「다」안) — 로딩 판 **하나만** 안쪽으로 빨려 들며 사라진다.
+     그 아래엔 검은 판이 이미 깔려 있어(_gsFinish 가 즉시 켠다) 걷히면 검정이 보인다 → ② 착지(14-input-fx gameIntroStart).
+     ⛔ 여기서 게임 화면을 비치게 하지 말 것 — 두 화면이 겹치는 순간이 생기면 옛 워프(어지럽다)가 된다.
+     가속 곡선(빨려 듦) · 누르기를 막는다(닫히는 동안 나가기·시작을 또 누르지 않게). */
+  /* ⚡ 진입 화면이 떠 있는 동안 레이어를 미리 띄워 둔다 — 안 하면 닫힘 첫 두 프레임이 64·70ms 로 끊겼다(실측 · 있으면 17ms). */
+  #opening.counting{will-change:transform,opacity}
+  #opening.dive{opacity:0;transform:scale(1.16);pointer-events:none;
+    transition:opacity var(--t-dive) cubic-bezier(.6,0,.9,.4), transform var(--t-dive) cubic-bezier(.45,0,.7,.6)}
   /* 액센트는 사냥터와 같은 빨강(--neon 계열). 면은 푸른기를 걷은 중성 검정 — 사냥터 패널과 같은 톤이다. */
   /* ⚠ .authCard 는 이제 '판'이 아니라 액센트 토큰(--acRGB)만 들고 있는 껍데기다(2026-08-19).
      ⛔ 면·테두리를 되돌리지 말 것 — 판을 없앤 것이 이 화면의 전부다.

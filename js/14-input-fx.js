@@ -67,6 +67,34 @@ function nemoClampView(){ const v=G.viewT; if(!v) return; v.zoom=Math.max(1,Math
 function nemoViewTick(dt){ const v=G.view, t=G.viewT; if(!v||!t) return; const k=Math.min(1,dt*9);   // 부드러운 줌/팬(직스 zoomCur식 보간)
   v.zoom+=(t.zoom-v.zoom)*k; v.x+=(t.x-v.x)*k; v.y+=(t.y-v.y)*k;
   if(Math.abs(v.zoom-t.zoom)<0.003 && Math.abs(v.x-t.x)<0.002 && Math.abs(v.y-t.y)<0.002){ v.zoom=t.zoom; v.x=t.x; v.y=t.y; } }
+// 🎬 **게임 진입 착지**(2026-12-08 사용자 「다」안 · 앞 단계 = 12-appshell `_gsFinish` 의 로딩 판 닫힘)
+//   검은 판(#titleBlack)이 걷히는 동안 전장이 확대된 채 밝아지며 제자리로 물러나고, 정보 줄·하단이 미끄러져 든다(CSS #phone.gIntro/.gIntroRun).
+//   ⭐ 카메라는 G.view 를 직접 굴린다 — 바닥(viewApply)과 3D(M3D.sync 의 view)가 같은 값을 읽어 **한 몸으로** 움직인다(어긋날 데가 없다).
+//   ⚠ 실시간(루프 dt) 기준 — 그동안 게임 시간은 멈춰 있다(G.loading). 끝에 done() 이 시간을 푼다.
+//   카메라를 안 쓰는 경우: 오토 배틀(자기 카메라가 있다) · 샌드박스 · 움직임 줄이기 설정 — 검은 판과 정보 줄만 걷힌다.
+// waitFrames = 검은 판 아래에서 먼저 그려 둘 프레임 수 · maxDt = 한 프레임에 나아갈 최대 시간(끊김이 와도 카메라가 건너뛰지 않는다)
+//   ⚠ 로딩 판이 걷힌 뒤 첫 그림은 무겁다(실측 0.3~0.4초 멎음 · 3D·바닥을 처음 그린다). 그 멎음은 **검은 판 아래**에서 지나가게 둔다.
+//   ⛔ 로딩 판이 닫히는 동안(.dive) 미리 그리게 하지 말 것 — 해 봤더니 그 멎음이 닫힘 연출을 통째로 먹었다(판이 그대로 있다가 한 번에 검게).
+const GAME_INTRO={ zoom:1.9, dy:0.07, ms:1000, waitFrames:2, maxDt:1/30 };   // 시작 배율 · 시작 때 아래로 내린 중심(앞으로 나아가며 내려앉는 느낌) · 길이
+let _gIntro=null;
+function gameIntroStart(done){ const ph=document.getElementById('phone');
+  const still=!!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const cam=!!(G && G.view && G.viewT && !G.strike && !G.sandbox && !still);
+  _gIntro={ t:0, dur:GAME_INTRO.ms/1000, cam, done, g:G, wait:GAME_INTRO.waitFrames };
+  if(cam) _gIntroView(0);
+  if(ph){ ph.classList.remove('gIntroRun'); ph.classList.add('gIntro'); } }   // 숨은 자리 — 검은 판이 걷히는 것은 첫 그림이 나온 뒤(gameIntroTick)
+function _gIntroView(e){ const z=GAME_INTRO.zoom+(1-GAME_INTRO.zoom)*e, y=0.5+GAME_INTRO.dy*(1-e);
+  G.view.zoom=G.viewT.zoom=z; G.view.x=G.viewT.x=0.5; G.view.y=G.viewT.y=y; }   // 목표(viewT)도 같이 — 핀치 보간이 끌어당기지 않게
+function gameIntroTick(dt){ const g=_gIntro; if(!g) return;
+  if(g.g!==G){ _gIntro=null; const ph=document.getElementById('phone'); if(ph) ph.classList.remove('gIntro','gIntroRun','blackNow'); return; }   // 그사이 판이 바뀌었다 — 새 판을 건드리지 않는다
+  if(g.wait>0){ if(--g.wait===0){ const ph=document.getElementById('phone');   // 첫 그림이 나왔다 → 이제 검은 판·정보 줄을 걷는다
+      if(ph){ ph.classList.remove('gIntro','artBlack','blackNow'); ph.classList.add('gIntroRun'); } }
+    return; }
+  g.t+=Math.min(dt, GAME_INTRO.maxDt); const p=Math.min(1,g.t/g.dur);
+  if(g.cam) _gIntroView(1-Math.pow(1-p,3));   // ease-out — 처음 빠르게 물러나다 사뿐히 멎는다
+  if(p<1) return;
+  _gIntro=null; const ph=document.getElementById('phone'); if(ph) ph.classList.remove('gIntroRun');
+  if(typeof g.done==='function') g.done(); }
 function _nptScreen(e){ const v=document.getElementById('vMain').getBoundingClientRect(); return {x:e.clientX-v.left, y:e.clientY-v.top}; }
 function _nemoPinchStart(){ const p=[..._nptrs.values()]; box=null; drag=null; cmdMove=null; dragSet=[]; clearBox();   // 단일 제스처 취소
   const v=G.viewT||(G.viewT={x:0.5,y:0.5,zoom:1});
@@ -593,7 +621,7 @@ function stepMoveTrails(dt){ if(typeof FX==='undefined'||typeof emitMoveTrail!==
   FX.drawShots(ctx, G._mvFx, (x,y)=>({x:x*GW, y:y*GH}), 1.0); }
 function drawFx(){ const {ctx,W,H}=setup('cvFx');  // setup이 캔버스 크기 재설정=자동 클리어
   ctx.save(); ctx.globalCompositeOperation='lighter';
-  if(!fxOff()) for(const s of G.shots){ ctx.fillStyle=s.color; ctx.strokeStyle=s.color;   // 이펙트 끔: 발사체도 생략 (유닛 축소에 맞춰 ~0.82 작게)
+  if(!fxOff()) for(const s of G.shots){ if(s.wait>0) continue; ctx.fillStyle=s.color; ctx.strokeStyle=s.color;   // 이펙트 끔: 발사체도 생략 (유닛 축소에 맞춰 ~0.82 작게) · wait = 아직 안 쏜 탄(히드라 3연타)
     const _fk=s.fk||1; if(_fk!==1){ ctx.save(); ctx.translate(s.x,s.y); ctx.scale(_fk,_fk); ctx.translate(-s.x,-s.y); }   // 🔷 네모: 쏜 유닛이 줄어든 만큼 탄도(10-engine fxShrink)
     if(s.kind==='jetmsl'){ const m2=Math.hypot(s.vx,s.vy)||1, jx=s.vx/m2, jy=s.vy/m2;
       ctx.globalAlpha=.35; ctx.strokeStyle='#9fc8ff'; ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(s.x-jx*18,s.y-jy*18); ctx.lineTo(s.x-jx*5,s.y-jy*5); ctx.stroke();   // 배기 꼬리
@@ -682,6 +710,7 @@ function drawFx(){ const {ctx,W,H}=setup('cvFx');  // setup이 캔버스 크기 
   }
   } // /fxLite — 총구/충전 생략
   ctx.restore();
+  drawSummonOver(ctx,W,H);   // ✨ 아군 소환 — 빛 기둥·섬광·레전드+ 문구(모델 위 · 10-engine)
 }
 // ── 루프 ──
 // ===== [admin 샌드박스] 게임 진행 없이 평지에 유닛 진열 — 기본값 편집 작업대 =====
@@ -814,6 +843,7 @@ function loop(now){
   const cap=(G.opt&&G.opt.fps)|0;   // FPS 제한(0=무제한). 게임시간은 누적 dt로 유지
   if(cap>0 && (now-last) < (1000/cap - 1.5)){ requestAnimationFrame(loop); return; }
   const dt=Math.min(now-last,100)/1000; last=now;
+  if(_gIntro) gameIntroTick(dt);   // 🎬 게임 진입 착지(실시간) — 오토 배틀 분기보다 앞이어야 거기서도 끝난다
   if(typeof G!=='undefined' && G._balSimRunning){ requestAnimationFrame(loop); return; }   // ⚖ 밸런스 검증 중: 렌더·틱 정지(헤드리스 시뮬이 G.units 점유)
   if(typeof window!=='undefined') window.__sandbox=!!(typeof G!=='undefined'&&G&&G.sandbox);   // 샌드박스 플래그(M3D 모듈 참조)
   if(typeof window!=='undefined') window.__strike=!!(typeof G!=='undefined'&&G&&G.strike);   // 직스 플래그(고정슬롯 고스트 숨김용)
@@ -866,6 +896,7 @@ function loop(now){
   const _deadSlot = (G.tab==='Players' && typeof slotState==='function' && slotState(G.curPlayer)!=='me' && !_specNum);   // 죽은/빈 자리 = 아무것도 없는 전장
   if(G.tab==='Main'||G.tab==='Players'){ const src=_specNum?('s'+_specNum):(_deadSlot?'dead':'main');
     if(src!==G._renderSrc){ if(window.M3D&&window.M3D.clearGameModels) window.M3D.clearGameModels(); if(typeof clearPlayerSel==='function') clearPlayerSel(); G._renderSrc=src; } }
+  summonShake();   // ✨ 레전드+ 소환 흔들림 — 매 프레임(탭이 바뀌어도 원위치로)
   if(G.bossOpen){   // 공용 보스 토벌장 팝업 — 탭과 무관하게 아레나 렌더(위에 vBoss/컨트롤)
     drawBoss(dt); renderBossPanel(); updateCoopBossBar();
     const mcv=document.getElementById('cvMarine');

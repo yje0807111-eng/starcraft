@@ -1219,11 +1219,48 @@ async function groupLobby(){
         assert(G.impacts[1].r===80,'피해 범위 고리(rng)를 줄였다 — 맞는 범위를 속인다');
         assert(near(G.beams[0].y1, uy-18*k) && G.beams[0].y2===tp.y,'빔: 쏜 쪽 끝만 줄고 표적 끝은 그대로여야 한다');
         const gs=G.sandbox; G.sandbox=true; try{ assert(nemoFxK({id:'goliath'})===1,'샌드박스에서도 줄인다 — 네모 본편에서만'); } finally { G.sandbox=gs; }
+        // 🩹 히드라 가시는 몸통에서(사용자 「몸통 쪽에서 나가게」) — 옛 코드는 2·3발째를 뒤로 14px 씩 물려 쏴서 발치에서 나가 보였다
+        G.shots.length=0; fireReaperSpikes({id:'hydra'},{color:'#9fd356'},ux,uy,{x:ux,y:uy-80},null,0);
+        assert(G.shots.length===3 && G.shots.every(q=>near(q.y,uy-HYDRA_TORSO_UP)),'히드라 가시가 몸통 높이('+HYDRA_TORSO_UP+')에서 안 나간다: '+G.shots.map(q=>(uy-q.y).toFixed(1)).join(','));
+        assert(G.shots[0].wait===0 && G.shots[2].wait>G.shots[1].wait && G.shots[1].wait>0,'3연타 시차(wait)가 없다 — 한꺼번에 맞는다');
+        { const y2=G.shots[2].y; advanceFx(0.001); assert(G.shots[2].y===y2,'발사 대기 중인 가시가 움직인다'); }
         assert(/fxShrink\(_fk,_f0,ux,uy,tp\.x,tp\.y\)/.test(String(window.step)),'유닛 공격 루프(게임 step — 스모크 step 이 가려서 window.step)가 fxShrink 를 안 부른다');
         assert(NEMO_SIZE.airHit*nemoCell(380,746)<AIR_HIT_BASE,'공중 적 피격 높이가 줄어든 적에 맞춰 안 낮아졌다');
         const mk=(window.M3D&&M3D.nemoK)?M3D.nemoK('goliath'):null;
         return '탄 높이 46→'+(46*k).toFixed(1)+'(k '+k+') · 공중 피격 '+AIR_HIT_BASE+'→'+(NEMO_SIZE.airHit*nemoCell(380,746)).toFixed(1)+'px'+(mk&&mk!==1?' · 골리앗 실제 k '+mk.toFixed(2):'');
       } finally { for(const k in keep) G[k]=keep[k]; } });
+    // ✨ **아군 소환 연출** (2026-12-08 사용자: 「유닛들 소환할 때 소환되는 이펙트를 넣고 싶어」 → 「다」안 · 유닛 구매·뽑기·조합·포탑 건설)
+    //   바닥 고리 + 빛 기둥 + 3D 모델이 0 에서 자란다 · 등급색 · 한 입구 summonFx
+    //   🌟 레전드+ 는 연출 자체가 세진다(충전 → 폭발 · 흔들림은 연달아 터지면 한 번) — ⛔ 문구·화면 물들이기 없음(사용자 「텍스트나 화면 붉어진 표시 말고」)
+    await step('아군 소환 연출: 구매·포탑·뽑기·조합이 summonFx 를 탄다 · 레전드+ 는 충전→폭발로 세지고 문구·화면 물들이기는 없다 · 모델은 0 에서 자란다', async()=>{
+      skipIf(typeof summonFx!=='function','소환 연출 없음');
+      const keep={units:G.units, summons:G.summons, mineral:G.mineral, tab:G.tab, sel:G.sel};
+      G.units=[]; G.summons=[]; G.sel=[]; G.mineral=1e9; G.tab='Main';
+      try{
+        const last=()=>G.summons[G.summons.length-1], c=trackCenter();
+        buyUnit('marine'); assert(G.summons.length===1 && last().col===SUMMON.col && !last().hero,'유닛 구매에 소환 연출이 없다');
+        buyUnit('turret'); assert(G.summons.length===2 && last().id==='turret' && last().col===SUMMON.col,'포탑 건설에 소환 연출이 없다');
+        spawnGachaUnit(gachaUnitsOfTier('epic')[0].id,c.x,c.y);   // 뽑기(직접·자동)는 둘 다 이 함수로 낳는다
+        assert(last().col===TIER_COLOR.epic && last().rk===GACHA_TIER_ORDER.indexOf('epic'),'뽑기 연출이 등급색이 아니다');
+        const cm=gachaUnitsOfTier('common')[0].id; for(let i=0;i<3;i++) spawnGachaUnit(cm,c.x+i*0.02,c.y);
+        G.summons.length=0; combineOneOfType(cm,true);
+        assert(G.summons.length===1 && last().from && last().from.length===3 && last().d0>0,'조합 연출에 재료 셋의 수렴선이 없다');
+        const lg=gachaUnitsOfTier('legend')[0].id; G.summons.length=0; spawnGachaUnit(lg,c.x,c.y); spawnGachaUnit(lg,c.x,c.y);
+        assert(G.summons[0].big>=1 && G.summons[1].big>=1 && G.summons[0].d0>0,'레전드 소환이 세지지 않았다(big·충전 없음)');
+        assert(G.summons[0].shk && !G.summons[1].shk,'레전드 흔들림이 연달아 두 번 터진다 — shakeGap 에 한 번');
+        const gd=gachaUnitsOfTier('god')[0]; if(gd){ spawnGachaUnit(gd.id,c.x,c.y); assert(last().big>G.summons[0].big,'신 등급이 레전드보다 세지 않다'); }
+        assert(!/fillText|fillRect\(0,\s*0,\s*W,\s*H\)/.test(String(drawSummonOver)),'소환 연출에 가운데 문구·화면 물들이기가 되살아났다(사용자: 이펙트만 세게)');
+        const s=G.summons[0], g=t=>{ s.t=s.d0+t; return summonGrow(s.uid); }, cur=[g(0),g(SUMMON.grow*0.7),g(SUMMON.grow)];
+        s.t=s.d0*0.5; assert(summonGrow(s.uid)<0.01,'충전 중인데 모델이 벌써 보인다');
+        assert(cur[0]<0.01 && cur[1]>1 && cur[2]===1,'모델이 0 에서 자라 제 크기로 안 온다: '+cur.map(v=>v.toFixed(2)).join('→'));
+        G.tab='Players'; assert(g(0)===1,'관전 화면에서도 자란다 — 남의 보드와 uid 가 겹친다'); G.tab='Main';
+        const cv=document.createElement('canvas'); cv.width=380; cv.height=746; const cx=cv.getContext('2d');
+        for(const q of G.summons) q.t=0.05; drawSummonGround(cx,380,746); drawSummonOver(cx,380,746);   // 모델 아래·위 둘 다 안 터진다
+        G.summons.length=0; const gs=G.sandbox; G.sandbox=true; try{ summonFx(G.units[0]); } finally{ G.sandbox=gs; }
+        assert(G.summons.length===0,'샌드박스에서도 소환 연출이 쌓인다 — 네모 본편에서만');
+        assert(/'summons'/.test(String(clearMyField)),'탈락 때 소환 연출이 안 지워진다');
+        return '구매·포탑 청록 · 에픽 등급색 · 조합 수렴 3줄 · 레전드 충전 '+SUMMON.charge+'초→폭발 · 흔들림 1회/'+SUMMON.shakeGap+'초 · 자람 '+cur.map(v=>v.toFixed(2)).join('→');
+      } finally { Object.assign(G, keep); summonShake(); if(typeof renderUnits==='function') renderUnits(); } });
     // 🔄 2026-12-08 개편 — 홈(캠프·환생·룬·상점)을 지우고 **유즈맵 목록이 곧 메인**이다.
   //   하단 탭은 유즈맵 · 소셜 두 칸뿐. ⛔ 지운 화면이 되살아나면 여기서 걸린다.
   await step('메인 = 유즈맵 목록 · 하단 탭은 유즈맵 · 소셜 두 칸', async()=>{
@@ -1738,7 +1775,7 @@ async function groupLobby(){
     const op=$('opening'), root=$('gsRoot');
     assert(root,'게임 진입 로딩(#gsRoot)이 없음');
     const freeze=()=>{ _gsClearTimers(); clearTimeout(op._cdEnd); clearTimeout(op._holdT); op._holdT=null; };
-    const restore=()=>{ freeze(); op.classList.add('hide'); op.classList.remove('counting','ready','timing','warp');
+    const restore=()=>{ freeze(); op.classList.add('hide'); op.classList.remove('counting','ready','timing','warp','dive');
       G.activePlayers=[1]; G.loading=false; };
     // ① 협동 8인 — 4장씩 두 줄, 준비한 카드만 .rdy
     openMapSelect(); await sleep(60);
@@ -1811,14 +1848,33 @@ async function groupLobby(){
       _gsSoloPct=1; _gsPaintCount();
       assert(fill.style.width==='100%','막대가 100% 로 안 찬다: '+fill.style.width);
       _gsLoading=was; _gsSoloPct=wasPct; _gsPaintCount(); }
-    // 🎬 **로딩 → 게임은 뚝 끊긴다**(2026-08-31 사용자 확정). 워프(흐려지며 확대되는 디졸브)를 껐다.
-    //   ⛔ .warp 를 다시 붙이지 말 것 — 두 화면이 겹쳐 보여 어지럽다는 판단이었다.
-    //   ⚠ 「기다렸다가 감춘다」로도 되돌리지 말 것: 그림은 그대로인 채 0.75초 멎어 버린다.
-    _gsFinish();
-    assert(op.classList.contains('hide'),'로딩이 곧바로 사라지지 않았다 — 게임 진입은 컷이어야 한다');
-    assert(!op.classList.contains('warp'),'워프 디졸브가 되살아났다');
+    // 🎬 **로딩 판이 닫히고 전장에 내려앉는다**(2026-12-08 사용자 「게임 속으로 이동되는 듯한 자연스러운 움직임」 → 「다」안 ·
+    //   옛 「뚝 끊긴다」(2026-08-31)를 대신한다). ① 닫힘: 로딩 판 **하나만** 빨려 들며 사라지고 그 아래엔 검은 판이 먼저 깔린다
+    //   ② 착지: 검은 판이 걷히며 전장 카메라가 확대된 채 물러나고, 끝나야 게임 시간이 흐른다.
+    //   ⛔ .warp(두 화면을 겹쳐 흐리는 디졸브)를 되살리지 말 것 — 「어지럽다」(2026-08-31)는 그대로다.
+    let intro='';
+    { const gv=G.view, gvt=G.viewT; G.view={x:0.5,y:0.5,zoom:1}; G.viewT={x:0.5,y:0.5,zoom:1}; G.loading=true;
+      try{
+        _gsFinish();
+        assert(op.classList.contains('dive') && !op.classList.contains('hide'),'로딩 판이 닫히는 연출(.dive) 없이 사라졌다');
+        assert(!op.classList.contains('warp'),'워프 디졸브가 되살아났다');
+        assert($('phone').classList.contains('artBlack'),'로딩 판 아래에 검은 판이 안 깔렸다 — 닫히는 동안 게임이 비친다(두 화면 겹침)');
+        await sleep(_cssMs('--t-dive',.36)+80);
+        assert(op.classList.contains('hide'),'닫힘이 끝났는데 로딩 판이 남아 있다');
+        assert(G.loading,'착지가 끝나기 전에 게임 시간이 흐른다');
+        const t0=performance.now(); let zmax=1;
+        while(G.loading && performance.now()-t0<GAME_INTRO.ms+3000){ zmax=Math.max(zmax,G.view.zoom); await sleep(25); }
+        assert(!G.loading,'착지가 끝나지 않는다(G.loading 이 안 풀린다)');
+        assert(zmax>1.5,'전장이 확대된 채 시작하지 않았다(최대 배율 '+zmax.toFixed(2)+')');
+        assert(G.view.zoom===1 && G.view.y===0.5 && G.viewT.zoom===1,'착지 뒤 카메라가 제자리가 아니다');
+        assert(!/gIntro|blackNow|artBlack/.test($('phone').className),'착지 뒤 진입 클래스가 남았다: '+$('phone').className);
+        intro=' · 진입 연출 '+Math.round(performance.now()-t0+_cssMs('--t-dive',.36))+'ms(최대 배율 '+zmax.toFixed(2)+')';
+      } finally { G.view=gv; G.viewT=gvt; } }
+    // 이미 시작된 판(G.loading 이 풀렸다)에 늦게 온 _gsFinish 는 연출 없이 곧장 — 자동 시작 타이머가 판 한가운데서 카메라를 흔들지 않게
+    gameStartCountdown(); freeze(); G.loading=false; _gsFinish();
+    assert(op.classList.contains('hide') && !op.classList.contains('dive'),'이미 흐르는 판인데 진입 연출을 또 한다');
     restore(); await sleep(40);
-    return '협동 8 · 팀전 4v4 · 개인 진행률 ok'; });
+    return '협동 8 · 팀전 4v4 · 개인 진행률 ok'+intro; });
   await step('유즈맵 설정: 프로필 머리줄 · 붉은 선 · 44px ✕ · 중립 ON', async ()=>{
     openMapSelect(); await sleep(60); openAppSettings(); await sleep(120);
     const card=document.querySelector('#settingsPop .setCard');

@@ -841,6 +841,14 @@
     border-top:0;box-sizing:border-box;
     clip-path:polygon(var(--ch) 0,calc(100% - var(--ch)) 0,100% var(--ch),100% 100%,0 100%,0 var(--ch))}
   .bp.on{display:flex}   /* 활성 탭 패널만 렌더(내려간 상태로 대기) */
+  /* 🎬 게임 진입 ② 착지 — 정보 줄은 위에서, 하단(탭 바·시트·채팅바)은 아래에서 미끄러져 든다(14-input-fx gameIntroStart).
+     .gIntro = 숨은 자리(전이 없음) → 다음 프레임 .gIntroRun = 제자리로(전이). 카메라가 반쯤 물러난 뒤 들어오게 늦춘다.
+     ⚠ transform 이 아니라 **translate** 를 쓴다 — 시트 여닫기(.bp)가 transform 을 이미 쓴다. .bp 는 자기 전이를 목록에 남긴다. */
+  #phone.gIntro #hud,#phone.gIntro #coopBossBar{opacity:0;translate:0 -16px}
+  #phone.gIntro #bot,#phone.gIntro .bp,#phone.gIntro #chatBar{opacity:0;translate:0 22px}
+  #phone.gIntroRun #hud,#phone.gIntroRun #coopBossBar,#phone.gIntroRun #bot,#phone.gIntroRun #chatBar{
+    transition:opacity .45s ease .3s, translate .55s cubic-bezier(.22,.9,.28,1) .3s}
+  #phone.gIntroRun .bp{transition:opacity .45s ease .3s, translate .55s cubic-bezier(.22,.9,.28,1) .3s, transform .26s cubic-bezier(.2,.8,.25,1)}
   body.sheetOpen .bp.on{transform:translateY(0);pointer-events:auto}   /* 시트 올라옴 */
   /* 시트 올라오면 하단 사이드 배너(채팅·자동·개인보스)도 시트 위로 함께 상승 */
   #chatBar,#chatLog,#fxLabActs{transition:transform .26s cubic-bezier(.2,.8,.25,1)}

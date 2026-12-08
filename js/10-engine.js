@@ -12,7 +12,7 @@ function newGame(){ return {
   mineral:mapCfg('startCredits',START_MIN), gas:mapCfg('startEnergy',START_GAS), atkLv:{inf:0,mech:0,pro:0,zrg:0}, // 계열별 공격 업글 레벨
   points:0, ptLv:{},   // 이번 판에서 모은 포인트(월드보스 처치 합) → 공학소에서 쓴다 · ptLv = 공학소 레벨(판 한정)
   coopBoss:null, bossOpen:false, bossPickArm:false,   // 상시 공용 보스 + 토벌장 팝업 + 지정 파견
-  units:[], enemies:[], beams:[], shots:[], impacts:[], muzzles:[], debris:[], pendingHits:[], recalls:[], sparks:[], pendSpawn:[], // 이펙트 + 명중대기 + 출현이펙트/대기 + 스파크
+  units:[], enemies:[], beams:[], shots:[], impacts:[], muzzles:[], debris:[], pendingHits:[], recalls:[], summons:[], sparks:[], pendSpawn:[], // 이펙트 + 명중대기 + 출현이펙트/대기 + 아군 소환(summonFx) + 스파크
   toSpawn:0, spawnTimer:0, roundGap:0,
   roundPhase:'prep', roundTime:10,   // 'prep'(준비 10s) → 'active'(라운드 1:00), 카운트다운
   tab:'Main', sel:[], selEnemy:null, prodB:null, techB:null, curPlayer:2, myPlayer:1,   // myPlayer=내 슬롯(멀티 대기실 순서로 할당 예정), curPlayer=관전 중인 플레이어
@@ -483,6 +483,110 @@ function drawRecallSpawn(ctx,ox,oy,rc){ const life=Math.max(0,rc.life), p=1-life
     ctx.beginPath();ctx.arc(ox,oy,6+flash*(boss?26:17),0,6.28);ctx.stroke(); }
   ctx.restore();
 }
+// ✨ 아군 소환(워프인) — 네모네모 본편만(nemoFxOn). 구매·뽑기(직접·자동)·조합·포탑 건설이 summonFx 한 입구로 부른다.
+//   바닥 고리·빛 웅덩이(drawSummonGround · 모델 아래) → 빛 기둥·섬광·조합 수렴선(drawSummonOver · 모델 위)
+//   → 3D 모델이 0 에서 살짝 넘쳤다가 제 크기(summonGrow · 90-m3d 가 holder 배율에 곱한다).
+//   등급이 높을수록 고리 수·기둥 굵기·높이가 는다. 색 = 등급색(TIER_COLOR) · 일반 구매·포탑 = 청록(⛔ 붉은색 금지 — 적·포탈의 색).
+//   🌟 레전드+(GACHA_TIERS.serverNotify)는 **연출 자체가 세진다**(s.big — 레전드 1 · 초월 1.35 · 신 1.7):
+//      ① 충전(charge 초) — 둘레에서 빛 알갱이가 나선으로 빨려 들고 발밑 구슬이 부푼다 · 바닥 고리가 안으로 조여든다
+//      ② 폭발 — 큰 섬광 + 바닥으로 뻗는 빛살 + 넓게 퍼지는 충격파 고리 둘 + 굵고 높은 기둥(바깥 후광·안쪽 번개) + 많은 입자
+//      ③ 흔들림(summonShake) — 자동 뽑기가 연달아 터져도 shakeGap 초에 한 번만(s.shk)
+//      ⛔ 화면 전체 물들이기·가운데 문구를 되살리지 말 것(2026-12-08 사용자: 「텍스트나 화면 붉어진 표시 말고 소환 이펙트가 더 강렬하게」 · 스모크가 잰다)
+//   크기의 단위 = 그 유닛의 화면 폭(nemoFitPx) · 하한 minCells 칸 — 마린(0.69칸)에 맞추면 기둥이 손톱만 해서 안 보였다(프레임으로 확인).
+const SUMMON={ dur:0.8, bigDur:1.4, grow:0.34, conv:0.3, charge:0.38, bigStep:0.35, shakeGap:1.5, shake:0.34, shakePx:5, minCells:2, col:'#7fdcff' };
+function summonFx(u, from){ if(!u || !nemoFxOn() || !G.summons) return;
+  const t=u.gtier, gt=t&&GACHA_TIERS[t], rk=t?GACHA_TIER_ORDER.indexOf(t):-1;
+  const big=(gt&&gt.serverNotify)? 1+SUMMON.bigStep*Math.max(0, rk-GACHA_TIER_ORDER.indexOf('legend')) : 0;
+  const d0=Math.max(from?SUMMON.conv:0, big?SUMMON.charge:0);   // 조합 수렴 · 레전드+ 충전 — 그동안 모델은 아직 없다
+  const shk=!!big && !G.summons.some(s=>s.shk && s.t<SUMMON.shakeGap);
+  G.summons.push({uid:u.uid, id:u.id, x:u.x, y:u.y, t:0, d0, dur:d0+(big?SUMMON.bigDur:SUMMON.dur),
+    col:t?(TIER_COLOR[t]||'#ffffff'):SUMMON.col, rk, big, shk, from:from||null}); }
+// 3D 배율(0→1, 끝에서 살짝 넘친다 · ease-out-back). 조합 수렴·레전드+ 충전이 끝난 뒤(d0)부터 자란다.
+// ⚠ 메인 탭에서만 — 관전은 G.units 를 남의 보드로 바꿔 끼우므로 uid 가 겹칠 수 있다.
+function summonGrow(uid){ const a=G.summons; if(!a||!a.length || G.tab!=='Main' || G.bossOpen) return 1;
+  for(const s of a){ if(s.uid!==uid) continue; const p=(s.t-s.d0)/SUMMON.grow;
+    if(p>=1) return 1; if(p<=0) return 0.001;   // 0 이면 행렬이 특이해진다
+    const c=1.70158, q=p-1; return 1+(c+1)*q*q*q+c*q*q; }
+  return 1; }
+function _summonOn(){ return G.summons && G.summons.length && G.tab==='Main' && !G.bossOpen && !fxLite(); }
+function _summonFit(s,W,H){ return Math.max(nemoFitPx(s.id)||0, nemoCell(W,H)*SUMMON.minCells); }
+function _ell(ctx,x,y,r){ ctx.beginPath(); ctx.ellipse(x,y,r,r*0.5,0,0,6.283); }   // 바닥 원 = 2:1(마름모 30° 부감)
+function drawSummonGround(ctx,W,H){ if(!_summonOn()) return;
+  ctx.save(); ctx.globalCompositeOperation='lighter';
+  for(const s of G.summons){ const x=s.x*W, y=s.y*H, f=_summonFit(s,W,H), lv=Math.max(0,s.rk), B=s.big;
+    if(s.t<s.d0){ if(!B) continue; const e=s.t/s.d0;   // 🌟 충전: 바닥 고리 둘이 안으로 조여든다
+      for(let i=0;i<2;i++){ const q=Math.min(1,e*1.15-i*0.15); if(q<=0) continue; const r=f*(2.2+B)*(1-q*q)+f*0.25;
+        ctx.globalAlpha=0.3+0.6*q; ctx.strokeStyle=s.col; ctx.lineWidth=f*0.06*(0.5+q); _ell(ctx,x,y,r); ctx.stroke(); }
+      continue; }
+    const p=(s.t-s.d0)/(s.dur-s.d0); if(p>=1) continue;
+    const R=f*(0.75+0.06*lv)*(1+0.8*B);
+    const pool=ctx.createRadialGradient(x,y,0,x,y,R);   // 바닥 빛 웅덩이
+    pool.addColorStop(0,hexA(s.col,Math.min(0.85,0.5*(1+0.6*B))*(1-p))); pool.addColorStop(1,hexA(s.col,0));
+    ctx.globalAlpha=1; ctx.fillStyle=pool; ctx.save(); ctx.translate(x,y); ctx.scale(1,0.5); ctx.beginPath(); ctx.arc(0,0,R,0,6.283); ctx.fill(); ctx.restore();
+    const nR=B?3:1+Math.min(2,Math.ceil(lv/2));   // 고리: 기본·일반 1 · 레어·에픽 2 · 유니크↑ 3
+    for(let i=0;i<nR;i++){ const q=p*1.3-i*0.16; if(q<=0||q>=1) continue; const r=R*(0.3+q*0.85);
+      ctx.globalAlpha=(1-q)*0.95; ctx.strokeStyle=s.col; ctx.lineWidth=f*(0.05+0.012*lv)*(1-q*0.6); _ell(ctx,x,y,r); ctx.stroke(); }
+    if(!B) continue;
+    for(let i=0;i<2;i++){ const q=p*2.6-i*0.25; if(q<=0||q>=1) continue; const r=f*(0.5+q*(2.4+1.3*B));   // 🌟 충격파 둘(흰 → 등급색) — 빠르게 넓게
+      ctx.globalAlpha=(1-q)*(1-q); ctx.strokeStyle=i?s.col:'#ffffff'; ctx.lineWidth=f*0.18*(1-q)+1; _ell(ctx,x,y,r); ctx.stroke(); }
+    if(p<0.45){ const k=1-p/0.45, n=10+Math.round(4*B), L=f*(1.3+0.9*B)*(0.35+0.65*Math.sqrt(p/0.45));   // 🌟 빛살 — 발밑에서 바닥을 따라 사방으로
+      ctx.strokeStyle=s.col; ctx.lineCap='round';
+      for(let i=0;i<n;i++){ const a=i/n*6.283+0.31, l=L*(0.65+0.35*((i*5)%3)/2);
+        ctx.globalAlpha=k*0.9; ctx.lineWidth=f*0.07*k+0.6; ctx.beginPath();
+        ctx.moveTo(x+Math.cos(a)*l*0.2, y+Math.sin(a)*l*0.1); ctx.lineTo(x+Math.cos(a)*l, y+Math.sin(a)*l*0.5); ctx.stroke(); }
+      ctx.lineCap='butt'; } }
+  ctx.restore(); }
+function drawSummonOver(ctx,W,H){ if(!_summonOn()) return;
+  const _va=viewApply(ctx,W,H); ctx.save(); ctx.globalCompositeOperation='lighter';
+  for(const s of G.summons){ const x=s.x*W, y=s.y*H, f=_summonFit(s,W,H), lv=Math.max(0,s.rk), B=s.big;
+    if(s.t<s.d0){ const e=s.t/s.d0, ee=e*e;
+      if(s.from){ ctx.strokeStyle=s.col; ctx.lineCap='round'; ctx.lineWidth=f*0.09;   // 조합: 재료 셋에서 빛줄기가 가운데로 모인다
+        for(const o of s.from){ const ax=o.x*W, ay=o.y*H, t0=Math.max(0,ee-0.35);
+          ctx.globalAlpha=0.9; ctx.beginPath(); ctx.moveTo(ax+(x-ax)*t0, ay+(y-ay)*t0); ctx.lineTo(ax+(x-ax)*ee, ay+(y-ay)*ee); ctx.stroke(); }
+        ctx.lineCap='butt'; }
+      if(B){ const n=14+Math.round(8*B), oy=y-f*0.3;   // 🌟 충전: 빛 알갱이가 나선으로 빨려 들고 발밑 구슬이 부푼다
+        ctx.fillStyle=s.col;
+        for(let k=0;k<n;k++){ const a=k/n*6.283+e*4.4, rr=f*(2.2+B)*(1-ee)*(0.7+0.3*((k*7)%5)/4);
+          ctx.globalAlpha=0.35+0.65*e; ctx.beginPath(); ctx.arc(x+Math.cos(a)*rr, oy+Math.sin(a)*rr*0.5, f*(0.045+0.035*e),0,6.283); ctx.fill(); }
+        const cr=f*(0.15+0.6*ee)*(0.8+0.2*B), cg=ctx.createRadialGradient(x,oy,0,x,oy,cr);
+        cg.addColorStop(0,'rgba(255,255,255,'+(0.5+0.5*e)+')'); cg.addColorStop(0.4,hexA(s.col,0.75*e)); cg.addColorStop(1,hexA(s.col,0));
+        ctx.globalAlpha=1; ctx.fillStyle=cg; ctx.beginPath(); ctx.arc(x,oy,cr,0,6.283); ctx.fill(); }
+      continue; }
+    const p=(s.t-s.d0)/(s.dur-s.d0); if(p>=1) continue;
+    const up=Math.min(1,p/0.12), fade=up*(1-p)*(1-p), h=f*(1.5+0.22*lv)*(1+0.7*B), w=f*(0.26+0.045*lv)*(1+0.7*B)*(1-p*0.55);
+    if(B){ const hr=w*2.4, hv=h*0.6;   // 🌟 바깥 후광 — 세로로 늘인 둥근 빛(사각 판으로 그리면 모서리가 각지게 보였다)
+      ctx.save(); ctx.translate(x,y-h*0.42); ctx.scale(1,hv/hr);
+      const hg=ctx.createRadialGradient(0,0,0,0,0,hr); hg.addColorStop(0,hexA(s.col,0.45*fade)); hg.addColorStop(1,hexA(s.col,0));
+      ctx.globalAlpha=1; ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(0,0,hr,0,6.283); ctx.fill(); ctx.restore(); }
+    const g=ctx.createLinearGradient(x,y,x,y-h);   // 빛 기둥(발밑 진하고 위로 사라짐)
+    g.addColorStop(0,hexA(s.col,0.75*fade)); g.addColorStop(0.55,hexA(s.col,0.3*fade)); g.addColorStop(1,hexA(s.col,0));
+    ctx.globalAlpha=1; ctx.fillStyle=g; ctx.fillRect(x-w,y-h,w*2,h);
+    const gc=ctx.createLinearGradient(x,y,x,y-h*0.8);   // 흰 심
+    gc.addColorStop(0,'rgba(255,255,255,'+(0.8*fade)+')'); gc.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=gc; ctx.fillRect(x-w*0.28,y-h*0.8,w*0.56,h*0.8);
+    if(B && p<0.6){ ctx.strokeStyle='#ffffff'; ctx.lineWidth=Math.max(1,f*0.035);   // 🌟 기둥 안 번개 — 꺾이는 마디 · 위로 갈수록 옅다(난수 없이 시각으로 흔든다 · ⚠ 좌우를 번갈아 꺾으면 X 자 사다리로 보였다)
+      const NZ=10, a0=0.9*(1-p/0.6);
+      for(let j=0;j<2;j++){ let px=x, py=y;
+        for(let z=1;z<=NZ;z++){ const nx=x+Math.sin(z*z*0.91+j*4.7+Math.floor(s.t*24)*1.3)*w*0.7, ny=y-h*0.75*z/NZ;   // 마디마다 제멋대로 · 1/24초마다 모양이 바뀐다(번쩍임)
+          ctx.globalAlpha=a0*(1-z/(NZ+1)); ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(nx,ny); ctx.stroke(); px=nx; py=ny; } } }
+    const fT=B?0.35:0.3;
+    if(p<fT){ const k=1-p/fT, fr=f*(0.35+0.5*(1-k))*(1+1.2*B);   // 시작 섬광
+      const fl=ctx.createRadialGradient(x,y-f*0.25,0,x,y-f*0.25,fr);
+      fl.addColorStop(0,'rgba(255,255,255,'+(0.9*k)+')'); fl.addColorStop(0.45,hexA(s.col,0.5*k*(B?1:0))); fl.addColorStop(1,hexA(s.col,0));
+      ctx.fillStyle=fl; ctx.beginPath(); ctx.arc(x,y-f*0.25,fr,0,6.283); ctx.fill(); }
+    ctx.fillStyle=s.col;   // 떠오르는 입자(난수 없이 번호로 흩는다 · 레전드+ 는 많이 · 나선으로)
+    for(let k=0;k<4+lv+Math.round(14*B);k++){ const q=(p*1.4+k*0.37)%1, px=x+Math.sin(k*2.39+q*5*B)*w*1.3*(1+0.4*B), py=y-q*h;
+      ctx.globalAlpha=(1-q)*fade; ctx.beginPath(); ctx.arc(px,py,f*0.035*(1+0.3*B),0,6.283); ctx.fill(); } }
+  ctx.restore(); viewRestore(ctx,_va); }
+// 레전드+ 흔들림 — 전장 세 겹(#vMain 2D · #cvMarine 3D · #cvFx)을 CSS translate 로 같이 민다(touch 좌표 계산과 무관한 몇 px).
+// 프레임마다 부른다(탭이 바뀌어도 원위치로 돌아오게) · 움직임 줄이기 설정이면 안 흔든다.
+let _shkOn=false;
+function summonShake(){ let amp=0;
+  if(G && G.summons && G.tab==='Main' && !G.bossOpen) for(const s of G.summons){ if(!s.shk) continue; const e=s.t-s.d0; if(e>=0 && e<SUMMON.shake) amp=Math.max(amp, SUMMON.shakePx*(1-e/SUMMON.shake)); }
+  if(amp>0 && window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) amp=0;
+  if(!amp && !_shkOn) return; _shkOn=amp>0;
+  const T=G.timeSec||0, v=amp?(Math.sin(T*91)*amp).toFixed(1)+'px '+(Math.cos(T*73)*amp*0.6).toFixed(1)+'px':'';
+  for(const id of ['vMain','cvMarine','cvFx']){ const el=document.getElementById(id); if(el) el.style.translate=v; } }
 // 이펙트 레벨: 'full'(기본)=전부 / 'min'=발사체만 / 'off'=전부 제거
 function fxLevel(){ return (typeof G!=='undefined'&&G.opt&&G.opt.fx)||'full'; }
 function fxLite(){ return fxLevel()!=='full'; }   // min·off → 빔/타격/스파크/연기/총구/충전/가동파티클 생략
@@ -507,6 +611,7 @@ function drawMain(cvId){ const {ctx,W,H}=setup(cvId||'cvMain');
   drawSpawnPortal(ctx,ox,oy);
   // ── 몬스터 스폰: 아비터 리콜식(에너지/연기가 소용돌이로 모였다가 유닛 출현) ──
   for(const rc of G.recalls){ drawRecallSpawn(ctx,ox,oy,rc); }
+  drawSummonGround(ctx,W,H);   // ✨ 아군 소환 — 바닥 고리(모델 아래) · 기둥·섬광은 drawFx 끝(모델 위)
   // ── 공격 이펙트(가산 합성으로 발광) ── (저화질/절전 시 생략: 빔/타격/스파크/파편/리콜/연기)
   if(!fxLite()){
   ctx.save(); ctx.globalCompositeOperation='lighter';
@@ -750,7 +855,7 @@ function nemoGameOver(result){ if(typeof G==='undefined'||!G) return;
   if(result==='lost') clearMyField(); }
 // 내 전장을 비운다 — 배열을 직접 비운다(사망 처리 함수를 타면 킬·보상이 늘어난다)
 function clearMyField(){ if(typeof G==='undefined'||!G) return;
-  ['units','enemies','pendSpawn','shots','beams','muzzles','impacts','sparks','debris','recalls','pendingHits']
+  ['units','enemies','pendSpawn','shots','beams','muzzles','impacts','sparks','debris','recalls','summons','pendingHits']
     .forEach(k=>{ if(Array.isArray(G[k])) G[k].length=0; });
   G.sel=[]; G.selEnemy=null;
   if(typeof renderUnits==='function') renderUnits();                             // DOM 유닛 카드 정리
@@ -844,7 +949,7 @@ function buyUnit(id){
     if(!stack && used>=slots.length){ toast('⚠️ '+def.name+' 자리가 가득 찼습니다'); return; }
     if(G.mineral<def.cost) return;
     G.mineral-=def.cost; const p=stack?slots[0]:slots[used];  // 겹치기=항상 한 자리
-    G.units.push(initUnitStats({uid:G.idSeq++, id, hero:false, lv:1, x:p.x, y:p.y, cd:0, fixed:true}));
+    const _fu=initUnitStats({uid:G.idSeq++, id, hero:false, lv:1, x:p.x, y:p.y, cd:0, fixed:true}); G.units.push(_fu); summonFx(_fu);
     if(typeof playSfx==='function') playSfx('buy_unit');
     renderUnits(); updateHud(); return;
   }
@@ -853,7 +958,7 @@ function buyUnit(id){
   G.mineral-=def.cost;
   // 소환 위치 = 맵 중앙(약간의 랜덤 오프셋). 트랙 안쪽으로 클램프.
   const ctr=trackCenter(); const sp=clampInner(ctr.x+(Math.random()-.5)*.08, ctr.y+(Math.random()-.5)*.08);
-  G.units.push(initUnitStats({uid:G.idSeq++, id, hero:false, lv:1, x:sp.x, y:sp.y, cd:0}));
+  const _nu=initUnitStats({uid:G.idSeq++, id, hero:false, lv:1, x:sp.x, y:sp.y, cd:0}); G.units.push(_nu); summonFx(_nu);
   if(typeof playSfx==='function') playSfx('buy_unit');
   renderUnits(); updateHud();
 }
@@ -888,11 +993,11 @@ function gachaRollTier(){ const w=gachaWeights();
 function gachaUnitsOfTier(t){ const r=mapCfg('roster','all');   // 맵 로스터: 'all'이면 카탈로그 전체
   return Object.values(GACHA_UNITS).filter(u=>u.tier===t && (r==='all'||r.includes(u.id))); }
 // 가챠 유닛 1기 생성(프록시 성능 + 전용 모델 + 등급 메타). 뽑기·조합 공용.
-function spawnGachaUnit(gid, x, y){ const gu=GACHA_UNITS[gid]; if(!gu) return null;
+function spawnGachaUnit(gid, x, y, from){ const gu=GACHA_UNITS[gid]; if(!gu) return null;   // from = 조합 재료 자리들(소환 연출의 수렴선)
   const proxy=GACHA_PROXY[gid]||'marine';
   const u=initUnitStats({uid:G.idSeq++, id:proxy, hero:false, lv:1, x, y, cd:0,
     gid, gtier:gu.tier, gname:gu.displayName, gmodel:GACHA_MODEL[gid]||null});
-  G.units.push(u);
+  G.units.push(u); summonFx(u, from);
   _autoJoinTierSel(u);   // 등급 전체 지정 상태면 새로 생긴 같은 등급 유닛도 지정에 자동 포함(조합/뽑기로 늘어나도 함께 이동)
   if(typeof autoPlaceOn==='function' && autoPlaceOn()){ rallyAssignSlot(u, gu.tier); const p=rallySlotPos(gu.tier, u._slot); u.moveTo={x:p.x,y:p.y}; }   // 자동 배치 ON: 새 유닛만 자기 고정 슬롯으로(기존 유닛 불변)
   return u; }
@@ -1120,7 +1225,7 @@ function testSpawnGacha(gid){
   const ctr=trackCenter(); const sp=clampInner(ctr.x+(Math.random()-.5)*.08, ctr.y+(Math.random()-.5)*.08);
   const u=initUnitStats({uid:G.idSeq++, id:proxy, hero:false, lv:1, x:sp.x, y:sp.y, cd:0,
     gid:gid, gtier:gu.tier, gname:gu.displayName, gmodel:GACHA_MODEL[gid]||null});
-  G.units.push(u);
+  G.units.push(u); summonFx(u);
   if(typeof playSfx==='function') playSfx('buy_unit');
   const col=TIER_COLOR[gu.tier]||'#fff';
   addChat('', '🎲 [테스트] '+gu.displayName+' 소환 — 메인 탭에서 확인', col, true);
@@ -1607,6 +1712,7 @@ function step(dt){
   // (라운드 진행은 위쪽 제한시간 타이머가 담당 — 클리어로는 넘어가지 않음)
   // 이펙트 수명/이동 — 메인 배열 + 토벌장 전용 배열 각각 전진(서로 영향 없음)
   for(let i=G.recalls.length-1;i>=0;i--){ G.recalls[i].life-=dt/RECALL_DUR; if(G.recalls[i].life<=0) G.recalls.splice(i,1); }
+  for(let i=G.summons.length-1;i>=0;i--){ const s=G.summons[i]; s.t+=dt; if(s.t>=s.dur) G.summons.splice(i,1); }
   advanceFx(dt);
   withBossFx(()=>advanceFx(dt));
 }
@@ -1620,6 +1726,7 @@ function advanceFx(dt){
   for(let i=G.shots.length-1;i>=0;i--){ const s=G.shots[i];
     const _hk=(s.fk && s.fk!==1)?fxMark():null;   // 🔷 네모: 줄인 탄이 터뜨리는 명중 이펙트도 같은 비율로(자리는 그대로 · 크기·퍼짐만)
     try{
+    if(s.wait>0){ s.wait-=dt; continue; }   // 발사 대기(히드라 3연타의 시차) — 그 자리에서 안 보이게 기다린다(drawFx 도 건너뛴다)
     if(s.launchT>0){ s.launchT-=dt; s.x+=s.vx*dt; s.y+=s.vy*dt; s.vx*=0.93; s.vy*=0.93; continue; }  // 분출 단계: 잠깐 직진(감속) 후 유도 시작(베놈퀸 가시)
     if(s.vt){ // 가상 목표 유도(토벌장): 고정 지점으로 곡선 유도 후 명중 연출 — 데미지 없음(보스 데미지는 별도)
       const dx=s.vt.x-s.x, dy=s.vt.y-s.y, d=Math.hypot(dx,dy)||1;
@@ -1772,18 +1879,20 @@ function fireVoidChidori(u,def,ux,uy,tp){
     G.sparks.push({x:tx,y:ty,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:0.28,flash:true,color:core}); }
   fxAt(_t1); }
 }
-// 리퍼: 양손에서 가시가 투두둑 3연타로 발사 — 각 가시 dmg/3, 약간의 시차로 3타 명중
+// 리퍼(히드라): 몸통에서 가시가 투두둑 3연타로 발사 — 각 가시 dmg/3, 약간의 시차로 3타 명중
+//   🩹 2026-12-08 사용자 「히드라 가시 몸통 쪽에서 나가게」 — 옛 코드는 손 높이(7px)에서, 그것도 2·3발째를 **뒤로 14px 씩 물려** 쏴서
+//   (도착 시차를 거리로 만들었다) 표적이 위에 있으면 발치·발밑에서 나가 보였다. 이제 셋 다 몸통 가운데에서 나가고 시차는 `wait`(발사 대기)로 — 도착 간격은 옛과 같다(14px ÷ 탄속).
+const HYDRA_TORSO_UP=14;   // 몸통 가운데 높이(발 기준 위로, px · 옛 크기 — 네모는 fxShrink 가 모델과 같은 배율로 줄인다 · 실측 네모 히드라 ≈6px)
 function fireReaperSpikes(u,def,ux,uy,tp,eid,dmg){
   const dist=Math.hypot(tp.x-ux,tp.y-uy)||1, nx=(tp.x-ux)/dist, ny=(tp.y-uy)/dist;
-  const spd=PROJ_SPD.spike||560, handUp=7, handSide=7, each=(eid!=null)?dmg/3:0;
+  const spd=PROJ_SPD.spike||560, bodySide=3, gap=14/spd, each=(eid!=null)?dmg/3:0;
   for(let k=0;k<3;k++){
-    const side=(k%2?1:-1);                                  // 좌·우 손 번갈아
-    const hx=ux - ny*handSide*side, hy=(uy-handUp) + nx*handSide*side;
-    const back=k*14;                                        // 뒤로 스태거 → 도착 시차(투두둑 3타)
-    const sx=hx-nx*back, sy=hy-ny*back, md=Math.hypot(tp.x-sx,tp.y-sy)||1, dx=(tp.x-sx)/md, dy=(tp.y-sy)/md;
-    G.shots.push({x:sx,y:sy,tx:tp.x,ty:tp.y,vx:dx*spd,vy:dy*spd,t:0,dur:md/spd,color:def.color,boom:5,kind:'needle',ang:Math.atan2(dy,dx),eid:eid,dmg:each,splash:!!def.splash,spd:spd});
-    // 손끝 발사 분사 가닥(투두둑)
-    G.sparks.push({x:hx,y:hy,vx:nx*130,vy:ny*130,life:0.12,len:3,color:k%2?'#d6ff7a':'#7fc23a',fr:0.85,dk:3});
+    const side=(k%2?1:-1);                                  // 몸통 좌·우 번갈아(살짝)
+    const sx=ux - ny*bodySide*side, sy=(uy-HYDRA_TORSO_UP) + nx*bodySide*side;
+    const md=Math.hypot(tp.x-sx,tp.y-sy)||1, dx=(tp.x-sx)/md, dy=(tp.y-sy)/md;
+    G.shots.push({x:sx,y:sy,tx:tp.x,ty:tp.y,vx:dx*spd,vy:dy*spd,t:0,dur:md/spd,color:def.color,boom:5,kind:'needle',ang:Math.atan2(dy,dx),eid:eid,dmg:each,splash:!!def.splash,spd:spd,wait:k*gap});
+    // 몸통 발사 분사 가닥(투두둑)
+    G.sparks.push({x:sx,y:sy,vx:nx*130,vy:ny*130,life:0.12,len:3,color:k%2?'#d6ff7a':'#7fc23a',fr:0.85,dk:3});
   }
 }
 // 센티넬 구체 명중 — 단순 원형 폭발 대신 미세 에너지 방출 + 찌릿한 전기 크래클(절제)
