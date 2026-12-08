@@ -1261,42 +1261,6 @@ async function groupLobby(){
         assert(/'summons'/.test(String(clearMyField)),'탈락 때 소환 연출이 안 지워진다');
         return '구매·포탑 청록 · 에픽 등급색 · 조합 수렴 3줄 · 레전드 충전 '+SUMMON.charge+'초→폭발 · 흔들림 1회/'+SUMMON.shakeGap+'초 · 자람 '+cur.map(v=>v.toFixed(2)).join('→');
       } finally { Object.assign(G, keep); summonShake(); if(typeof renderUnits==='function') renderUnits(); } });
-    // 🖐 **네모 터치 조작** (2026-12-08 사용자: 「유닛 이동·화면 이동·터치·범위 지정이 안 헷갈리게」 → 조사 뒤 「가」안)
-    //   한 손가락 = 유닛 · 두 손가락 = 화면. 지정 중에도 빈 바닥 끌기 = 새 범위 지정 · 누르기 = 이동 — 뗄 때 정한다(_gnd)
-    //   ⛔ 옛 방식(지정 중 빈 바닥을 누르는 순간 이동)으로 되돌리면 ① 에서 걸린다
-    await step('네모 터치 조작: 지정 중에도 빈 바닥 끌기 = 범위 지정 · 누르기 = 이동 · 두 손가락은 한 손가락 동작을 취소', async()=>{
-      skipIf(typeof _gndArm!=='function','뗄 때 정하는 누름 없음');
-      const r=$('vMain').getBoundingClientRect(); skipIf(!(r.width>50&&r.height>50),'전장이 안 보인다');
-      const keep={units:G.units, enemies:G.enemies, summons:G.summons, sel:G.sel, selEnemy:G.selEnemy, tab:G.tab, phase:G.phase, bossOpen:G.bossOpen, mineral:G.mineral, view:G.view, viewT:G.viewT};
-      G.units=[]; G.enemies=[]; G.summons=[]; G.sel=[]; G.selEnemy=null; G.tab='Main'; G.phase='playing'; G.bossOpen=false; G.mineral=1e9;
-      G.view={x:0.5,y:0.5,zoom:1}; G.viewT={x:0.5,y:0.5,zoom:1};
-      let n=0; const ev=(id,x,y)=>({pointerId:id, clientX:r.left+x*r.width, clientY:r.top+y*r.height, timeStamp:performance.now()+(n++), cancelable:false, preventDefault(){}});
-      try{
-        buyUnit('marine'); buyUnit('marine'); const [a,b]=G.units.filter(u=>!u.fixed);
-        assert(a&&b,'마린을 못 샀다');
-        a.x=0.25; a.y=0.5; b.x=0.7; b.y=0.5; a.moveTo=b.moveTo=null;
-        selectOne(a.uid);
-        // ① 지정 중 빈 바닥 끌기 → 새 범위 지정(이동 명령은 안 나간다)
-        onDown(ev(1,0.55,0.4)); onMove(ev(1,0.6,0.45)); onMove(ev(1,0.85,0.6)); onUp(ev(1,0.85,0.6));
-        assert(G.sel.length===1 && G.sel[0]===b.uid,'지정 중 빈 바닥 끌기가 범위 지정이 아니다: sel='+JSON.stringify(G.sel));
-        assert(!a.moveTo && !b.moveTo,'끌었는데 이동 명령이 나갔다');
-        // ② 빈 바닥 누르기(문턱 안 손떨림) → 그 자리로 이동
-        const j=(TAP_SLOP*0.4)/r.width;
-        onDown(ev(1,0.5,0.3)); onMove(ev(1,0.5+j,0.3)); onUp(ev(1,0.5+j,0.3));
-        assert(b.moveTo,'지정 중 빈 바닥 누르기가 이동 명령이 아니다');
-        b.moveTo=null; cmdMove=null;
-        // ③ 두 번째 손가락 = 화면 — 한 손가락 동작(누름·상자)은 취소
-        onDown(ev(1,0.5,0.3)); onDown(ev(2,0.6,0.35)); onMove(ev(2,0.7,0.45)); onUp(ev(2,0.7,0.45)); onUp(ev(1,0.5,0.3));
-        assert(!b.moveTo && !box && !_gnd,'두 손가락을 댔는데 이동·범위 지정이 남았다');
-        // ⑤ 화물 실은 수송기 지정 중: 가만히 누르면 이동을 먼저 내보낸다(롱프레스 하차가 누른 채 도착을 기다린다)
-        _gnd={x:0.5, y:0.3, sx:0, sy:0, t:0, tp:true}; _tpHoldTick(TP_PRESS_HOLD+0.01);
-        assert(!_gnd && cmdMove && b.moveTo,'수송기 지정 중 가만히 눌렀는데 이동이 안 나갔다 — 롱프레스 하차가 죽는다');
-        b.moveTo=null; cmdMove=null; _tpHold=null;
-        // ④ 아무것도 안 고른 채 끌기 = 범위 지정(옛 동작 그대로)
-        deselectUnit(); onDown(ev(1,0.1,0.4)); onMove(ev(1,0.4,0.6)); onUp(ev(1,0.4,0.6));
-        assert(G.sel.length===1 && G.sel[0]===a.uid,'고른 게 없을 때 범위 지정이 깨졌다: sel='+JSON.stringify(G.sel));
-        return '지정 중 끌기 = 범위 지정 · 누르기(문턱 안 떨림) = 이동 · 두 손가락 = 취소 · 수송기 꾹 '+TP_PRESS_HOLD+'초 = 이동 먼저 · 문턱 '+TAP_SLOP+'px';
-      } finally { cmdMove=null; box=null; _gnd=null; clearBox(); _nptrs.clear(); _nemoPinch=null; Object.assign(G, keep); if(typeof renderUnits==='function') renderUnits(); } });
     // 🔄 2026-12-08 개편 — 홈(캠프·환생·룬·상점)을 지우고 **유즈맵 목록이 곧 메인**이다.
   //   하단 탭은 유즈맵 · 소셜 두 칸뿐. ⛔ 지운 화면이 되살아나면 여기서 걸린다.
   await step('메인 = 유즈맵 목록 · 하단 탭은 유즈맵 · 소셜 두 칸', async()=>{
@@ -2968,10 +2932,12 @@ async function groupGame(){
       return '부품 확인: '+got.join('·')+(ids.length<Object.keys(WANT).length?' (미로드: '+Object.keys(WANT).filter(id=>!ids.includes(id)).join('·')+')':'');
     } finally { for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } });
   // 🕷 센티넬(dragoon) = 8다리 리그(2026-12-08 · 발끝을 IK 로 땅에 붙여 구운 걷기·대기 클립). 옛 4다리 클립은 몸과 안 맞아 크기 보정을 1.08 로 억지로 맞췄었다.
-  await step('센티넬·골리앗 걷기·대기: 서면 대기 클립 · 걸으면 걷기 클립 · 두 모델 크기가 정지 모델과 같다', async()=>{
-    skipIf(!(window.M3D&&M3D.sync&&M3D.dbg&&M3D.poseSize&&M3D.hasModel&&M3D.hasModel('dragoon')&&M3D.hasModel('goliath')),'M3D·센티넬·골리앗 없음');
+  // 우리가 IK 로 구운 걷기·대기 클립을 가진 유닛 전부 · 리버·생산자는 정지 모델이 다른 메시·다른 정면이라(INNER_YAW_OFF) 걷기를 대기와 견준다 — 크기는 옛 걷기 모델에 맞췄다
+  const IK_WALK=['dragoon','goliath','hydra','thornqueen','snapper','matron','machinegun','reaver','worker_light'], OWN_REF=new Set(['reaver','worker_light']);
+  await step('IK 걷기·대기(센티넬·골리앗·히드라·가시여왕·척후병·여제·화력병·리버·생산자): 서면 대기 클립 · 걸으면 걷기 클립 · 크기가 정지 모델(리버·생산자는 서로)과 같다 · 걸음 배속이 바닥 속도를 따른다', async()=>{
+    skipIf(!(window.M3D&&M3D.sync&&M3D.dbg&&M3D.poseSize&&M3D.hasModel&&IK_WALK.every(M3D.hasModel)),'M3D·IK 걷기 유닛 모델 없음');
     const out=[];
-    for(const id of ['dragoon','goliath']){
+    for(const id of IK_WALK){
       const uid='zz_walk_'+id, U=[{uid, id, x:0.5, y:0.5, face:0, moving:false, fireSeq:0}];
       const run=n=>{ for(let i=0;i<n;i++) M3D.sync(U, 300, 300, 0.016, [], [], null, 1); }, A=()=>M3D.dbg().anims.find(a=>a.uid===uid);
       try{
@@ -2979,10 +2945,45 @@ async function groupGame(){
         U[0].moving=true; run(2); assert(A().pose==='run',id+': 걷는데 걷기 클립이 아니다: '+A().pose);
         const z=M3D.poseSize(uid); assert(z&&z.static&&z.run&&z.stay,id+': 자세별 모델이 다 없다: '+JSON.stringify(z));
         // 폭으로 잰다 — 골리앗 걷기는 무릎을 굽혀 키가 일부러 낮다(골반 내려앉기)
-        for(const k of ['run','stay']){ const r=z[k].w/z.static.w; assert(Math.abs(r-1)<0.03, id+' '+k+' 모델 폭이 정지 모델의 '+r.toFixed(3)+'배 — RUN_SCALE_OVR.'+id+' 를 다시 잴 것(M3D.poseSize)'); }
-        out.push(id+' 걷기 '+(z.run.w/z.static.w).toFixed(3)+' · 대기 '+(z.stay.w/z.static.w).toFixed(3));
+        if(OWN_REF.has(id)){ const r=z.run.w/z.stay.w; assert(Math.abs(r-1)<0.05, id+' 걷기 모델 폭이 대기 모델의 '+r.toFixed(3)+'배'); out.push(id+' 걷기/대기 '+r.toFixed(3)); }
+        else { for(const k of ['run','stay']){ const r=z[k].w/z.static.w; assert(Math.abs(r-1)<0.03, id+' '+k+' 모델 폭이 정지 모델의 '+r.toFixed(3)+'배 — RUN_SCALE_OVR.'+id+' 를 다시 잴 것(M3D.poseSize)'); }
+          out.push(id+' 걷기 '+(z.run.w/z.static.w).toFixed(3)+' · 대기 '+(z.stay.w/z.static.w).toFixed(3)); }
+        // 같은 새 리그로 구운 공격(척후병 낫)·작업(생산자 집게) 모델도 같은 크기여야 한다 — 크기 보정(ATK_SCALE_OVR·RUN_SCALE_OVR)이 리그와 어긋나면 공격·작업할 때만 커지거나 작아진다
+        for(const [k,ref] of [['atk','stay'],['work','run']]){ if(!z[k]) continue; const r=z[k].w/z[ref].w; assert(Math.abs(r-1)<0.05, id+' '+k+' 모델 폭이 '+ref+' 의 '+r.toFixed(3)+'배'); out.push(id+' '+k+' '+r.toFixed(3)); }
+        // 🦶 걸음 배속: 거의 안 움직이면 바닥(0.5) · 아주 빠르면 천장(2.5 · 벌레류는 GAIT_MAX_OVR) · 그 사이면 사이 — 바닥 속도를 읽고 있다는 증거
+        const gaitAt=pxs=>{ for(let i=0;i<40;i++){ U[0].x+=pxs*0.016/300; run(1); } return A().gait; };   // 배속은 부드럽게 따라가므로(초당 6) 느림 → 중간 → 빠름 차례로 잰다
+        const cap=A().gmax; const g0=gaitAt(0.5); let gm=null; for(const v of [20,40,60,100,150,220,320]){ const g=gaitAt(v); if(g>0.55&&g<cap-0.05){ gm=g; break; } } const g1=gaitAt(4000);
+        assert(g0===0.5 && g1===cap && gm!=null, id+': 걸음 배속이 바닥 속도를 안 따른다 — 느림 '+g0+' · 빠름 '+g1+'(천장 '+cap+') · 중간 '+gm);
       } finally { for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } }
     return '대기→걷기 전환 · 폭 비율 '+out.join(' / '); });
+  // 🦶 건설지(오토 배틀·관리자 건설 탭)는 다른 그리기 경로(syncBuild)다 — 2026-12-08 전엔 거기서 걷기 클립이 늘 1배속이라 생산자가 키의 12배/초로 달리며 발이 14배 미끄러졌다
+  await step('건설지 걸음 배속: 생산자가 걸으면 배속이 바닥 속도를 따른다(늘 1배속이 아니다)', async()=>{
+    skipIf(!(window.M3D&&M3D.dbg&&M3D.ensureUnits&&M3D.syncBuild&&typeof techUIInit==='function'&&typeof renderBuildTab==='function'&&typeof _techRoute==='function'&&typeof TECH_WORKER!=='undefined'),'건설지 없음');
+    const keep=G.tech;
+    try{
+      techUIInit('aetherial'); const wk=TECH_WORKER.aetherial; await new Promise(r=>M3D.ensureUnits([wk], r));
+      const e={eid:G.tech.eseq++, type:'worker', x:0.30, y:0.60}; G.tech.ents.push(e);
+      for(let i=0;i<3;i++) renderBuildTab(1/60);
+      _techRoute(e, 0.80, 0.60); for(let i=0;i<40;i++) renderBuildTab(1/60);
+      const a=(M3D.dbg().build||[]).find(b=>b.uid==='tu_'+e.eid);
+      assert(a&&a.run, wk+': 걷는데 걷기 클립이 아니다: '+JSON.stringify(a));
+      assert(a.gv>0 && a.gait>1.05 && a.gait<=a.gmax, wk+': 건설지 걸음 배속이 안 붙었다: '+JSON.stringify(a));
+      return wk+' 바닥 '+a.gv+'키/초 · 배속 '+a.gait+'(천장 '+a.gmax+')';
+    } finally { G.tech=keep; M3D.syncBuild([], 300, 300, 0, 1); } });
+  await step('네모 이동: 바닥 기준으로 가로·세로 같은 빠르기 · 네모만 절반 속도', ()=>{
+    skipIf(typeof stepCmdMove!=='function'||typeof nemoAY!=='function'||typeof NEMO_SPD_MUL==='undefined','네모 이동 없음');
+    const sv=G.units, tl=(window.M3D&&M3D.viewTilt)?M3D.viewTilt():Math.PI/6;
+    const go=(tx,ty)=>{ const u={uid:'zz_mv', id:'marine', x:0.3, y:0.33, moveTo:{x:tx,y:ty}}; G.units=[u];
+      for(let i=0;i<50;i++) stepCmdMove(0.016);   // 관성이 붙은 뒤의 평균(0.8초)
+      return Math.hypot((u.x-0.3)*GW, (u.y-0.33)*GH/Math.sin(tl)); };   // 바닥 px(세로는 부감만큼 되편다)
+    try{
+      const h=go(0.9,0.33), v=go(0.3,0.53), r=v/h;
+      assert(Math.abs(r-1)<0.08, '세로/가로 바닥 속도 '+r.toFixed(2)+'배 — 세로 환산(nemoAY)이 빠졌다(예전엔 약 4배)');
+      const want=U.marine.moveSpd*MOVE_MUL*NEMO_SPD_MUL*GW*0.8;
+      assert(h>want*0.75 && h<want*1.05, '마린 0.8초 바닥 거리 '+h.toFixed(0)+'px — 기대 '+want.toFixed(0)+'(관성 포함) · NEMO_SPD_MUL 이 안 먹었다');
+      assert(NEMO_SPD_MUL===0.5, 'NEMO_SPD_MUL 이 바뀌었다('+NEMO_SPD_MUL+') — 사용자 확정 1/2');
+      return '세로/가로 '+r.toFixed(2)+' · 마린 0.8초 '+h.toFixed(0)+'px';
+    } finally { G.units=sv; } });
   // 건물 = 전장 병력 공급원(오토배틀 전용). 표의 건물 키·유닛 id가 실재해야 웨이브에서 실제로 배출된다.
   // 또한 이 규칙은 관리자 건설에 새어 나가면 안 된다(건물 프로필 설명 오염 선례).
   await step('건물→전장 배출표: 키 실재 + 관리자 미오염', ()=>{

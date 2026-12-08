@@ -1391,7 +1391,7 @@ function unitAI(dt){ const M=Math.min(GW,GH);
       if(tgt){ const p=posAt(tgt.d,GW,GH), o=u._fofs||{dx:0,dy:0}, cl=clampInner((p.x+o.dx)/GW,(p.y+o.dy)/GH); tx=cl.x; ty=cl.y; u._chasing=true; }  // 사거리 안 적 포위 위치로 이동
       else u._chasing=false; }   // 사거리 안 적 없으면 정지(쫓아가지 않음)
     if(tx==null){ u.moving=false; continue; }
-    const dx=tx-u.x, dy=ty-u.y, d=Math.hypot(dx,dy);
+    const AY=nemoAY(), dx=tx-u.x, dy=(ty-u.y)*AY, d=Math.hypot(dx,dy);   // 🧭 바닥 기준 거리(세로를 가로 단위로 환산)
     if(d<0.006){ u.moving=false; continue; }
     let dirx=dx/d, diry=dy/d;
     // 다른 유닛 회피 조향: 밀치지 않고 옆으로 돌아감(전방 장애물은 접선으로 비킴)
@@ -1405,8 +1405,8 @@ function unitAI(dt){ const M=Math.min(GW,GH);
       }
     }
     let mx=dirx+sx, my=diry+sy; const ml=Math.hypot(mx,my)||1; mx/=ml; my/=ml;
-    const spd=(def.moveSpd||0.13)*MOVE_MUL*dt;
-    const cl=clampInner(u.x+mx*Math.min(spd,d), u.y+my*Math.min(spd,d)); u.x=cl.x; u.y=cl.y; u.moving=true;
+    const spd=(def.moveSpd||0.13)*MOVE_MUL*NEMO_SPD_MUL*dt;
+    const cl=clampInner(u.x+mx*Math.min(spd,d), u.y+my*Math.min(spd,d)/AY); u.x=cl.x; u.y=cl.y; u.moving=true;
     if(def.model3d){ const fa=Math.atan2(mx,my); u.face=Math.round(fa/(Math.PI/8))*(Math.PI/8); }
       if(AIR_FLOAT_GIDS[u.gid]) emitEngineExhaust(u, u.x*GW, u.y*GH-16, mx, my, dt); }   // 비행체: 엔진 분사
 }
@@ -1600,7 +1600,7 @@ function step(dt){
   if(G.coopBoss && !G.coopBoss.dead){ const sentB=G.units.filter(u=>u.atBoss);
     for(let i=0;i<sentB.length;i++){ const u=sentB[i];
       if(u.btx!=null){ const dx=u.btx-u.bx, dy=u.bty-u.by, d=Math.hypot(dx,dy);
-        const sp=((U[u.id]&&U[u.id].moveSpd)||0.13)*MOVE_MUL*dt;   // 메인 트랙과 동일한 유닛별 이동속도
+        const sp=((U[u.id]&&U[u.id].moveSpd)||0.13)*MOVE_MUL*NEMO_SPD_MUL*dt;   // 메인 트랙과 동일한 유닛별 이동속도
         if(d<0.008){ u.bx=u.btx; u.by=u.bty; u.btx=null; u.bMov=false; }
         else { u.bx+=dx/d*Math.min(sp,d); u.by+=dy/d*Math.min(sp,d); u.bMov=true; u.bMvx=dx/d; u.bMvy=dy/d;
           if(AIR_FLOAT_GIDS[u.gid] && G.bossOpen && BAW){ const ex=u.bx*BAW, ey=u.by*BAH-16, emx=u.bMvx, emy=u.bMvy;
