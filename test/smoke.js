@@ -1193,6 +1193,37 @@ async function groupLobby(){
         assert(m<14*0.75,'마린('+m.toFixed(1)+'px)이 옛 크기(14px)에서 안 줄었다');
         return '칸 '+c.toFixed(1)+'px · 마린 '+m.toFixed(1)+' · 드라군 '+d.toFixed(1)+' · 포탑 '+t.toFixed(1)+' · 배틀(적) '+big.toFixed(1)+' · 길 폭 '+(2*E).toFixed(1);
       } finally { GW=gw; GH=gh; } });
+    // 🔷 **네모 이펙트 축척** (2026-12-08 사용자: 「각 유닛에게서 나가는 이펙트랑 이펙트 크기가 약간씩 어긋난다」)
+    //   유닛을 줄인 만큼(M3D.nemoK) 이번 발사가 만든 이펙트를 줄인다 — 쏜 쪽은 발밑, 맞는 쪽(fxAt)은 표적을 가운데로.
+    //   실측: 골리앗 키 11.7px 인데 어깨 미사일이 45px 에서 나갔다 · 공중 적 몸 가운데 ≈14px 인데 피격이 24px 에서.
+    await step('네모 이펙트 축척: 쏜 쪽은 발밑 · 맞는 쪽은 표적을 가운데로 줄인다 · 범위 고리·탄속은 그대로', async()=>{
+      skipIf(typeof fxShrink!=='function','이펙트 축척 없음');
+      const keep={}; for(const k of ['sparks','impacts','muzzles','beams','shots','debris']){ keep[k]=G[k]; G[k]=[]; }
+      try{
+        const k=0.4, ux=100, uy=300, tp={x:100, y:300-50};   // ⚠ 표적이 어깨(46px) 바로 위 — 「가까운 쪽」으로 가르면 미사일이 안 준다(골리앗 실측)
+        const n0=fxMark();
+        G.shots.push({x:ux, y:uy-46, tx:tp.x, ty:tp.y, vx:0, vy:-240, t:0, dur:46/240, kind:'missile'});   // 쏜 쪽 직선탄
+        G.muzzles.push({x:ux+16, y:uy-28, life:1, r:13});
+        G.sparks.push({x:ux, y:uy-28, vx:0, vy:-34, life:1, smoke:true, r0:4});
+        const t0=fxMark(); G.impacts.push({x:tp.x, y:tp.y, life:1, r:46}); G.sparks.push({x:tp.x+20, y:tp.y, vx:100, vy:0, life:1, len:5}); fxAt(t0);   // 맞는 쪽
+        G.impacts.push({x:tp.x, y:tp.y, life:1, r:80, ring:true, rng:1});   // 피해 범위 고리
+        G.beams.push({x1:ux, y1:uy-18, x2:tp.x, y2:tp.y, life:1});
+        fxShrink(k, n0, ux, uy, tp.x, tp.y);
+        const s=G.shots[0], near=(a,b)=>Math.abs(a-b)<1e-6;
+        assert(near(s.y, uy-46*k),'쏜 쪽 탄이 발밑을 가운데로 안 줄었다: 높이 '+(uy-s.y).toFixed(1)+'px (기대 '+(46*k).toFixed(1)+')');
+        assert(near(Math.hypot(s.vx,s.vy),240) && near(s.dur,(s.y-tp.y)/240),'탄속이 바뀌었거나 직선탄이 표적을 다시 안 겨눴다');
+        assert(near(G.muzzles[0].y, uy-28*k) && near(G.muzzles[0].r, 13*k),'총구 섬광 자리·크기가 안 줄었다');
+        assert(near(G.sparks[0].y, uy-28*k) && near(G.sparks[0].r0, 4*k),'발사 연기가 안 줄었다');
+        assert(near(G.impacts[0].x, tp.x) && near(G.impacts[0].y, tp.y) && near(G.impacts[0].r, 46*k),'표적 폭발이 표적 자리에서 안 줄었다');
+        assert(near(G.sparks[1].x, tp.x+20*k) && near(G.sparks[1].len, 5*k),'표적 불꽃이 표적을 가운데로 안 줄었다');
+        assert(G.impacts[1].r===80,'피해 범위 고리(rng)를 줄였다 — 맞는 범위를 속인다');
+        assert(near(G.beams[0].y1, uy-18*k) && G.beams[0].y2===tp.y,'빔: 쏜 쪽 끝만 줄고 표적 끝은 그대로여야 한다');
+        const gs=G.sandbox; G.sandbox=true; try{ assert(nemoFxK({id:'goliath'})===1,'샌드박스에서도 줄인다 — 네모 본편에서만'); } finally { G.sandbox=gs; }
+        assert(/fxShrink\(_fk,_f0,ux,uy,tp\.x,tp\.y\)/.test(String(window.step)),'유닛 공격 루프(게임 step — 스모크 step 이 가려서 window.step)가 fxShrink 를 안 부른다');
+        assert(NEMO_SIZE.airHit*nemoCell(380,746)<AIR_HIT_BASE,'공중 적 피격 높이가 줄어든 적에 맞춰 안 낮아졌다');
+        const mk=(window.M3D&&M3D.nemoK)?M3D.nemoK('goliath'):null;
+        return '탄 높이 46→'+(46*k).toFixed(1)+'(k '+k+') · 공중 피격 '+AIR_HIT_BASE+'→'+(NEMO_SIZE.airHit*nemoCell(380,746)).toFixed(1)+'px'+(mk&&mk!==1?' · 골리앗 실제 k '+mk.toFixed(2):'');
+      } finally { for(const k in keep) G[k]=keep[k]; } });
     // 🔄 2026-12-08 개편 — 홈(캠프·환생·룬·상점)을 지우고 **유즈맵 목록이 곧 메인**이다.
   //   하단 탭은 유즈맵 · 소셜 두 칸뿐. ⛔ 지운 화면이 되살아나면 여기서 걸린다.
   await step('메인 = 유즈맵 목록 · 하단 탭은 유즈맵 · 소셜 두 칸', async()=>{

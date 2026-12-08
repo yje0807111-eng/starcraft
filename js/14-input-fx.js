@@ -594,6 +594,7 @@ function stepMoveTrails(dt){ if(typeof FX==='undefined'||typeof emitMoveTrail!==
 function drawFx(){ const {ctx,W,H}=setup('cvFx');  // setup이 캔버스 크기 재설정=자동 클리어
   ctx.save(); ctx.globalCompositeOperation='lighter';
   if(!fxOff()) for(const s of G.shots){ ctx.fillStyle=s.color; ctx.strokeStyle=s.color;   // 이펙트 끔: 발사체도 생략 (유닛 축소에 맞춰 ~0.82 작게)
+    const _fk=s.fk||1; if(_fk!==1){ ctx.save(); ctx.translate(s.x,s.y); ctx.scale(_fk,_fk); ctx.translate(-s.x,-s.y); }   // 🔷 네모: 쏜 유닛이 줄어든 만큼 탄도(10-engine fxShrink)
     if(s.kind==='jetmsl'){ const m2=Math.hypot(s.vx,s.vy)||1, jx=s.vx/m2, jy=s.vy/m2;
       ctx.globalAlpha=.35; ctx.strokeStyle='#9fc8ff'; ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(s.x-jx*18,s.y-jy*18); ctx.lineTo(s.x-jx*5,s.y-jy*5); ctx.stroke();   // 배기 꼬리
       ctx.globalAlpha=1; ctx.strokeStyle='#eef6ff'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(s.x-jx*5,s.y-jy*5); ctx.lineTo(s.x+jx*4,s.y+jy*4); ctx.stroke();   // 얇은 탄체
@@ -647,7 +648,8 @@ function drawFx(){ const {ctx,W,H}=setup('cvFx');  // setup이 캔버스 크기 
       ctx.globalAlpha=.85; ctx.fillStyle='#ffb23c'; ctx.fillRect(-5.5,-0.7,6.5,1.4); // 밝은 불꽃
       ctx.globalAlpha=1;   ctx.fillStyle='#fff2c0'; ctx.fillRect(-1.6,-0.8,3.6,1.6); // 흰 탄두
       ctx.restore();
-    } else { ctx.globalAlpha=1; ctx.beginPath();ctx.arc(s.x,s.y,2,0,6.28);ctx.fill(); } }
+    } else { ctx.globalAlpha=1; ctx.beginPath();ctx.arc(s.x,s.y,2,0,6.28);ctx.fill(); }
+    if(_fk!==1) ctx.restore(); }
   // 총구 섬광·포토 충전(저화질/절전 시 생략)
   if(!fxLite()){
   for(const z of G.muzzles){ const a=Math.max(0,z.life); ctx.globalAlpha=a*0.6; ctx.fillStyle=z.color;
@@ -666,16 +668,17 @@ function drawFx(){ const {ctx,W,H}=setup('cvFx');  // setup이 캔버스 크기 
     grp.cnt++; if(u._cv>=grp.cv){ grp.cv=u._cv; grp.u=u; }   // 가장 충전된 개체 기준으로 한 번만
   }
   for(const key in _phGrp){ const grp=_phGrp[key], u=grp.u, boost=Math.min(1.5, 1+0.07*(grp.cnt-1));   // 쌓일수록 살짝만 밝게(상한 1.5×)
-    const ux=u.x*W, uy=u.y*H, vis=u._cv, ch=Math.max(0,Math.min(1, 1-u.cd/u.cdMax)), mx=ux, my=uy-PHOTON_ORB_UP;
-    const cv2=0.35+0.65*ch, e2=Math.pow(cv2,1.5), R=(5+e2*13)*(1+0.12*(boost-1)), a=cv2*vis*boost;  // 부드러운 그라데이션 구슬
+    const fk=nemoFxK(u);   // 🔷 네모: 줄어든 포토 캐논의 수정 높이·크기에 맞춘다(발사 구슬과 같은 배율)
+    const ux=u.x*W, uy=u.y*H, vis=u._cv, ch=Math.max(0,Math.min(1, 1-u.cd/u.cdMax)), mx=ux, my=uy-PHOTON_ORB_UP*fk;
+    const cv2=0.35+0.65*ch, e2=Math.pow(cv2,1.5), R=(5+e2*13)*(1+0.12*(boost-1))*fk, a=cv2*vis*boost;  // 부드러운 그라데이션 구슬
     const g=ctx.createRadialGradient(mx,my,0, mx,my,R);
     g.addColorStop(0,   hexA('#dffbff', 0.5*a));   // 코어(연한 흰빛)
     g.addColorStop(0.4, hexA('#7fdcff', 0.28*a));  // 청록
     g.addColorStop(1,   hexA('#3aa8ff', 0));       // 가장자리 투명
     ctx.globalAlpha=1; ctx.fillStyle=g; ctx.beginPath();ctx.arc(mx,my,R,0,6.28);ctx.fill();
-    for(let k=0;k<7;k++){ const ang=k/7*6.28 + G.timeSec*4, rr=(1-ch)*20+6;   // 바깥에서 구슬로 빨려드는 입자(은은)
+    for(let k=0;k<7;k++){ const ang=k/7*6.28 + G.timeSec*4, rr=((1-ch)*20+6)*fk;   // 바깥에서 구슬로 빨려드는 입자(은은)
       ctx.globalAlpha=ch*0.35*vis; ctx.fillStyle='#cdf3ff';
-      ctx.beginPath();ctx.arc(mx+Math.cos(ang)*rr, my+Math.sin(ang)*rr, 1.4,0,6.28);ctx.fill(); }
+      ctx.beginPath();ctx.arc(mx+Math.cos(ang)*rr, my+Math.sin(ang)*rr, 1.4*Math.max(0.7,fk),0,6.28);ctx.fill(); }
   }
   } // /fxLite — 총구/충전 생략
   ctx.restore();

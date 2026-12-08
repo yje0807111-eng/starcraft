@@ -898,7 +898,11 @@ function dimDeadMat(mat){ if(!('emissive' in mat)) return;
 // 📏 네모 전장 크기 — 10-engine `nemoFitPx` 가 주는 목표 화면 폭(원작 비율 · 칸 단위)에 모델 폭(bases.w)을 맞추는 배율.
 //   네모 본편·관전(__nemoView)에서만 1 이 아니다 — 다른 전장(오토 배틀·샌드박스)의 크기는 SCALE 그대로다.
 function _nemoMul(id, mid, enemy){
-  if(typeof window==='undefined' || !window.__nemoView || typeof nemoFitPx!=='function') return 1;
+  if(typeof window==='undefined' || !window.__nemoView) return 1;
+  return _nemoK(id, mid, enemy); }
+// 같은 배율을 화면 판단 없이 — 엔진의 발사 이펙트가 「이 유닛이 몇 배로 줄었나」를 묻는다(M3D.nemoK · 10-engine `nemoFxK`)
+function _nemoK(id, mid, enemy){
+  if(typeof nemoFitPx!=='function') return 1;
   const px=nemoFitPx(id, enemy), b=bases[mid]; if(!px || !b || !b.w) return 1;
   return px/(b.w*(SCALE[mid]||MODEL_SCALE)); }
 function _nemoHover(){ return (typeof window!=='undefined' && window.__nemoView && typeof nemoCell==='function' && typeof GW!=='undefined' && GW) ? nemoCell(GW,GH)*NEMO_SIZE.hover : HOVER_BASE; }   // 공중 적이 뜨는 높이(px)
@@ -1179,6 +1183,7 @@ window.M3D={
   scaleOf:(id)=>(typeof SCALE!=='undefined'?(SCALE[id]||MODEL_SCALE):13),   // 모델 시각 크기(관성 크기비례용)
   footprintOf:(id)=>{ const b=bases[id]; if(!b) return null;   // 모델의 실제 표시 반경(발밑 선택 링 바깥 반지름과 동일 규격) — 사거리·간격을 '모델 전 범위' 기준으로 맞출 때 사용
     return 0.5*b.w*1.15*(RIM_RO_MUL[id]||1)*(SCALE[id]||MODEL_SCALE); },
+  nemoK:(id, mid)=>_nemoK(id, mid||id, false),   // 📏 네모: 이 유닛 모델이 옛 크기(SCALE)의 몇 배로 그려지나 — 발사 이펙트 축척(10-engine `nemoFxK`)
   centerAt:(uid)=>{ const m=models.get(uid)||buildModels.get(uid); return (m&&m.centerN)?m.centerN:null; },   // 유닛 몸 중앙 2D 좌표(메인·건설 공용) — 발이 아닌 몸통 조준·트레일 원점용
   sync(units, W, H, dt, sel, enemies, selEnemy, scaleMul, view){
     if(!ready||!W||!H) return;

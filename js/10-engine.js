@@ -158,7 +158,7 @@ const TILE_ROCK_ISO=new Image(); TILE_ROCK_ISO.src='assets/tiles/camp_rock_iso.w
  *   유닛·적의 화면 폭 = 원작 크기(BW 유닛 치수 px · 한 칸 32px) ÷ 32 × 칸 × NEMO_SIZE.mag(폰에서 읽히게 키우는 배율 하나).
  *   적은 길 폭을 못 넘는다(roadFill) · 건물은 발판 칸 수 그대로(배율 없음). 3D 는 `nemoFitPx` 를 읽어 맞춘다(90-m3d `_nemoMul`). */
 const NEMO_TRACK_TILES=26;
-const NEMO_SIZE={ mag:1.3, roadFill:0.95, padCells:2, hover:0.7 };   // 폰 가독 배율 · 적 최대 폭(길 폭 대비) · 포탑 발판 칸 수 · 공중 적이 길 위로 뜨는 높이(칸)
+const NEMO_SIZE={ mag:1.3, roadFill:0.95, padCells:2, hover:0.7, airHit:1.1 };   // 폰 가독 배율 · 적 최대 폭(길 폭 대비) · 포탑 발판 칸 수 · 공중 적이 길 위로 뜨는 높이(칸) · 공중 적 맞는 자리 = 몸 가운데 높이(칸 · AIR_HIT_OFF)
 const NEMO_SC_W={ marine:17, ghost:19, hydra:21, goliath:25, dragoon:32, archon:32,   // 내 유닛(유닛 id)
   stinger:24, hellfire:25, skyguard:38, skydancer:36, falcon:36, observer:32, seraph:40, kronos:44, venom:44, medusa:48, pelican:49, overlord:50, archangel:64, dreadnought:75 };   // 적(3D 모델 id = 원작 스커지·발키리·레이스·커세어·스카웃·옵저버·셔틀·아비터·디바우러·퀸·드랍쉽·오버로드·캐리어·배틀)
 function nemoCell(W,H){ return geom(W,H).bw/NEMO_TRACK_TILES; }
@@ -322,7 +322,39 @@ function buildFloor(W,H){ if(!tilesReady()) return false;
   return true;
 }
 const RECALL_DUR=0.95; // 몬스터 출현(아비터 리콜식) 이펙트 지속(초) — 에너지가 모였다 출현
-const AIR_HIT_OFF=24;  // 공중 유닛(부유) 피격 이펙트를 위로 올리는 보정(px)
+const AIR_HIT_BASE=24; // 공중 유닛(부유) 피격 이펙트를 위로 올리는 보정(px) — 옛 크기(SCALE) 기준
+let AIR_HIT_OFF=AIR_HIT_BASE;   // 지금 쓰는 값 — 네모 본편은 step() 이 프레임마다 칸 단위로 바꾼다(NEMO_SIZE.airHit · 줄어든 적의 몸 가운데)
+// 🔷 네모 이펙트 축척(2026-12-08) — 네모는 유닛·적을 원작 비율로 줄였다(90-m3d `_nemoMul` · 유닛마다 0.4~0.9배).
+//   발사 이펙트의 총구 높이(SHOULDER_UP 28 …)·섬광·충격 링·불꽃은 옛 크기 px 로 짜여 있어, 그대로 두면 모델 위 허공에서 터지고 너무 크다
+//   (실측: 골리앗 키 11.7px 인데 어깨 미사일이 28px 에서 · 히드라 키 12px 인데 침이 30px 에서 · 공중 적 몸 가운데 ≈14px 인데 피격이 24px 에서).
+//   함수 20개의 상수를 하나씩 고치는 대신 **이번 발사가 만든 이펙트를 그 유닛이 줄어든 비율 그대로 줄인다**(fxShrink):
+//   발사 쪽은 발밑(ux,uy)을 가운데로(FX_LOCAL px 안의 것만 · 핵 탄두처럼 멀리서 오는 것은 그대로) ·
+//   맞는 쪽(표적 자리에서 터지는 베기·폭발·불꽃)은 그 코드가 fxAt 으로 표시하고 표적(tp)을 가운데로 줄인다.
+//   ⛔ 「발밑과 표적 중 가까운 쪽」으로 짐작하지 말 것 — 길 옆에 선 골리앗은 어깨 미사일이 표적에 더 가까워 안 줄었다(실측 45→47px).
+//   ⚠ 피해 범위를 그대로 그리는 고리(핵 경고·센티넬 갓 폭발)는 `rng` 표시로 뺀다 — 줄이면 맞는 범위를 속인다.
+//   ⚠ 발사체 **속도는 안 바꾼다**(명중 시각 = 게임 수치) — 시작점만 옮기고, 직선탄은 방향·비행 시간을 다시 잰다.
+//   ⭐ 네모 본편에서만(샌드박스·오토 배틀·토벌장은 1). 배율은 3D 가 모델에 쓰는 그 값이다(M3D.nemoK) — 둘이 따로 놀 수 없다.
+const FX_LOCAL=64;
+function nemoFxOn(){ return typeof G!=='undefined' && !(G.sandbox||G.strike); }
+function nemoFxK(u){ return (nemoFxOn() && typeof window!=='undefined' && window.M3D && M3D.nemoK) ? M3D.nemoK(u.id, u.gmodel||u.id) : 1; }
+function fxMark(){ return [G.sparks.length, G.impacts.length, G.muzzles.length, G.beams.length, G.shots.length, G.debris.length]; }
+function fxAt(n0){ for(const [a,i0] of [[G.sparks,n0[0]],[G.impacts,n0[1]],[G.beams,n0[3]]]) for(let i=i0;i<a.length;i++) a[i].at=1; }   // 이 사이에 생긴 것 = 표적 쪽
+function fxShrink(k, n0, ax, ay, tx, ty){   // ax==null → 자리는 두고 크기·퍼짐만(명중 자리에서 터지는 것)
+  const L2=FX_LOCAL*FX_LOCAL;
+  const mv=(o,xk,yk)=>{ if(ax==null) return false; let cx=ax, cy=ay;
+    if(o.at){ if(tx==null) return false; cx=tx; cy=ty; }
+    else { const dx=o[xk]-ax, dy=o[yk]-ay; if(dx*dx+dy*dy>L2) return false; }
+    o[xk]=cx+(o[xk]-cx)*k; o[yk]=cy+(o[yk]-cy)*k; return true; };
+  for(let i=n0[0];i<G.sparks.length;i++){ const s=G.sparks[i]; if(s.rng) continue; mv(s,'x','y'); s.vx*=k; s.vy*=k; if(s.len) s.len*=k; if(s.r0) s.r0*=k; s.fk=k; }
+  for(let i=n0[1];i<G.impacts.length;i++){ const m=G.impacts[i]; if(m.rng) continue; mv(m,'x','y'); m.r*=k; }
+  for(let i=n0[2];i<G.muzzles.length;i++){ const z=G.muzzles[i]; mv(z,'x','y'); z.r=(z.r||4)*k; }
+  for(let i=n0[3];i<G.beams.length;i++){ const b=G.beams[i]; mv(b,'x1','y1'); if(b.at) mv(b,'x2','y2'); }   // 쏜 쪽→표적 빔은 끝점(표적)을 그대로 둔다
+  for(let i=n0[4];i<G.shots.length;i++){ const s=G.shots[i]; if(ax!=null && !mv(s,'x','y')) continue; s.fk=k;   // fk = 그릴 때 탄 크기 · 명중 때 터지는 이펙트 크기
+    if(s.launchT){ s.vx*=k; s.vy*=k; }   // 솟구치는 첫 궤적(장식)만 줄인다 — 유도 속도(spd)는 그대로
+    else if(s.eid==null && !s.vt && s.tx!=null){ const dx=s.tx-s.x, dy=s.ty-s.y, d=Math.hypot(dx,dy)||1, sp=Math.hypot(s.vx,s.vy)||1;
+      s.vx=dx/d*sp; s.vy=dy/d*sp; s.dur=d/sp; s.t=0; } }   // 직선탄: 옮긴 시작점에서 표적으로 다시 겨눈다
+  for(let i=n0[5];i<G.debris.length;i++){ const f=G.debris[i]; f.vx*=k; f.vy*=k; f.len*=k; }
+}
 const HIT_R=12;        // 유도 발사체 명중 판정 반경(px)
 const MUZZLE_FWD=22;   // 총 든 유닛 총구 위치: 유닛 중앙에서 전방(px)
 const MUZZLE_SIDE=7;   // 오른손 쪽 측면 오프셋(px)
@@ -336,6 +368,7 @@ const LAUNCHER_UP=28;  // 상단 포드 발사구 높이(px) — 포드 개구�
 const LAUNCHER_FWD=16; // 상단 포드 발사구 전방 오프셋(px)
 const PHOTON_ORB_UP=34; // 포토케논 동그란 수정(에너지 충전·발사) 높이(px) — 모델 축소에 맞춰 더 낮춰 수정에서 발사되게
 const HYDRA_MOUTH_UP=30; // 히드라 침 발사 높이(발 기준 위로, px) — 얼굴/머리 쪽에서 뱉도록
+const PSI_UP=18;        // 사이오닉(보이드) 빔·방전이 나가는 몸 가운데 높이(px) — 8 이면 발치에서 나갔다(2026-12-08 · 모델 키 ≈40 의 가운데)
 // #rrggbb + 알파 → rgba 문자열(그라데이션용)
 function hexA(h,a){ const n=parseInt(h.slice(1),16); return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`; }
 // 총구 스파크 생성(총구 위치 mx,my에서 전방 nx,ny 콘 형태로 튀는 불꽃)
@@ -505,7 +538,7 @@ function drawMain(cvId){ const {ctx,W,H}=setup(cvId||'cvMain');
   // 총구 스파크(총기 유닛: 불꽃 튐)
   for(const s of G.sparks){ const a=Math.max(0,s.life); ctx.globalAlpha=a;
     if(s.smoke){ continue; }  // 연기는 가산합성 밖에서 노멀 블렌딩으로(짙은 회색) 따로 그림
-    else if(s.flash){ ctx.fillStyle=s.color; ctx.beginPath();ctx.arc(s.x,s.y,2.4*a+0.6,0,6.28);ctx.fill(); }
+    else if(s.flash){ ctx.fillStyle=s.color; ctx.beginPath();ctx.arc(s.x,s.y,(2.4*a+0.6)*(s.fk||1),0,6.28);ctx.fill(); }   // fk = 네모 축척(fxShrink)
     else { const m=Math.hypot(s.vx,s.vy)||1, ex=s.vx/m, ey=s.vy/m; ctx.strokeStyle=s.color; ctx.lineWidth=1.5;
       ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-ex*s.len, s.y-ey*s.len);ctx.stroke(); } }
   // 사망 파편(발광 조각)
@@ -1409,6 +1442,7 @@ function techFog(ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); if(!G.tec
   if(typeof playSfx==='function') playSfx('ui_open'); techUIRender(); }
 function step(dt){
   if(G.phase!=='playing') return;
+  AIR_HIT_OFF=(nemoFxOn() && GW)? nemoCell(GW,GH)*NEMO_SIZE.airHit : AIR_HIT_BASE;   // 🔷 공중 적 맞는 높이 — 네모는 줄어든 몸 가운데(칸 단위)
   G.timeSec+=dt;   // 애니메이션용(증가 유지)
   if(fogEnabled()){ G.fog.t+=dt; if(G.fog.t>=0.1){ G.fog.t=0; fogComputeVision(); } }   // 🌫️ 시야 갱신(~10/s, 토글 켜진 맵만)
   // 라운드 타이머(카운트다운): 준비 10초 → 전투 1:00. 0초 도달 시 자동 진행.
@@ -1511,6 +1545,7 @@ function step(dt){
       for(const e of G.enemies){ if(!e.boss) continue; const p=posAt(e.d,GW,GH); const dx=p.x-ux,dy=p.y-uy,d2=dx*dx+dy*dy; if(d2<bD){ bD=d2; bE=e; bx=p.x; by=p.y; } }
       if(bE){ tgt=bE; tgtX=bx; tgtY=by; } }
     if(def.model3d && tgt && !u.moving){ const fa=Math.atan2(tgtX-ux, tgtY-uy); u.face=Math.round(fa/(Math.PI/8))*(Math.PI/8); }  // 정지 + 대상 바라봄
+    const _fk=nemoFxK(u); let _f0=(_fk!==1 && tgt)?fxMark():null;   // 🔷 네모: 이 유닛이 줄어든 만큼 이번 발사 이펙트도(fxShrink)
     if(u.gmodel==='racer'){   // 레이서: 데미지 cd와 무관하게 끊김 없는 기관총 스트림(시각)
       const canShoot = tgt && !(u.moving && u.cmd!=='attack' && u.cmd!=='focus');
       if(canShoot){ u._mgT=(u._mgT||0)-dt; if(u._mgT<=0){ u._mgT=0.032; emitRacerTracer(u,ux,uy,tgtX,tgtY-(tgt.model3d?AIR_HIT_OFF:0)); } }   // ~31발/초 시각(공중 유닛은 부유 위치로 보정)
@@ -1519,6 +1554,7 @@ function step(dt){
       const canShoot = tgt && !(u.moving && u.cmd!=='attack' && u.cmd!=='focus');
       if(canShoot){ u._mgT=(u._mgT||0)-dt; if(u._mgT<=0){ u._mgT=0.04; emitVulcanSpray(u,ux,uy,tgtX,tgtY-(tgt.model3d?AIR_HIT_OFF:0)); } }   // 양손 2발씩 ≈50발/초 집중포화
     }
+    if(_f0){ fxShrink(_fk,_f0,ux,uy,tgtX,tgtY-(tgt.model3d?AIR_HIT_OFF:0)); _f0=fxMark(); }   // 연사 스트림(레이서·발칸)까지 — 아래 본 발사는 새로 잰다
     if(u.cd>0){ u.cd-=dt*60; continue; }
     if(u.moving && u.cmd!=='attack' && u.cmd!=='focus') continue;   // 이동 중엔 공격 불가(스타식). 단 공격이동·지정공격은 이동하면서도 공격
     if(tgt){ const tp=posAt(tgt.d,GW,GH); if(tgt.model3d) tp.y-=AIR_HIT_OFF; let dmg=unitDmg(u);  // 공중 적은 부유 위치(위)로 타격
@@ -1541,6 +1577,7 @@ function step(dt){
         if(sR){ const r2=Math.pow(sR*Math.min(GW,GH),2); const sRatio=(u.gid==='skydancer_t')?0.8:SPLASH_RATIO; for(const e of G.enemies){ if(e===tgt)continue; const p=posAt(e.d,GW,GH); const ey=(e.model3d?p.y-AIR_HIT_OFF:p.y); const dx=p.x-tp.x,dy=ey-tp.y; if(dx*dx+dy*dy<=r2) hitEnemy(e,dmg*sRatio); } }   // tp가 공중 보정된 만큼 비교 위치도 보정(좁은 반경에서 어긋남 방지)
         fireAttack(u,def,ux,uy,tp);
       }
+      if(_f0) fxShrink(_fk,_f0,ux,uy,tp.x,tp.y);
       for(let k=_sb;k<G.shots.length;k++) G.shots[k].uid=u.uid;            // 이번 공격이 만든 발사체에 출처 태깅
       for(let k=_pb;k<G.pendingHits.length;k++) G.pendingHits[k].uid=u.uid;
       for(let k=_mb;k<(G.matronWaves||[]).length;k++) G.matronWaves[k].uid=u.uid;
@@ -1581,6 +1618,8 @@ function advanceFx(dt){
   for(let i=G.debris.length-1;i>=0;i--){ const f=G.debris[i]; f.x+=f.vx*dt; f.y+=f.vy*dt; f.vx*=0.94; f.vy*=0.94; f.rot+=f.spin*dt; f.life-=dt*2.2; if(f.life<=0) G.debris.splice(i,1); }
   for(let i=G.sparks.length-1;i>=0;i--){ const s=G.sparks[i]; s.x+=s.vx*dt; s.y+=s.vy*dt; const fr=s.fr||0.84; s.vx*=fr; s.vy*=fr; s.life-=dt*(s.dk||5.5); if(s.life<=0) G.sparks.splice(i,1); }
   for(let i=G.shots.length-1;i>=0;i--){ const s=G.shots[i];
+    const _hk=(s.fk && s.fk!==1)?fxMark():null;   // 🔷 네모: 줄인 탄이 터뜨리는 명중 이펙트도 같은 비율로(자리는 그대로 · 크기·퍼짐만)
+    try{
     if(s.launchT>0){ s.launchT-=dt; s.x+=s.vx*dt; s.y+=s.vy*dt; s.vx*=0.93; s.vy*=0.93; continue; }  // 분출 단계: 잠깐 직진(감속) 후 유도 시작(베놈퀸 가시)
     if(s.vt){ // 가상 목표 유도(토벌장): 고정 지점으로 곡선 유도 후 명중 연출 — 데미지 없음(보스 데미지는 별도)
       const dx=s.vt.x-s.x, dy=s.vt.y-s.y, d=Math.hypot(dx,dy)||1;
@@ -1653,8 +1692,9 @@ function advanceFx(dt){
         G.shots.splice(i,1); continue; }
     }
     if(s.kind==='missile'){ s.trailT=(s.trailT||0)-dt; if(s.trailT<=0){ s.trailT=0.05;  // 트레일 퍼프(간격 두고 — 화염방사 X)
-      const mm=Math.hypot(s.vx,s.vy)||1, bx=s.x-s.vx/mm*6, by=s.y-s.vy/mm*6;
+      const mm=Math.hypot(s.vx,s.vy)||1, bb=6*(s.fk||1), bx=s.x-s.vx/mm*bb, by=s.y-s.vy/mm*bb;
       G.sparks.push({x:bx,y:by,vx:0,vy:0,life:0.7,flash:true,color:'#ff9a4c'}); } }
+    } finally { if(_hk) fxShrink(s.fk,_hk); }
   }
 }
 
@@ -1690,6 +1730,7 @@ function fireSnapperSlash(u,def,ux,uy,tp,eid,dmg){
   G.impacts.push({x:sx,y:sy,life:1,r:13,color:'#9be05a',slash:true,ang:ang-0.5,dk:11});
   G.impacts.push({x:sx,y:sy,life:1,r:13,color:'#9be05a',slash:true,ang:ang+0.5+Math.PI,dk:11});  // 반대 방향 교차 낫
   // ── 적 타격: 교차 X 베기 + 충격 글로우/링 + 직선 자국 + 점액 분출 ──
+  const _t0=fxMark();   // 여기부터 표적 쪽(fxAt)
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:15,color:'#caff8c',slash:true,ang:ang+Math.PI*0.5,dk:9});   // 베기 한 줄
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:15,color:'#d6ff8c',slash:true,ang:ang-Math.PI*0.5,dk:9});   // 교차 베기(X)
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:24,color:'#9be05a',glow:true,dk:9});                          // 초록 베기 글로우
@@ -1703,10 +1744,11 @@ function fireSnapperSlash(u,def,ux,uy,tp,eid,dmg){
     G.sparks.push({x:tp.x,y:tp.y,vx:Math.cos(a2)*sp,vy:Math.sin(a2)*sp,life:0.32+Math.random()*0.18,len:3+Math.random()*5,color:k%3?'#d6ff7a':'#7fc23a'}); }
   for(let k=0;k<5;k++){ const a2=ang+(Math.random()-0.5)*2.2, sp=60+Math.random()*120;
     G.sparks.push({x:tp.x,y:tp.y,vx:Math.cos(a2)*sp,vy:Math.sin(a2)*sp,life:0.4,flash:true,color:'#bfff7a'}); }
+  fxAt(_t0);
 }
 // 보이드: 치도리식 압축 전기 — 바깥에서 빨려드는 스파크 + 들쭉날쭉 번개 아크(레이저 X). psi=즉발이라 시각 전용
 function fireVoidChidori(u,def,ux,uy,tp){
-  const tx=tp.x, ty=tp.y, c1='#bfe6ff', c2='#7fb8ff', core='#eaf6ff';
+  const tx=tp.x, ty=tp.y, c1='#bfe6ff', c2='#7fb8ff', core='#eaf6ff', _t0=fxMark();   // 표적 둘레(fxAt)
   // 압축: 바깥에서 중심으로 빨려드는 전기 스트릭
   for(let k=0;k<11;k++){ const a=Math.random()*6.28, r=16+Math.random()*16, sp=r*7;
     G.sparks.push({x:tx+Math.cos(a)*r,y:ty+Math.sin(a)*r,vx:-Math.cos(a)*sp,vy:-Math.sin(a)*sp,life:0.22,len:4+Math.random()*4,color:k%2?c1:c2,dk:7}); }
@@ -1719,13 +1761,16 @@ function fireVoidChidori(u,def,ux,uy,tp){
   for(let k=0;k<N;k++){ const a=k/N*6.28+Math.random()*0.6, len=11+Math.random()*13, seg=3; let px=tx,py=ty;
     for(let s=1;s<=seg;s++){ const f=s/seg, ex=tx+Math.cos(a)*len*f+(Math.random()-0.5)*8, ey=ty+Math.sin(a)*len*f+(Math.random()-0.5)*8;
       G.beams.push({x1:px,y1:py,x2:ex,y2:ey,life:0.8,color:s===seg?c2:core,w:s===seg?1:1.5}); px=ex; py=ey; } }
+  fxAt(_t0);
   // 보이드→대상 순간 방전(끊긴 번개)
-  let px=ux,py=uy-8; const seg2=4, dx=tx-px, dy=ty-py;
-  for(let s=1;s<=seg2;s++){ const f=s/seg2, ex=ux+dx*f+(Math.random()-0.5)*11, ey=(uy-8)+dy*f+(Math.random()-0.5)*11;
+  let px=ux,py=uy-PSI_UP; const seg2=4, dx=tx-px, dy=ty-py;
+  for(let s=1;s<=seg2;s++){ const f=s/seg2, ex=ux+dx*f+(Math.random()-0.5)*11, ey=(uy-PSI_UP)+dy*f+(Math.random()-0.5)*11;
     G.beams.push({x1:px,y1:py,x2:ex,y2:ey,life:0.55,color:core,w:1.4}); px=ex; py=ey; }
   // 사방 튀는 전기 스파크
+  { const _t1=fxMark();
   for(let k=0;k<6;k++){ const a=Math.random()*6.28, sp=80+Math.random()*120;
     G.sparks.push({x:tx,y:ty,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:0.28,flash:true,color:core}); }
+  fxAt(_t1); }
 }
 // 리퍼: 양손에서 가시가 투두둑 3연타로 발사 — 각 가시 dmg/3, 약간의 시차로 3타 명중
 function fireReaperSpikes(u,def,ux,uy,tp,eid,dmg){
@@ -1791,12 +1836,12 @@ function sentinelGodBlast(x,y,sh,excl){   // 대광역 폭발 + 감전: 반경 �
     o.stunT=Math.max(o.stunT||0, o.boss?0.5:SGOD_STUN);   // 감전 정지(보스 단축)
     G.sparks.push({x:q.x,y:qy,vx:0,vy:0,life:0.25,flash:true,color:'#d8c4ff'}); }
   // 폭발 비주얼: 보랏빛 전기 폭발 — 글로우 + 링 + 지직 전기 가닥
-  G.impacts.push({x:x,y:y,life:1,r:R*0.95,color:c,glow:true,dk:5});
-  G.impacts.push({x:x,y:y,life:1,r:R*0.5,color:'#eadcff',glow:true,dk:6});
-  G.impacts.push({x:x,y:y,life:1,r:R,color:'#d8c4ff',ring:true,dk:7});
+  G.impacts.push({x:x,y:y,life:1,r:R*0.95,color:c,glow:true,dk:5,rng:1});   // rng = 피해 범위 그대로(네모 축척에서 뺀다)
+  G.impacts.push({x:x,y:y,life:1,r:R*0.5,color:'#eadcff',glow:true,dk:6,rng:1});
+  G.impacts.push({x:x,y:y,life:1,r:R,color:'#d8c4ff',ring:true,dk:7,rng:1});
   G.impacts.push({x:x,y:y,life:1,r:7,color:'#fff',dk:9});
   for(let k=0;k<10;k++){ const a=k/10*6.28+Math.random()*0.5, rr=R*(0.3+Math.random()*0.65);   // 지직 전기 가닥(방사)
-    G.sparks.push({x:x+Math.cos(a)*rr,y:y+Math.sin(a)*rr,vx:Math.cos(a)*60,vy:Math.sin(a)*60,life:0.2+Math.random()*0.15,len:4+Math.random()*5,color:k%2?c:'#eadcff'}); }
+    G.sparks.push({x:x+Math.cos(a)*rr,y:y+Math.sin(a)*rr,vx:Math.cos(a)*60,vy:Math.sin(a)*60,life:0.2+Math.random()*0.15,len:4+Math.random()*5,color:k%2?c:'#eadcff',rng:1}); }
   if(typeof playSfxT==='function') playSfxT('attack_dragoon',220);
 }
 function fireSentinelOrb(u,def,ux,uy,tp,eid,dmg){
@@ -1822,12 +1867,13 @@ function fireVulcanSpray(u,def,ux,uy,tp,eid,dmg){
   for(const e of G.enemies){ const p=posAt(e.d,GW,GH); const ay=(e.model3d?p.y-AIR_HIT_OFF:p.y);
     const ex=p.x-ux, ey=ay-uy, ed=Math.hypot(ex,ey)||1;
     if(ed>range || (ex/ed)*nx+(ey/ed)*ny<coneCos) continue;
-    hitEnemy(e, dmg);
+    hitEnemy(e, dmg); const _t0=fxMark();
     // 피격 화염 버스트(주황 글로우 + 흰 코어 + 불티)
     G.impacts.push({x:p.x,y:ay,life:1,r:7,color:'#ff8a3c',glow:true,dk:12});
     G.impacts.push({x:p.x,y:ay,life:1,r:3.2,color:'#fff2c0',dk:13});
     for(let q=0;q<3;q++){ const a2=Math.atan2(-ny,-nx)+(Math.random()-0.5)*1.5, sp=90+Math.random()*90;
       G.sparks.push({x:p.x,y:ay,vx:Math.cos(a2)*sp,vy:Math.sin(a2)*sp,life:0.2,flash:true,color:q%2?'#ffae4d':'#ff6a2c'}); }
+    fxAt(_t0);   // 표적 쪽(이 적 자리) — 원뿔 안 적 여럿이 각자 터지므로 tp 를 가운데로 조금 모인다(근거리라 몇 px)
   }
 }
 // 발칸 연속 스프레이(시각) — 양손 총구 2개에서 목표로 집중포화(난사 X). 데미지 cd와 무관하게 매 프레임
@@ -1863,11 +1909,13 @@ function fireSkydancerBeam(u,def,ux,uy,tp){
   G.impacts.push({x:cx,y:cy,life:1,r:10,color:'#4f9bff',glow:true,dk:13});   // 모임 글로우
   G.impacts.push({x:cx,y:cy,life:1,r:4.5,color:'#dff0ff',dk:14});            // 코어
   // ② 적 몸: 에너지가 사방에서 모여들어 피격(무선 — 중간 비행 없음)
+  const _t0=fxMark();
   for(let k=0;k<9;k++){ const a=Math.random()*6.28, r=12+Math.random()*12, sp=r*7;
     G.sparks.push({x:tp.x+Math.cos(a)*r,y:tp.y+Math.sin(a)*r,vx:-Math.cos(a)*sp,vy:-Math.sin(a)*sp,life:0.2,len:3+Math.random()*3,color:k%2?'#5fa8ff':'#bfe0ff',dk:7}); }
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:15,color:'#7fc0ff',ring:true,dk:11});   // 충격 링
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:9,color:'#5fa8ff',glow:true,dk:10});    // 에너지 글로우
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:4,color:'#eaf6ff',dk:12});             // 코어 섬광
+  fxAt(_t0);
 }
 // ── 매트론(초월): 가시 연쇄 — 한 대상을 친 뒤 주변 적을 타고 가시가 자라며 퍼짐 ──
 const MATRON_SLOW_T=1.5, MATRON_SLOW_MUL=0.5;   // 슬로우 지속(초)·이동배율
@@ -1879,9 +1927,11 @@ function matronSwing(ux,uy,ang){   // 팔 휘두름 — 초록 크레센트 슬�
     G.sparks.push({x:ux,y:uy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:0.2,len:3+Math.random()*3,color:k%2?'#d6ff7a':'#7fc23a'}); }
 }
 function matronSlashHit(x,y,ang){   // 적 피격 — 교차 슬래시 + 슬로우 표시 링(청록)
+  const _t0=fxMark();
   G.impacts.push({x:x,y:y,life:1,r:13,color:'#9be05a',slash:true,ang:ang+0.8,dk:9});
   G.impacts.push({x:x,y:y,life:1,r:13,color:'#caff8c',slash:true,ang:ang-0.8,dk:9});
   G.impacts.push({x:x,y:y,life:1,r:11,color:'#6fe0c0',ring:true,dk:11});   // 슬로우 링
+  fxAt(_t0);
 }
 // ── 레인저 갓: 사거리 내 최대 5마리 겨냥 5발 저격(대상<5면 남는 탄을 가까운 대상에 분배, 1마리면 5발 집중) ──
 // 스트라이더 갓: 어깨 포드에서 미사일 6발을 쏘아 올려 시간차로 낙하 폭격(최대 6표적 라운드로빈, 1마리면 6발 집중)
@@ -1973,7 +2023,7 @@ function fireDetonateNuke(u,def,ux,uy,tp,eid,dmg){
   G.muzzles.push({x:ux,y:uy-10,life:1,color:'#ffd2d2',r:6});                       // 발사 신호
   G.sparks.push({x:ux,y:uy-12,vx:0,vy:-220,life:0.25,len:9,color:'#ffb4b4'});
   const wd=1/NUKE_FALL*0.95;                                                       // 경고 데칼(낙하 시간 동안 유지) — 피해 반경, 바닥 타원
-  G.impacts.push({x:tp.x,y:tp.y,life:1,r:R,color:'#ff5c5c',ring:true,ell:true,dk:wd});
+  G.impacts.push({x:tp.x,y:tp.y,life:1,r:R,color:'#ff5c5c',ring:true,ell:true,dk:wd,rng:1});   // rng = 피해 범위 그대로(네모 축척에서 뺀다)
   const MNF=MN*0.52, fy=tp.y-MNF, spd=MNF/NUKE_FALL;
   G.shots.push({x:tp.x,y:fy,tx:tp.x,ty:tp.y,vx:0,vy:spd,t:0,dur:NUKE_FALL,kind:'nukefall',color:'#ffe2c0',spd:spd,
     nDmg:(G._baFire?0:dmg), nR:R});   // 토벌장은 연출만(보스 데미지는 파견 루프가 적용)
@@ -2031,12 +2081,14 @@ function fireBladeSlash(u,def,ux,uy,tp,eid,dmg){
   for(let k=0;k<6;k++){ const aa=ang-0.7+(k/6)*1.7, rr=18;   // 휘두름 궤적 스파크
     G.sparks.push({x:ux+Math.cos(aa)*rr,y:cy+Math.sin(aa)*rr,vx:Math.cos(aa+1.3)*110,vy:Math.sin(aa+1.3)*110,life:0.16,flash:true,color:k%2?core:c}); }
   // ── 타겟 타격 이팩트(직선·베기 X) — 섬광 + 발광 + 충격 링 + 사방 파편 ──
+  const _t0=fxMark();
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:17,color:c,glow:true,dk:9});
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:11,color:core,glow:true,dk:11});
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:14,color:c,ring:true,dk:12});
   G.impacts.push({x:tp.x,y:tp.y,life:1,r:5,color:core,dk:12});
   for(let k=0;k<11;k++){ const a2=Math.random()*6.28, sp=100+Math.random()*130;   // 사방 파편(타격 버스트)
     G.sparks.push({x:tp.x,y:tp.y,vx:Math.cos(a2)*sp,vy:Math.sin(a2)*sp,life:0.2+Math.random()*0.1,flash:true,color:k%2?core:c}); }
+  fxAt(_t0);
 }
 // 베놈퀸: 등에서 가시가 사방으로 분출 → 사거리 내 모든 적에게 몹당 일정 수량 유도(유도탄). 각 적 = 풀 데미지
 function fireThornQueen(u,def,ux,uy,tp,eid,dmg){
@@ -2144,7 +2196,7 @@ if(u.id==='dragoon' && u.gmodel!=='blade'){ fireSentinelOrb(u,def,ux,uy,tp,eid,d
       else G.muzzles.push({x:mx,y:my,life:1,color:c});
     }
   }
-  else if(def.atk!=='spike'){ G.muzzles.push({x:ux,y:uy,life:1,color:c}); }  // 히드라(침)는 발밑 둥근 머즐 없음 — 얼굴쪽 분사로 대체
+  else if(def.atk!=='spike'){ G.muzzles.push({x:ux,y:uy-(def.atk==='psi'?PSI_UP:0),life:1,color:c}); }  // 히드라(침)는 발밑 둥근 머즐 없음 — 얼굴쪽 분사로 대체 · 사이오닉(보이드)은 빔이 나가는 몸 가운데에서
   switch(def.atk){
     case 'rifle': { // 저격: 빠른 긴 트레이서 탄(총구 끝에서)
       const md=Math.hypot(tp.x-mx,tp.y-my)||1;
@@ -2180,7 +2232,8 @@ if(u.id==='dragoon' && u.gmodel!=='blade'){ fireSentinelOrb(u,def,ux,uy,tp,eid,d
     case 'psi': { // 사이오닉(스타 아칸): 은은한 그라데이션 폭발 + 미세 전기 크래클(선 느낌 최소화)
       const pc='#7fe3ff', pc2='#cfeaff';   // 청록/연한 흰빛(모델 오라색과 일치)
       // 본체→타겟 가는 글로우 연결(은은하게 1겹만)
-      G.beams.push({x1:ux,y1:uy-8,x2:tp.x,y2:tp.y,life:0.7,color:pc,w:1.6});
+      G.beams.push({x1:ux,y1:uy-PSI_UP,x2:tp.x,y2:tp.y,life:0.7,color:pc,w:1.6});
+      const _t0=fxMark();   // 여기부터 표적 쪽(fxAt)
       // 타격: 소프트 그라데이션 폭발(링 대신 부드러운 발광 — 중심 밝고 가장자리 자연 페이드)
       G.impacts.push({x:tp.x,y:tp.y,life:1,r:46,color:pc,glow:true});
       G.impacts.push({x:tp.x,y:tp.y,life:1,r:26,color:pc2,glow:true});
@@ -2190,7 +2243,7 @@ if(u.id==='dragoon' && u.gmodel!=='blade'){ fireSentinelOrb(u,def,ux,uy,tp,eid,d
         const jx=(tp.x+ex)/2+(Math.random()-0.5)*8, jy=(tp.y+ey)/2+(Math.random()-0.5)*8;
         G.beams.push({x1:tp.x,y1:tp.y,x2:jx,y2:jy,life:0.55,color:pc2,w:1});
         G.beams.push({x1:jx,y1:jy,x2:ex,y2:ey,life:0.55,color:pc2,w:1}); }
-      break; }
+      fxAt(_t0); break; }
     default:
       G.beams.push({x1:ux,y1:uy,x2:tp.x,y2:tp.y,life:1,color:c,w:2,hero:u.hero});
   }
