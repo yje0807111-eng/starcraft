@@ -25,7 +25,7 @@ const MODELS={ marine:'marine.glb', goliath:'goliath.glb', ghost:'ghost.glb', ar
 const CLOAK_MODELS={ observer:true };  // 클로킹(반투명) 적용 모델만(옵저버). 오버로드 등은 불투명
 const AURA_UNITS={ archon:true };      // 공중 부유 + 에너지 오라(아칸 — 사이오닉 에너지 생명체)
 const AURA_LIFT=0.14;                  // 부유 기본 높이(모델높이 비율) — 아주 약간 떠 있음
-const AURA_COL1=0x5fd8ff, AURA_COL2=0xb070ff;  // 오라 색(청록 외피 + 보라 코어)
+const AURA_COL1=0x6fd0ff, AURA_COL2=0x8a9cff;  // 오라 색(하늘색 ↔ 청보라 · 옛 보라 0xb070ff 는 푸른 팀 색 사이에서 혼자 튀었다 · 2026-12-08)
 const HOVER_AMP=0.13;     // 공중 유닛 상하 부유 진폭(모델높이 비율) — 크게(둥실)
 // 공중 유닛 멤버십 = FXLAB_AIR(단일 출처)에서 생성. 더 이상 수동 동기화 안 함(값 미사용, 존재 여부만). window 미가용 시 폴백 목록.
 const AIR_FLOAT=(function(){ const o={}; const s=(typeof window!=='undefined'&&window.FXLAB_AIR);
@@ -54,7 +54,7 @@ const INNER_YAW_OFF={larva:Math.PI*1.5};   // 대기(inner) 모델 내장 정면
 //   ⓑ 이동 모델 자체가 없는 정적 유닛인데 같은 이유로 검게 뜨는 유닛(venom·stinger) — 검정 부위 색 복원
 const IDLE_GLOW=new Set(['hydra','thornqueen','worker_swarm','broodling','ultralisk','venom','stinger','medusa',
   'dragoon','archon','blade','worker_light','dark_templar','high_templar','larva']);   // 에테리얼: 이동 모델엔 발광맵이 있으나 대기 모델엔 없어 색이 갈리는 유닛들
-const IDLE_GLOW_INT=0.45;   // 대기 발광 강도(이동 모델은 0.6이나 전체 베이스맵을 쓰므로 약간 낮춰 통일)
+const IDLE_GLOW_INT=0.6;    // 대기 발광 강도(옛 0.45 · 1차 0.32 는 몸체가 회색으로 죽었다) — 제 텍스처 색을 더해 그늘진 금속 몸체의 색을 살린다(흰빛이 아니라 제 색이다)
 const IDLE_GLOW_INT_OVR={venom:0.95, stinger:0.8, thornqueen:0.95, medusa:0.8};   // 개별 상향: 검정이 짙거나 더 밝게 요청된 유닛
 const ATK_SCALE_OVR={ snapper:1.12 };   // 공격 모델 크기 보정(스내퍼: 공격 시 작아지지 않게 평상시 크기로)
 // 유닛별 총 부착 설정(길이/손위치/회전) — 모델마다 손 위치가 달라 개별 지정
@@ -67,7 +67,7 @@ const GUN_RECOIL=0.22;    // 발사 시 총 뒤로 킥(모델 단위)
 const RELOAD_DIP=0.5;     // 장전 시 총 내리는 양(모델 단위)
 const RELOAD_TILT=0.9;    // 장전 시 총구 아래로 기울이는 각(라디안)
 const RELOAD_WIN=0.2;     // 장전(총 내림) 구간 폭 — 작을수록 들고 조준하는 시간이 김
-const SCALE={ marine:12, goliath:16, ghost:12, archon:18, dragoon:14, hydra:14, observer:13, overlord:22, turret:25, photon:25, acad:19, arm:19, forge:19, evo:19, pointlab:19, temple_main:105, temple_stone:55, temple_neutral:30, citizen:13,
+const SCALE={ marine:12, goliath:16, ghost:12, archon:18, dragoon:14, hydra:14, observer:13, overlord:22, turret:21, photon:21, acad:19, arm:19, forge:19, evo:19, pointlab:19, temple_main:105, temple_stone:55, temple_neutral:30, citizen:13,
   hellfire:17, pelican:18, dreadnought:22, kronos:20, seraph:16, archangel:22, falcon:16, stinger:10, venom:17, medusa:18,   // 적 공중 유닛(초기값 — 보면서 조정). stinger(스커지)=약간 작게
   wyvern:16, aegis:18, behemoth:20,   // 개인보스 모델(초기값 — bossScale 2배 적용됨)
   racer:20, tank:22, blade:18, thornqueen:20, skyguard:17, skydancer:17, worker_human:13, worker_light:11, worker_swarm:8.8,
@@ -83,7 +83,27 @@ const PLAYER_MODELS=new Set(['marine','ghost','goliath','dragoon','hydra','archo
 const RING_OP=0.9;        // 선택 링 불투명도
       // 모델 색 틴트 강도(0=원본, 1=완전 색칠) — 진한 색은 발광이 아닌 이 값으로(단단하게)
       // 플레이어색 발광(은은하게 — 마린/고스트처럼 부드러운 빛)
-const RIM_INT=1.5;        // 플레이어색 외곽 림 강도(은은) — 작아도 실루엣이 플레이어색으로
+/* 🌗 **유닛·건물의 톤 — 한 표** (2026-12-08 사용자: 「색·테두리·발광도 스타크래프트 유닛·건물처럼 — 지금은 눈이 너무 밝고 반짝반짝해서 눈 아프다」)
+ *   원작 유닛은 **중간 명도 · 낮은 대비 · 발광 없음**이고 팀 색은 작은 부위에만 진하게 앉는다. 우리 화면이 「반짝」였던 원인은 넷이었다:
+ *     ① 노출 1.25 + 주광 2.05 → 밝은 면이 흰색으로 뜬다   ② 반사(IBL) 0.55 → 금속 모서리마다 흰 하이라이트
+ *     ③ 플레이어색 림 1.5(발광으로 더한다) → 실루엣 전체가 빛나는 테   ④ 보이드의 에너지 오라(가산 합성 광구)
+ *   실측(네모 전장 · 유닛 픽셀만 · `node scripts/nemo-board-shot.mjs` + M3D_SUB): 평균 밝기 113 → **92** · 상위 5% 186 → 169 · 번쩍(밝기 200↑) 2.6% → **0.4%** · 채도는 그대로(0.32 → 0.33).
+ *   세 단계를 찍어 견줬다(`docs/mock/unit-tone-compare.png` 왼쪽부터 옛 값 · 약 · **중(지금)** · 강). 강(노출 0.9 · 주광 1.5 · 림 0.25 · 반사 0.2)은 평균 75 로 어두운 바닥에 묻히기 시작한다.
+ *   ⛔ 옛 값(노출 1.25 · 주광 2.05 · 림 1.5 · 반사 0.55)으로 되돌리지 말 것(스모크가 상한을 잰다) · ⚠ 값은 전 화면(캠프·건설지·전장) 공통이다 — 화면마다 따로 두지 말 것.
+ *   ⚠ **안 잰 것**: 실기기 화면 · 스웜·에테리얼 유닛 전체(네모의 여섯 종만 봤다).
+ *   🎨 **2차 — 색과 구분을 되살렸다**(같은 날 사용자: 「차분해지긴 했는데 색이 너무 죽고 배경이랑 하나가 된 느낌 — 구분이 잘 안 돼」):
+ *     1차(노출 1.0 · 주광 1.75 · 림 0.5 · 발광 0.32 · 팀색 채도 1.12)는 **번쩍임과 색을 한꺼번에 내렸다**. 둘은 다른 손잡이다 —
+ *       번쩍임 = 반사(TONE_ENV) · 보이드 오라(AURA_K)     ← 낮게 둔다
+ *       색·구분 = 팀색 채도(TINT_SGAIN) · 색 림(RIM_INT · 순수 플레이어색) · 대기 발광(IDLE_GLOW_INT = 제 텍스처 색을 더한다) · 노출 ← 되올린다
+ *     특히 채도 1.12 는 아래 TINT_SGAIN 주석이 이미 경고한 값이다(ACES 가 채도를 깎는다 — 1.00 이면 탁하다).
+ *     실측(같은 자 · 차이 40↑ 픽셀): 옛 값 밝기 108 · 번쩍 2.2% · 진한 색 픽셀 22% · 바닥과 색차 99 / 1차 79 · 0.2% · 17% · 77 / **지금 88 · 0.5% · 27% · 86**.
+ *     (옛 값의 색차 99 에는 커다란 보라 광구가 들어 있다 — 유닛 몸만의 값이 아니다.)
+ *   ⛔ 1차 값으로 되돌리지 말 것 — 「평균 채도」는 그대로였는데(0.32 → 0.33) 눈에는 회청색으로 죽어 보였다: **평균 채도로 색을 재지 말 것**(진한 색 픽셀 비율·바닥과의 색차로 잰다 · scratch 측정 스크립트가 아니라 사진을 볼 것). */
+const TONE_EXPOSURE=1.15; // 톤매핑 노출(옛 1.25 · 1차 1.0 은 바닥에 묻혔다)
+const TONE_KEY=1.9;       // 주광 세기(옛 2.05 · 1차 1.75) — 오른쪽 위에서 온다
+const TONE_ENV=0.38;      // 반사(IBL) 세기(옛 0.55) — 번쩍임의 주범. 낮출수록 금속의 흰 하이라이트가 준다(⛔ 0.4 위로 올리지 말 것)
+const AURA_K=0.5;         // 보이드 에너지 오라(광구·헤일로)의 세기 배수(옛 1) — 가산 합성이라 조금만 세도 광구가 화면에서 제일 밝다
+const RIM_INT=1.2;        // 플레이어색 외곽 림 강도(옛 1.5 · 1차 0.5) — 색 테두리가 유닛을 바닥에서 떼어 낸다. 림은 순수 플레이어색(RIM_WHITE 0)이라 흰 번쩍임이 아니다
 const RIM_POW=3.0;        // 림 폭(클수록 얇게) — 최대한 얇게(본체 색을 안 가리도록)
 const RIM_WHITE=0.0;      // 림 색을 흰색 쪽으로 섞는 정도(0=순수 플레이어색 → 색 선명하게 드러남)
 const RIM_MUL={aegis:1.8};  // 유닛별 림 강도 배율 — 원반형 등 평평한 유닛은 프레넬 림이 약해 개별 부스트(얇아도 보이게)
@@ -98,20 +118,18 @@ const BEACON_RIM=new THREE.Color(0xff3b3b);   // 비콘 테두리(빨강 림) �
 const beaconRimIntU={value:0.15};
 const MODEL_SCALE=13;     // 기본 스케일(미지정 유닛) — 보드 축소(INSET 0.245)에 맞춰 추가 ~0.85 축소
 const Y_DROP=2;           // 점 기준 수직 보정(px)
-const VIEW_TILT=0.65;     // 카메라 부감(작게=서 있게 보임, 0=정면). 모델은 세워두고 이 각도만큼만 기울여 내려다봄.
-//   🚨 **0.65 로 되돌렸다**(2026-09-13). 1.22(70°) → 0.96(55°) 로 올려 봤다가 전부 물렸다 —
-//   실기기에서 70° 는 **지붕만 보여** 본부가 납작한 원반으로 읽힌다.
-//   ⭐ 기준은 **스타크래프트1 ≈ 30°**(사령부 원형 지붕이 세로/가로 ≈0.5 로 눌린 타원 = asin .5).
-//     **원래 값 0.65(37°)가 이미 그 자리였다** — 올릴 이유가 없었다.
+const VIEW_TILT=Math.asin(0.5);   // 카메라 부감 = **30°**(작게=서 있게 보임, 0=정면). 모델은 세워두고 이 각도만큼만 기울여 내려다봄.
+//   🔷 **2026-12-08 — 0.65(37°) → asin(1/2)(30°)** (사용자: 「이 구역에도 건물·유닛 각도 맞춰진 거 맞지?」 → 「다 맞춰줘」).
+//     바닥이 어디서나 **2:1 마름모 타일**이 됐다(캠프 · 건설지 · 오토 배틀 전장 · 네모 판). 2:1 마름모 = 정사각 타일을 부감 30° 로 본 모양이므로
+//     그 위 물건도 30° 라야 바닥에 앉는다. 캠프·건설지는 훅(`m3dBuildView`)으로 먼저 30° 가 됐는데 **전장(sync) 경로는 훅을 안 지나** 37° 로 남아 있었다
+//     — 네모 유닛·포탑, 오토 배틀 유닛·신전이 바닥보다 7° 더 누워 있었다. 화면마다 훅을 더 다는 대신 **공용 값 자체를 옮겼다**(전부 같은 값이라 훅 tilt 와 겹친다).
+//     ⛔ 0.65 로 되돌리지 말 것 — 전장만 다시 어긋난다(스모크가 `M3D.viewTilt()` 를 훅 값과 견준다) · 전/후 사진 `docs/mock/field-*-compare.png`.
+//   📜 이력: 1.22(70°) → 0.96(55°) 로 올려 봤다가 전부 물렸다(2026-09-13) — 실기기에서 70° 는 **지붕만 보여** 본부가 납작한 원반으로 읽힌다.
+//   ⭐ 기준은 **스타크래프트1 ≈ 30°**(사령부 원형 지붕이 세로/가로 ≈0.5 로 눌린 타원 = asin .5) — 지금 값이 정확히 그것이다.
 //   ⛔⛔ **컨셉 그림의 각도 숫자를 이 상수에 옮기지 말 것** — 이미지 모델의 「70도」는 실제 기하
 //     70° 가 아니다. 그림은 방향만 정하고 값은 **실기기 화면**으로 정한다(ART.md §19-3-2).
-//   ⚠ 숫자보다 더 위에서 본 것처럼 읽힌다 — **바닥이 90°(원근 없음)라 깊이 단서가 없어서**다.
-//     스타1 도 바닥은 정사각 타일이고 깊이는 **절벽의 대각선**이 만든다(사용자 관찰 2026-09-13).
-//   바닥·격자가 화면에 나란한
-//   정사각형 = **90° 정수직**인데 그 위 물건만 37° 로 누워 있어 어긋나 있었다. 물건을 바닥에 맞춘 것이다.
-//   ⛔ 반대로 바닥을 마름모 아이소메트릭으로 돌리지 말 것 — 격자가 곧 화면 좌표라 배치·길찾기·지형층·안개가 전부 걸린다.
-//   ⭐ 아래 넷은 이 값에서 **파생**되므로 저절로 따라온다: 선택 링 `_ringQ` · 발밑 그림자 `_SH_COS` ·
-//     초상 카메라 `BI_TILT` · 공중 부양 보정 `airLiftPx`. ⛔ 따로 맞추지 말 것(두 번 적용된다).
+//   ⭐ 아래 다섯은 이 값에서 **파생**되므로 저절로 따라온다: 선택 링 `_ringQ` · 발밑 그림자 `_SH_COS` ·
+//     초상 카메라 `BI_TILT` · 공중 부양 보정 `airLiftPx` · 스프라이트 굽기 `SPRITE_TILT`. ⛔ 따로 맞추지 말 것(두 번 적용된다).
 const ROT_OFFSET=0;       // 모델 정면(+Z 가정)과 실제 forward 차이 보정(yaw, 필요시 조정)
 const MODEL_YAW_OFF={ forge:Math.PI, turret:Math.PI/2, racer:Math.PI/2, tank:Math.PI/2, skyguard:Math.PI/2, skydancer:Math.PI/2,
   falcon:Math.PI/2, pelican:Math.PI/2, kronos:Math.PI/2 };  // 모델별 yaw 보정. 터렛/레이서/브레이커 +90°. falcon·pelican·kronos(아비터, 신규 방향성 기체): 동체 수직이라 옆으로 진행 → +90° 회전 보정
@@ -334,7 +352,7 @@ function addGameLights(sc){
   //     한 화면에 광원이 둘 있는 것처럼 보인다.
   //   ⭐ 환경광을 낮출수록 그늘이 깊어진다 — 1.25 → 0.95 (「건물이 더 그늘졌으면」 요청).
   sc.add(new THREE.AmbientLight(0xffffff,0.95));
-  const d1=new THREE.DirectionalLight(0xffffff,2.05); d1.position.set(0.6,1,0.85); sc.add(d1);
+  const d1=new THREE.DirectionalLight(0xffffff,TONE_KEY); d1.position.set(0.6,1,0.85); sc.add(d1);
   // ⚠ 반대편 보강광이 세면 그늘이 도로 채워진다 — 0.7 → 0.45 로 낮춰 왼쪽 아래를 남긴다.
   const d2=new THREE.DirectionalLight(0xbfe0ff,0.45); d2.position.set(-0.6,0.3,-0.5); sc.add(d2);
   const d3=new THREE.DirectionalLight(0xffffff,0.6); d3.position.set(0,0.4,-1); sc.add(d3); // 정면 보강광
@@ -343,7 +361,7 @@ function init(){
   const cv=document.getElementById('cvMarine'); if(!cv) return;
   renderer=new THREE.WebGLRenderer({canvas:cv, alpha:true, antialias:true});
   renderer.setPixelRatio(m3dPR(1)); renderer.setClearColor(0x000000,0);
-  renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.25;   // 필름 톤매핑 — 워시아웃 줄이고 입체감·하이라이트↑
+  renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=TONE_EXPOSURE;   // 필름 톤매핑 — 워시아웃 줄이고 입체감·하이라이트↑
   scene=new THREE.Scene();
   // 환경광(IBL): RoomEnvironment 기반 부드러운 반사 → 금속·플라스틱 재질이 평면적으로 안 보이게(품질 핵심)
   try{ const _pmrem=new THREE.PMREMGenerator(renderer); scene.environment=_pmrem.fromScene(new RoomEnvironment(renderer),0.04).texture; }catch(_){ }
@@ -441,7 +459,7 @@ function attachGun(anim, id){
 //   1.35로 미리 올려 두면 톤매핑 후 팔레트 색 그대로 복원된다 — 실측 액센트 채도:
 //   1.00 → 0.40(탁함) · 1.35 → 0.62(파랑0.64 빨강0.81 노랑0.83 주황0.91) · 1.70 → 0.76(과함)
 //   갈색 0.39·흰색 0.19는 배율을 곱해도 낮게 남아 "탁한 갈색·무채색 흰색" 성격이 유지된다
-const TINT_SGAIN=1.35;   // 전체가 연해 보이는 조절은 채도가 아니라 아래 액센트 마스크 면적으로 한다
+const TINT_SGAIN=1.5;   /* 옛 1.35 · 1차 1.12 는 위 실측대로 탁했다(사용자: 「색이 너무 죽었다」) · 1.70 은 과함 */   // 전체가 연해 보이는 조절은 채도가 아니라 아래 액센트 마스크 면적으로 한다
 const TINT_VREF=0.58;    // 명도 배율의 기준 L(이 밝기면 배율 1.0)
 // 채도 완화 — 쨍한 색만 조금 낮추고, 원래 탁한 색(갈색·흰색)은 건드리지 않는다.
 //   갈색은 "낮은 채도"가 정체성이라 같이 낮추면 회색이 되어 다른 색과 구분이 사라진다.
@@ -450,10 +468,18 @@ const TINT_SOFT_LO=0.45; // 이 채도 이하는 완화 0%(갈색 0.42·흰색 0
 const TINT_SOFT_HI=0.65; // 이 채도 이상은 완화 100%(빨강 0.68·노랑 0.80·주황 0.85)
 // ⚠ getHSL()은 기본이 working(선형) 색공간이라 채도가 부풀고 명도가 눌린다(빨강: sRGB S.68 L.50 → 선형 S.94 L.35).
 //    그러면 갈색·주황이 둘 다 고채도로 뭉개져 구분이 사라지므로 반드시 sRGB 기준으로 읽는다.
+// 🟡 **노랑은 주황 쪽으로 7° 돌려 칠한다** (2026-12-08 사용자: 「노랑이 연두빛이다 — 고쳐줘」)
+//   색조가 틀린 것이 아니었다 — 실측(화면에 그려진 액센트 픽셀의 원형 평균 색조): 팔레트 55° → 화면 57°(+2°뿐).
+//   **어두운 노랑은 눈에 올리브(연두)로 읽힌다.** 금속 몸체의 그늘·중간톤에 앉은 노랑이 전부 그 꼴이었다(옛 톤에서도 같았다).
+//   그래서 3D 에서만 금빛 쪽으로 돌린다(그늘에서 「황토·금」으로 읽힌다). 7° 와 12° 를 찍어 봤고 12° 는 겨자색으로 탁해졌다.
+//   ⚠ 팔레트(PLAYER_VIEW_COLORS)는 그대로다 — UI 칩·글자는 밝은 면이라 연두로 안 읽힌다 · 주황(22°)은 띠(40~68°) 밖이라 안 움직인다(둘 사이 33° → 26°).
+//   ⛔ 띠를 넓혀 주황·초록까지 돌리지 말 것 · 사진 `docs/mock/unit-yellow-compare.png` · 스모크 「3D 톤」이 잰다.
+const TINT_YELLOW_BAND=[40/360, 68/360], TINT_YELLOW_WARM=7/360;
+function _tintHue(h){ return (h>TINT_YELLOW_BAND[0]&&h<TINT_YELLOW_BAND[1]) ? h-TINT_YELLOW_WARM : h; }
 function _tintTargetOf(hex){ const c=new THREE.Color(hex); const hsl={}; c.getHSL(hsl, THREE.SRGBColorSpace);
   const t=Math.max(0, Math.min(1, (hsl.s-TINT_SOFT_LO)/(TINT_SOFT_HI-TINT_SOFT_LO)));   // 팔레트 채도에 비례한 완화량
   const soft=1+(TINT_SOFT-1)*(t*t*(3-2*t));                                             // smoothstep
-  return new THREE.Vector3(hsl.h, Math.min(1, hsl.s*TINT_SGAIN*soft), Math.max(0.5, Math.min(1.2, hsl.l/TINT_VREF))); }
+  return new THREE.Vector3(_tintHue(hsl.h), Math.min(1, hsl.s*TINT_SGAIN*soft), Math.max(0.5, Math.min(1.2, hsl.l/TINT_VREF))); }
 // 공유 uniform: 화면의 모든 내 모델이 한 번에 색 전환(관전 시 대상 플레이어 색으로 즉시 스왑)
 const playerTintU={value:_tintTargetOf(PLAYER_COLOR)};
 function setPlayerTint(hex){ playerTintU.value.copy(_tintTargetOf(hex)); }
@@ -632,7 +658,7 @@ function tintModel(root, id){
         if('emissiveIntensity' in m) m.emissiveIntensity*=0.55;
         if('roughness' in m) m.roughness=Math.min(1, (m.roughness==null?0.7:m.roughness)+0.18);   // 무광에 가깝게(거친 돌)
       }
-      if('envMapIntensity' in m) m.envMapIntensity = isTemple?0.32:0.55;   // 신전은 반사 더 낮춰 사막 톤 유지
+      if('envMapIntensity' in m) m.envMapIntensity = isTemple?Math.min(0.32,TONE_ENV):TONE_ENV;   // 신전은 반사 더 낮춰 사막 톤 유지
       if(m.color && typeof id==='string' && id.indexOf('cb_')===0){
         if(id==='cb_swarm_extractor'){ m.color.r*=1.24; m.color.g*=1.10; m.color.b*=1.26; }   // 익스트랙터: 원래 어둡고 초록 → 밝기↑·초록기↓
         else { m.color.r*=1.045; m.color.g*=1.02; m.color.b*=1.05; }                          // 그 외 건설 건물(전 종족): 익스트랙터와 같은 성격(밝기↑·초록기↓)을 아주 연하고 미세하게만
@@ -715,15 +741,16 @@ function _applyCloak(m, targetOp, dt){ if(!m||!m.anim) return;
 
 
 // 그룹 구조: holder(화면위치·크기) → view(카메라 부감 tilt) → yaw(적 방향 회전) → anim(절차적) → inner(모델, 발 y=0)
-// 오라용 방사형 그라데이션 텍스처(중심 밝은 청록 → 보라 → 가장자리 투명) — 1회 생성 후 공유
+// 오라용 방사형 그라데이션 텍스처(중심 옅은 하늘색 → 청보라 → 가장자리 투명) — 1회 생성 후 공유
+// 🫧 은은하게(2026-12-08 사용자: 「보호막 효과를 더 어울리고 은은하게」): 중심 .95 → .40 — 가산 합성이라 중심이 세면 유닛 몸이 하얗게 날아간다
 let _auraTex=null;
 function auraTexture(){ if(_auraTex) return _auraTex;
   const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
   const gr=g.createRadialGradient(64,64,0, 64,64,64);
-  gr.addColorStop(0.00,'rgba(232,252,255,0.95)');
-  gr.addColorStop(0.28,'rgba(120,214,255,0.50)');
-  gr.addColorStop(0.60,'rgba(150,110,255,0.20)');
-  gr.addColorStop(1.00,'rgba(150,110,255,0.00)');
+  gr.addColorStop(0.00,'rgba(206,240,255,0.40)');
+  gr.addColorStop(0.28,'rgba(120,206,255,0.20)');
+  gr.addColorStop(0.60,'rgba(120,150,255,0.06)');
+  gr.addColorStop(1.00,'rgba(120,150,255,0.00)');
   g.fillStyle=gr; g.fillRect(0,0,128,128);
   _auraTex=new THREE.CanvasTexture(c); return _auraTex;
 }
@@ -752,15 +779,21 @@ function makeModel(id){
     inner.position.set(-(ax*c+az*s), -ay, ax*s-az*c); }  // -R_y(off): 회전·스케일 후에도 수평중앙 + 발 y=0 유지
   const anim=new THREE.Group(); anim.add(inner);             // 절차적 애니(숨쉬기/공격숙임/사망)
   // 에너지 오라(아칸): 소프트 헤일로 + 프레넬 에너지 보호막 셸 — 가장자리만 빛나고 중심은 투명한 버블(감싸는 느낌)
+  //   🫧 2026-12-08 다시 맞췄다(사용자: 「유닛 감싸는 보호막 효과를 더 어울리고 은은하게」):
+  //   ① **한쪽으로 쏠리던 것이 진짜 원인이었다** — 셸의 시선 벡터를 `-mv.xyz`(원근 카메라용)로 냈는데 우리 카메라는 **직교**다. 그 값은 유닛의
+  //      화면 좌표에 끌려가 프레넬이 한쪽에만 맺혔고(화면 왼쪽 유닛은 오른쪽만 · 위쪽 유닛은 아래만), 막이 「반쪽 조개」로 보였다.
+  //      직교에서는 시선이 어디서나 (0,0,1) 이다 → 막이 유닛을 고르게 감싸는 원이 된다. ⛔ `-mv.xyz` 로 되돌리지 말 것(스모크).
+  //   ② 크기: 헤일로 1.8h → 1.15h · 셸 반지름 0.55h → 0.48h (옛 값은 유닛보다 큰 뿌연 원반이 옆 유닛·바닥을 덮었다)
+  //   ③ 막은 얇게: 프레넬 지수 2.3 → 3.0(가장자리만) · 안쪽 깔림 .035 → .012 · 흐르는 띠 .10 → .05 · 맥동 ±.2 → ±.1
   let aura=null;
   if(AURA_UNITS[id]){ aura=[]; const cy=base.h*0.52;
     const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:auraTexture(),blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false,transparent:true,opacity:0.22}));
-    halo._base=base.h*1.8; halo.scale.set(halo._base,halo._base,1); halo.position.y=cy; anim.add(halo); aura.push(halo);   // 은은한 헤일로(빌보드)
+    halo._base=base.h*1.15; halo.scale.set(halo._base,halo._base,1); halo.position.y=cy; anim.add(halo); aura.push(halo);   // 은은한 헤일로(빌보드)
     const shMat=new THREE.ShaderMaterial({ transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.FrontSide,
       uniforms:{ uT:{value:Math.random()*6.28}, uC1:{value:new THREE.Color(AURA_COL1)}, uC2:{value:new THREE.Color(AURA_COL2)} },
-      vertexShader:'varying vec3 vN; varying vec3 vV; varying float vY; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); vN=normalMatrix*normal; vV=-mv.xyz; vY=position.y; gl_Position=projectionMatrix*mv; }',
-      fragmentShader:'varying vec3 vN; varying vec3 vV; varying float vY; uniform float uT; uniform vec3 uC1; uniform vec3 uC2; void main(){ float f=pow(1.0-abs(dot(normalize(vN),normalize(vV))),2.3); float pulse=0.8+0.2*sin(uT*2.0); float band=0.10*sin(vY*26.0+uT*2.6)*f; vec3 col=mix(uC1,uC2,0.5+0.5*sin(uT*0.6)); float a=f*0.75*pulse+0.035+band; gl_FragColor=vec4(col*(0.55+f*0.9), a); }' });   // 프레넬 가장자리 발광 + 흐르는 파동 + 시안↔보라 색 흐름
-    const shell=new THREE.Mesh(new THREE.SphereGeometry(base.h*0.55, 32, 24), shMat);
+      vertexShader:'varying vec3 vN; varying float vY; void main(){ vN=normalMatrix*normal; vY=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader:'varying vec3 vN; varying float vY; uniform float uT; uniform vec3 uC1; uniform vec3 uC2; void main(){ float f=pow(1.0-abs(normalize(vN).z),3.0); float pulse=0.9+0.1*sin(uT*2.0); float band=0.05*sin(vY*26.0+uT*2.6)*f; vec3 col=mix(uC1,uC2,0.5+0.5*sin(uT*0.6)); float a=(f*0.80*pulse+0.012+band)*'+AURA_K.toFixed(2)+'; gl_FragColor=vec4(col*(0.55+f*0.9), a); }' });   // 프레넬 가장자리 발광 + 흐르는 파동 + 시안↔보라 색 흐름
+    const shell=new THREE.Mesh(new THREE.SphereGeometry(base.h*0.48, 32, 24), shMat);
     shell.position.y=cy; shell._mat=shMat; anim.add(shell); aura.push(shell);   // 에너지 보호막 버블
   }
   let gun=null;
@@ -862,6 +895,13 @@ function dimDeadMat(mat){ if(!('emissive' in mat)) return;
     '#include <map_fragment>\n  { float _g=dot(diffuseColor.rgb, vec3(0.299,0.587,0.114)); diffuseColor.rgb=vec3(_g)*0.5; }'); };   // 채도 0 + 어둡게(회색)
   mat.customProgramCacheKey=()=>'deadtmpl'; mat.transparent=true; mat.opacity=0.5; mat.needsUpdate=true; }
 // 비활성 고정 슬롯 고스트 — 무채색·축소·정적(아직 안 지어진 자리)
+// 📏 네모 전장 크기 — 10-engine `nemoFitPx` 가 주는 목표 화면 폭(원작 비율 · 칸 단위)에 모델 폭(bases.w)을 맞추는 배율.
+//   네모 본편·관전(__nemoView)에서만 1 이 아니다 — 다른 전장(오토 배틀·샌드박스)의 크기는 SCALE 그대로다.
+function _nemoMul(id, mid, enemy){
+  if(typeof window==='undefined' || !window.__nemoView || typeof nemoFitPx!=='function') return 1;
+  const px=nemoFitPx(id, enemy), b=bases[mid]; if(!px || !b || !b.w) return 1;
+  return px/(b.w*(SCALE[mid]||MODEL_SCALE)); }
+function _nemoHover(){ return (typeof window!=='undefined' && window.__nemoView && typeof nemoCell==='function' && typeof GW!=='undefined' && GW) ? nemoCell(GW,GH)*NEMO_SIZE.hover : HOVER_BASE; }   // 공중 적이 뜨는 높이(px)
 function makeGhost(id){
   const m=makeModel(id); if(!m) return null;
   if(m.gun) m.gun.visible=false; if(m.runInner) m.runInner.visible=false; if(m.rim) m.rim.visible=false;
@@ -1083,6 +1123,9 @@ Object.keys(CST_GLB).forEach(function(k){ if(!MODELS['cb_'+k]) MODELS['cb_'+k]=C
 window.M3D={
   ready:()=>ready,
   pixelRatio:m3dPR,   // 📐 3D 렌더 배율(ss, 기기 배율, 고화질?) — 스모크가 표를 잰다
+  tone:()=>({ exposure:TONE_EXPOSURE, key:TONE_KEY, env:TONE_ENV, rim:RIM_INT, aura:AURA_K, glow:IDLE_GLOW_INT, sgain:TINT_SGAIN }),
+  tintHue:(hex)=>_tintTargetOf(hex).x*360,   // 🟡 3D 가 실제로 칠하는 색조(°) — 노랑만 주황 쪽으로 돌아간다(스모크)   // 🌗 톤 표(스모크가 상한을 잰다)
+  viewTilt:()=>VIEW_TILT,   // 🧭 공용 부감(라디안) — 전장(sync)은 훅을 안 지나므로 이 값이 곧 전장의 부감이다(스모크가 바닥 30° 와 견준다)
 
   /* 📍 **그려진 모델의 꼭대기** — 화면 정규 좌표(0~1, 캔버스 기준)로 돌려준다 (2026-09-08).
    *   건물 위에 뜨는 표시(생산 아이콘)가 「발자국 윗변」이 아니라 **실제로 그린 그림의 꼭대기**에
@@ -1192,7 +1235,7 @@ window.M3D={
       const px=u.x*W, worldY=H-u.y*H;
       const _ds=(u.dead&&u.fixed)?0.82:1;   // 파괴 시 약간 움츠러듦
       const _us=u.scl||1;                   // 유닛별 추가 배율(직스 전투 유닛 확대 등) — 신전엔 미적용
-      const _hs=(SCALE[_id]||MODEL_SCALE)*(scaleMul||1)*_ds*_us;   // 이번 프레임 holder 스케일 = 화면 px 배율
+      const _hs=(SCALE[_id]||MODEL_SCALE)*(scaleMul||1)*_ds*_us*_nemoMul(u.id,_id,false);   // 이번 프레임 holder 스케일 = 화면 px 배율(📏 네모는 원작 비율로 맞춘 폭)
       const _ro=(m.rim.geometry.parameters&&m.rim.geometry.parameters.outerRadius)||1;
       if(u.ringCol){ m.rim.visible=true; m.rim.material.color.set(u.ringCol); m.rim.material.opacity=RING_OP;
         m.rim.scale.setScalar(selSet.has(u.uid)?1.22:1); }   // 직스: 발밑 링 = 선택 링 규격을 상시 표시(색=진영) · 내가 지정한 유닛만 굵게
@@ -1266,7 +1309,7 @@ window.M3D={
       }
       if(m.aura){ m.auraT+=dt; const a=m.aura;  // 에너지 오라: 헤일로 맥동 + 프레넬 보호막 버블
         const p=1+Math.sin(m.auraT*2.0)*0.05, b=a[0]._base*p;
-        a[0].scale.set(b,b,1); a[0].material.opacity=0.17+Math.abs(Math.sin(m.auraT*1.6))*0.08;  // 헤일로
+        a[0].scale.set(b,b,1); a[0].material.opacity=(0.17+Math.abs(Math.sin(m.auraT*1.6))*0.08)*AURA_K;  // 헤일로
         for(let q=1;q<a.length;q++){ const g=a[q]; if(!g._mat) continue;
           if(g._mat.uniforms&&g._mat.uniforms.uT) g._mat.uniforms.uT.value=m.auraT;   // 보호막 파동·색 흐름 시간
           const s2=1+Math.sin(m.auraT*1.4)*0.025; g.scale.setScalar(s2); }   // 보호막 미세 호흡
@@ -1297,9 +1340,12 @@ window.M3D={
       m.anim.position.x = Math.sin(m.breathe*0.8+1.7)*m.h*HOVER_AMP*0.45; // 좌우 살짝 표류
       m.anim.rotation.z = Math.sin(m.breathe*0.6)*HOVER_WOBBLE;        // 기우뚱 흔들
       m.anim.rotation.x = 0;
-      m.holder.position.set(p.x, (H-p.y) - Y_DROP + HOVER_BASE, 0);  // 지면에서 띄움
-      if(e.bossScale){ m.bossScale=e.bossScale; m.holder.scale.setScalar((SCALE[m.id]||MODEL_SCALE)*e.bossScale); }   // 라운드 보스: 모델 확대(일반 적보다 크게)
-      if(m.shadow) m.shadow.position.y = -HOVER_BASE/(SCALE[m.id]||MODEL_SCALE);   // 그림자는 지면에(부유 높이만큼 내림)
+      const _hb=_nemoHover();
+      m.holder.position.set(p.x, (H-p.y) - Y_DROP + _hb, 0);  // 지면에서 띄움(📏 네모는 칸 단위 높이)
+      if(e.bossScale) m.bossScale=e.bossScale;   // 라운드 보스: 모델 확대(일반 적보다 크게)
+      m.nmul=_nemoMul(m.id,m.id,true);   // 📏 네모: 원작 비율 · 길 폭을 못 넘는다
+      { const _es=(SCALE[m.id]||MODEL_SCALE)*(m.bossScale||1)*m.nmul; if(m.holder.scale.x!==_es) m.holder.scale.setScalar(_es);
+        if(m.shadow) m.shadow.position.y = -_hb/_es; }   // 그림자는 지면에(부유 높이만큼 내림 · holder 배율로 나눈다)
       // 스폰 0.5초 뒤 반투명(클로킹) — 옵저버 등 지정 모델만, 인스턴스별 개별 타이밍
       m.age=(m.age||0)+dt; const to=(CLOAK_MODELS[m.id] && m.age>=CLOAK_DELAY)?CLOAK_OPACITY:1;
       if(m.mats) for(const mt of m.mats) mt.opacity += (to-mt.opacity)*Math.min(1, dt*5);
@@ -1309,7 +1355,7 @@ window.M3D={
     // (되살리기는 위 두 루프에서 reviveModel로 처리 — 사망 모션이 진행 중이던 값들을 전부 원복)
     for(const [key,m] of [...models]){ if(!m.dying) continue; m.deadT+=dt;
       if(m.kind==='enemy'){ const pp=Math.min(1, m.deadT/ENEMY_DEATH);
-        m.holder.scale.setScalar((SCALE[m.id]||MODEL_SCALE)*(m.bossScale||1)*(1-pp));   // 보스도 확대 유지하며 축소
+        m.holder.scale.setScalar((SCALE[m.id]||MODEL_SCALE)*(m.bossScale||1)*(m.nmul||1)*(1-pp));   // 보스도 확대 유지하며 축소
         if(m.deadT>=ENEMY_DEATH){ scene.remove(m.holder); models.delete(key); } }
       else { const p=Math.min(1, m.deadT/DEATH_DUR), e=1-Math.pow(1-p,3);
         m.anim.rotation.x = -e*DEATH_ANG; m.anim.position.y = 0;
@@ -1332,6 +1378,7 @@ window.M3D={
           g.holder.visible=true;
           g.breathe=(g.breathe||0)+dt*BREATHE_SPD*0.4; if(g.anim) g.anim.position.y=Math.sin(g.breathe)*g.h*0.004; // 거의 정지
           const p=slots[i]; g.holder.position.set(p.x*W, (H-p.y*H)-Y_DROP, 0);
+          { const _gs=(SCALE[id]||MODEL_SCALE)*GHOST_SCALE*_nemoMul(id,id,false); if(g.holder.scale.x!==_gs) g.holder.scale.setScalar(_gs); }   // 📏 발판(2×2칸)에 맞춘 크기
         }
       }
       for(const [key,g] of ghostModels){ if(!gLive.has(key)) g.holder.visible=false; }

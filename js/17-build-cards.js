@@ -135,24 +135,6 @@ function techBldgPlainModel(b, e){ const race=G.tech.race, bs=techBldgSpec(race,
   if(e && typeof BLDG_SKILLS!=='undefined' && BLDG_SKILLS[b.k]){ for(const _k of BLDG_SKILLS[b.k]){ const sk=SKILLS[_k]; if(!sk) continue;   // 🏢 건물 스킬 카드(컴셋 스캐너·쉴드배터리 충전)
     const armed=!!(G.tech.skillArm&&G.tech.skillArm.eid===e.eid&&G.tech.skillArm.key===_k), cost=_skCost(sk), lowE=cost>0&&(_techSkEn(e)<cost);   // 쿨다운 없음(SC식) — 마나만
     items.push({ pro:skillIcoHTML(_k, '<span class="skPro">'+((typeof SKILL_ICON!=='undefined'&&SKILL_ICON[_k])||pIco('✨'))+'</span>'), sn:sk.name, meta:'', metaCls:'lv', sel:armed, state:lowE?'dim':'ok', bottom:'<div class="cgCost">'+_skCostHTML(sk)+'</div>', act:'onclick="techCastBldgSkill(event,\''+_k+'\')"' }); } }
-  // ⛽→💠 **가스 교환 카드** — 정제소를 지정하면 그 프로필에 붙는다(2026-09-02 사용자 확정).
-  //   ⭐ 자리가 여기인 이유: 가스를 만드는 건물이 가스를 처분하는 자리도 갖는 것이 제일 짧다.
-  //     (옛 자리는 캠프 채굴 시트였다 — 미네랄 판이라 가스가 남의 집에 얹혀 있었다.)
-  //   ⛔ **캠프에서만** 붙인다 — 유즈맵·오토배틀의 정제소는 환생 트리와 무관한 전장이다.
-  //   ⚠ 수입을 아직 못 쟀으면 교환값이 0 이라 카드를 잠근다(dim) — 0 을 받고 가스만 잃으면 안 된다.
-  if(b.gas && typeof campIsOn==='function' && campIsOn() && typeof campGasExAll==='function'){
-    const _gv=campGasHave(), _got=campGasExGain(_gv), _gok=_gv>=CAMP_GASEX_MIN && _got>0;
-    const _sec=(CAMP_GASEX_SEC*campRtMul('gasEx'));
-    // ⚠ 비용줄은 **`.cc.en` 으로 감싸야** 아이콘 크기·색이 잡힌다(맨 아이콘만 넣으면 세로로 길쭉해진다 · 실측).
-    //   받는 쪽(미네랄)은 **우상단 배지 `tr`** 이다 — meta 는 이 카드 꼴에서 안 보인다.
-    items.push({ pro:(typeof resIco==='function'?resIco('mineral','cgPro'):pIco('💠')), sn:'가스 교환',
-      tr:'+'+campNum(_got), metaCls:'lv', state:_gok?'ok':'dim',
-      bottom:'<div class="cgCost"><span class="cc en">'+(typeof resIco==='function'?resIco('gas'):'')
-        +((typeof _cgFmt==='function')?_cgFmt(_gv):campNum(_gv))+'</span></div>',
-      act:'onclick="campGasExAll()"' });
-    // ⚠ 왼쪽 정보 구역은 칸이 좁다 — 라벨도 값도 잘린다. 값은 짧게.
-    stats.push(['교환비', _sec.toFixed(0)+'초치/개']);
-  }
   const _def=_techIsDef(b.k);
   const _bMx=(typeof BLDG_EN!=='undefined'&&BLDG_EN[b.k])||0;   // 🏢 건물 마나(컴셋·쉴드배터리) = 실시간 현재/최대(선택 당시 고정 아님)
   const _bEn=(_bMx>0)?((e&&e.en!=null)?(Math.round(e.en)+'/'+Math.round(e.maxEn||_bMx)):(_bMx+'/'+_bMx)):0;
@@ -454,17 +436,9 @@ function techPanelRender(){ const body=document.getElementById('btSheetBody'), s
   if(_sig==null || _sig!==body._stkSig){ body._stkSig=_sig;
     if(specHTML!=null) body.innerHTML=specHTML; else if(model) renderCmdGrid(body, model); }
   const _liftSel=(G.tech.sel!=null)&&!!G.tech.ents.find(x=>x.eid===G.tech.sel&&x.type==='bldg'&&x._lifted);   // 부양 건물 선택 = 바닥탭이 이동이라 금지버튼으로 해제
-  // 🏕 캠프 던전의 **전장 유닛 지정**(_campSel · js/19-camp.js)도 셈에 넣는다 — 그 지정은 기지 변수(selU)에 없어서
-  //    해제 버튼이 영영 안 켜졌다(2026-09-05 사용자 신고). 관리자 건설·오토배틀에서는 _campSel 이 비어 있어 영향이 없다.
-  const _campSelN=(typeof campSelList==='function')?campSelList().length:0;
-  // 🖐 **화면 이동 모드는 여기에 안 얹는다**(2026-09-12 사용자 확정) — 그건 제 버튼이 있다
-  //   (`campPanStopBtn` → 오른쪽 위 「화면 이동 모드 해제」 · 채굴 멈춤과 같은 껍데기).
-  //   ⛔ `|| campPanIsOn()` 을 되돌리지 말 것: 이 ⊘ 는 **유닛·건물 지정 해제**만 맡는다.
-  const dz=document.getElementById('btDesel'); if(dz) dz.classList.toggle('on',(G.tech.selU||[]).length>0 || _liftSel || !!G.tech.selRes || _campSelN>0); }
+  const dz=document.getElementById('btDesel'); if(dz) dz.classList.toggle('on',(G.tech.selU||[]).length>0 || _liftSel || !!G.tech.selRes); }
 function techDeselU(ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); if(!G.tech) return;
-  if(typeof campFoeUnpick==='function') campFoeUnpick();   // 🏰 캠프에서 들여다보던 적 건물도 닫는다(시트가 요약으로 돌아간다)
   if(G.tech.arm!=null){ techCancelArm(ev); return; }   // 🚫 건설 배치 중 = 지정 해제(⊘) 버튼 = 건설 취소 → 일꾼 지정·프로필 복귀(맵에 올리지 않고도 취소)
-  if(typeof campSelClear==='function') campSelClear();   // 🏕 캠프 던전의 전장 유닛 지정도 같은 버튼으로 푼다(2026-09-05)
   G.tech.selU=[]; G.tech.sel=null; G.tech.selRes=null;   // 유닛·건물(부양 포함)·중립 자원 지정 모두 해제
   const sh=G.tech.sheet; if(sh&&sh.sec==='ent'){ sh.open=false; sh.sec=null; } techUIRender(); }   // 해제 후 다시 드래그=박스 지정(메인 규약)
 function techSubSelectType(ev,uid){ if(ev&&ev.stopPropagation) ev.stopPropagation(); if(!G.tech) return;   // 👥 혼합 지정 → 종류 칩 짧게 탭 = 그 종류 프로필만 표시(selU는 전부 유지 · 소프트) · uid 빈값=전체로 복귀
@@ -1047,36 +1021,21 @@ function techCancelAmmo(ev, key, j){ if(ev&&ev.stopPropagation) ev.stopPropagati
   const e=_techChargerEnt(key); if(!e||!e._chq||!e._chq[j]) return; const it=e._chq[j];
   techRefund(it.m,it.g); if(it.pop) G.tech.sup=Math.max(0,G.tech.sup-it.pop); e._chq.splice(j,1);
   if(typeof playSfx==='function') playSfx('ui_open'); techUIRender(); }
-// ⏫ rj.n = 이 연구 한 건이 올리는 레벨 수(기본 1). 캠프 무장 칸의 ×5 / MAX 가 쓴다.
-//   ⛔ 기본값을 빼지 말 것 — 관리자 건설 탭은 n 을 안 넣는다(그때는 1 이어야 한다).
-function techApplyResearch(be, rj){ if(!rj) return; if(rj.tier) G.tech.research[rj.key]=(G.tech.research[rj.key]||0)+Math.max(1, rj.n|0); else G.tech.research[rj.key]=true;
-  if(typeof campOnResearch==="function") campOnResearch(rj); }   // 🏕 캠프: 이미 선 병력에 다시 얹고 프로필을 새로 그린다(19-camp)
+function techApplyResearch(be, rj){ if(!rj) return; if(rj.tier) G.tech.research[rj.key]=(G.tech.research[rj.key]||0)+1; else G.tech.research[rj.key]=true; }
 function techCancelResearch(ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); if(!G.tech) return;   // 연구 취소 = 100% 환불
   const be=(G.tech.sel!=null)?G.tech.ents.find(e=>e.eid===G.tech.sel&&e.type==='bldg'):null; if(!be||!be._rj) return;
   const rj=be._rj; techRefund(rj.cost[0],rj.cost[1]); be._rj=null; if(typeof playSfx==='function') playSfx('ui_open'); techUIRender(); }
-// ⏫ n = 한 번에 올릴 레벨 수(기본 1 · 캠프 무장 칸의 ×5 / MAX).
-//   ⭐ 비용은 **레벨마다 달라서** 한 칸씩 더해 합친다 — 한 번에 내고 한 건으로 예약한다.
-//   ⚠ 연구 시간도 n 배다(관리자 건설). 🏕 캠프는 2026-09-11 부터 **즉시**(_techResearchTime 이 0 · 19-camp CAMP_RES_INSTANT).
-function techDoResearch(bk, rk, n){ const race=G.tech.race, b=techGetBldg(race,bk); if(!b||!b.research) return; const r=b.research.find(x=>x.k===rk); if(!r) return;
+function techDoResearch(bk, rk){ const race=G.tech.race, b=techGetBldg(race,bk); if(!b||!b.research) return; const r=b.research.find(x=>x.k===rk); if(!r) return;
   if(!((G.tech.built[bk]>0)||G.tech.addon[bk])){ if(typeof toast==='function') toast('⛔ 건물 미건설'); return; }
   const be=_techSelBldgOf(bk); if(!be){ if(typeof toast==='function') toast('⛔ 건물 없음'); return; }
   if(be._rj){ if(typeof toast==='function') toast('⛔ 연구 중 — 완료 후'); return; }   // 단일 연구(순차)
   if(_techNeedsPower(bk) && !_techPowered(be.x,be.y)){ if(typeof toast==='function') toast('⛔ 동력 없음'); return; }
   const key=race+'_'+rk, _lv=G.tech.research[key]|0; let cost;
-  // 🏕 캠프는 **가스만** 받고 계열 업그레이드에 상한이 없다(값은 js/19-camp.js 가 단일 소스 · null=캠프 밖)
-  const _cc=(typeof campResearchCost==='function')?campResearchCost(r,_lv):null;
-  if(r.tier){ if(!_cc && _lv>=r.tier.length){ if(typeof toast==='function') toast('최대 레벨'); return; } cost=_cc||r.tier[_lv]; }
-  else { if(_lv){ if(typeof toast==='function') toast('이미 연구됨'); return; } cost=_cc||[r.m||0, r.g||0]; }
-  // ⏫ 여러 레벨을 한 건으로 — 티어형에서만. 상한(캠프 밖 r.tier.length)을 넘지 않는다.
-  let _n=Math.max(1, n|0);
-  if(!r.tier) _n=1;
-  else { if(!_cc) _n=Math.min(_n, r.tier.length-_lv);
-    if(_n>1){ let m=0,g=0;
-      for(let i=0;i<_n;i++){ const c=_cc?campResearchCost(r,_lv+i):r.tier[_lv+i]; if(!c){ _n=i; break; } m+=c[0]||0; g+=c[1]||0; }
-      if(_n>1) cost=[m,g]; } }
+  if(r.tier){ if(_lv>=r.tier.length){ if(typeof toast==='function') toast('최대 레벨'); return; } cost=r.tier[_lv]; }
+  else { if(_lv){ if(typeof toast==='function') toast('이미 연구됨'); return; } cost=[r.m||0, r.g||0]; }
   if(_techFailRes(cost[0],cost[1])) return;
   _techSpend(cost[0],cost[1]);   // 선차감 — 취소 시 100% 환불
-  const t=_techResearchTime(r)*_n; be._rj={ rk:rk, key:key, name:r.name||'', t:t, tMax:t, tier:!!r.tier, n:_n, cost:[cost[0]||0,cost[1]||0] };
+  const t=_techResearchTime(r); be._rj={ rk:rk, key:key, name:r.name||'', t:t, tMax:t, tier:!!r.tier, cost:[cost[0]||0,cost[1]||0] };
   if(t<=0){ techApplyResearch(be, be._rj); be._rj=null; }
   if(typeof playSfx==='function') playSfx('ui_confirm'); techUIRender(); }
 function techRace(ev,r){ if(ev&&ev.stopPropagation) ev.stopPropagation(); techUIInit(r); techUIRender(); }

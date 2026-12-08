@@ -520,14 +520,6 @@ function _techEnsureRoster(race){ const t=TECH_TREE[race]; if(!t||t._rosterSynce
     if(typeof TECH_MORPH!=='undefined' && Object.keys(TECH_MORPH).some(src=>TECH_MORPH[src].some(m=>m.to===key))) continue;   // 🧬 2차 변태 전용 유닛(베놈퀸·베놈·베히모스)은 직접 생산 제외
     const u=(typeof U!=='undefined'&&U[key])||{}; main.produces.push({id:key, name:r.n, m:(u.cost||50), g:0, pop:1}); have.add(key); } }
 function _techUnitStatList(spec,uid,ent){ const _spd=(spec.atk&&(typeof _sbBaseCd==='function'))?((1/_sbBaseCd(uid)).toFixed(1)+'/s'):'-';   // 공격속도 = base_stats 공속(/s) — 메인 배너와 동일 표시
-  // 🏕 **전장 유닛(캠프)은 지금 값을 보인다**(2026-09-11 사용자: 「업그레이드가 프로필에 실시간으로」) — 연구·트리·룬이 얹힌 dmg·cdMax·rng.
-  //   ⚠ 사거리는 전장 px 라 칸(CAMP_STAT_TILE)으로 되돌린다 · 공격속도는 발사 간격(cdMax)의 역수.
-  const _fu=ent&&ent._fu;
-  if(_fu&&_fu.dmg!=null){ const _tile=(typeof CAMP_STAT_TILE!=='undefined'&&CAMP_STAT_TILE>0)?CAMP_STAT_TILE:1;
-    const out=[['공격력', _fu.dmg>0?(''+Math.round(_fu.dmg*10)/10):'무공격'], ['사거리', _fu.rng!=null?(''+Math.round(_fu.rng/_tile*10)/10):'-'],
-      ['공격속도', (_fu.cdMax>0)?((1/_fu.cdMax).toFixed(1)+'/s'):'-'], ['처치',''+(_fu.kills|0)]];
-    const _me=(_fu.maxEn>0)?_fu.maxEn:0; if(_me>0) out.push(['마나', Math.round(_fu.en!=null?_fu.en:_me)+'/'+Math.round(_me)]);
-    return out; }
   const out=[['공격력', spec.atk?(''+spec.atk):'무공격'], ['사거리', spec.rng!=null?(''+spec.rng):'-'], ['공격속도', _spd], ['처치','0']];
   const me=(ent&&ent.maxEn>0)?ent.maxEn:((typeof U!=='undefined'&&U[uid]&&U[uid].energy)||0);   // 🔮 마나 = 머리줄이 아니라 여기(왼쪽 정보 구역)
   if(me>0) out.push(['마나', Math.round((ent&&ent.en!=null)?ent.en:me)+'/'+Math.round(me)]);

@@ -354,3 +354,8 @@ CSS 규칙 **342개**(30-home 255 · 40-social 47 · 20-lobby 26 · 10-game 14) 
 - CSS `.rnBuyS` 계열 10조각 · `.rnOffS`(css/30-home.css → css/99-attic.css).
 - ⛔ 되살리지 말 것 — 목업 `docs/mock/rune-shop-final-3.html` 이 확정본이다.
 
+### 2026-12-08 · 미네랄·가스 밑 바닥 그림(자원 구역)
+- JS `campFloorDeco` · `campFloorDecoSvg` · `CAMP_DECO` · `CAMP_GAS_DECO_DY`(js/19-camp.js → js/99-attic.js) — 광맥 줄 밑 그늘·부스러기 · 가스 둘레 그을음·잔돌을 SVG 한 장으로 바닥 `::before`·`::after` 맨 위 층(`--campDeco`)에 깔던 것.
+- CSS: 바닥 두 규칙에서 `--campDeco` 층을 뺐다(넣기 전 모양 그대로).
+- 이유: 사용자 「미네랄과 가스 아래에 자연스러운 효과 다시 지워줘」 — 화면에서는 자원 밑의 어두운 얼룩으로 보였다.
+- ⛔ 되살리지 말 것 — 스모크(붓 step)가 `--campDeco` 와 CSS 참조가 없는 것을 잰다.

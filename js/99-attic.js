@@ -2837,6 +2837,16 @@ const HB_MATES={
 //   설계 요구: ① 최대 30단계 ② 초반 단계는 금방 넘어가고, 위로 갈수록 넘어가기 훨씬 어렵다
 //             ③ 갓도 처음부터 나오긴 하지만 확률이 아주 낮다 ④ 단계가 오를수록 일반·레어·에픽 비중이 떨어진다
 //   ⚠ 30줄을 손으로 적지 않는다 — 아래 상수 두 벌에서 생성한다. 밸런스는 상수만 고칠 것.
+// 🎰 단계형 뽑기 곡선 — 동료·펫이 쓰던 것(2026-12-08 개편으로 02-gacha.js 에서 다락으로 왔다 · 산 사용처가 없다).
+//   문턱 need(k) = needA·(needB^(k-1) − 1) · 확률 p(t,k) ∝ w0[t]·wg[t]^(k-1)
+function buildGachaCurve(cfg){ const out=[];
+  for(let k=1;k<=cfg.max;k++){
+    const need=Math.round(cfg.needA*(Math.pow(cfg.needB,k-1)-1));
+    const w={}; let tot=0;
+    for(const t of cfg.tiers){ const v=cfg.w0[t]*Math.pow(cfg.wg[t],k-1); w[t]=v; tot+=v; }
+    const p={}; for(const t of cfg.tiers) p[t]=w[t]/tot;
+    out.push({need:need, p:p}); }
+  return out; }
 const HB_MATE_GACHA_MAX=30;
 // 다음 단계까지 필요한 '누적 뽑기 횟수' = A·(B^(k-1) − 1) → 2·4·10…에서 시작해 30단계는 876회.
 //   ⚠ 뽑기권은 미네랄로 살 수 없다(엘리트·상자·라운드 보너스·젬) — 그래서 문턱을 이 규모로 잡았다.
@@ -4980,6 +4990,7 @@ const PROF_FIGURE='<svg '+_FIG_ATTR+'>'
 function _profFigureHTML(){ return PROF_FIGURE; }
 let _gearPick=null;   // 가방을 한 슬롯으로 거를 때 그 슬롯(null=전체)
 let _gearSel=null;    // 격자에서 고른 아이템 iid(상세 팝업 대상)
+const PROF_GEAR_PAGES=[{id:'armor',name:'장비'},{id:'acc',name:'장신구'}];   // 2026-12-08: 04-profile 과 함께 지워질 뻔해 다락으로(산 사용처 없음)
 let _gearPage=PROF_GEAR_PAGES[0].id;   // 페이퍼돌 페이지(방어구 ↔ 무기·장신구)
 function profGearPageAt(i){ const n=PROF_GEAR_PAGES.length;
   _gearPage=PROF_GEAR_PAGES[((i%n)+n)%n].id; _gearSel=null; _gearPick=null;
@@ -5477,3 +5488,74 @@ function _runeBuySmall(key){
     + (full ? '<u class="max">' + RUNE_OWN_MAX + '개</u>'
             : '<u' + (sale ? ' class="sale"' : '') + '>' + gemI + ' ' + cost + '</u>')
     + (own > 0 && !full ? '<em>×' + own + '</em>' : '') + '</button>'; }
+
+// ── [js/19-camp.js] 자원 구역 바닥(campFloorDeco · campFloorDecoSvg · CAMP_DECO · CAMP_GAS_DECO_DY) — 2026-12-08 사용자: 「미네랄과 가스 아래에 자연스러운 효과 다시 지워줘」
+/* 🪨 **자원 구역 — 광맥 줄·가스 둘레의 바닥**(2026-12-08 사용자: 「가스 주변 구역 · 미네랄 주변 구역을 그 게임 화면을 조사해서 개편」).
+ *   옛 그림은 포장 판 위에 광맥·가스 스프라이트만 얹혀 있어 「깨끗한 바닥에 놓인 소품」이었다. 그 게임의 자원 자리는
+ *   **땅이 그 자원 때문에 달라져 있다**: 결정 밑은 파헤쳐진 맨땅이고 부스러기가 흩어져 있으며, 간헐천 둘레는 그을리고 갈라져 있다.
+ *     ⛏ 광맥 줄 — ① 줄을 따라 눕는 **어두운 맨땅 띠**(여덟 덩이가 한 구역으로 묶인다) ② 옅은 **푸른 반사광** ③ 발치 앞에 흩어진 **결정 부스러기**
+ *     ⛽ 가스 — ① 둥근 **그을음**(그림보다 반쯤 넓다 — 이게 주인이다) ② 아주 옅은 **초록 번짐** ③ 가장자리에 흩어진 **잔돌**
+ *   🧱 **바닥 층에 그린다**(SVG 한 장 · `--campDeco`) — 엔티티 층에 두면 뒤 광맥의 얼룩이 앞 광맥의 그림 위에 얹힌다.
+ *     같은 그림을 바탕(`::before`)과 붓 층(`::after`) **양쪽**에 깐다: 내 기지는 터(붓) 위에, 적 기지는 바탕 위에 서 있어서다
+ *     (붓 층은 마스크로 오려져 있어 터 밖에서는 안 보인다 · 바탕 것은 터 안에서 붓 타일에 가려진다 — 그래서 겹쳐 보이지 않는다).
+ *   🎲 부스러기·균열의 자리는 씨앗이다(⛔ Math.random 금지) · 그림일 뿐 **게임 값이 아니다**.
+ *   ⛔ 광맥 **칸**을 다른 재질로 칠하는 방식(붓 마스크에 구멍)으로 가지 말 것 — 호로 놓인 광맥이 마름모 턱에 걸친다(2026-12-07 사용자가 물렸다). */
+//   🔎 조사에서 확인한 것(ART.md §18-10): 그 게임의 자원 자리에는 **전용 바닥 재질이 없다** — 있는 것은 밑동의 어두운 접촉 그늘 ·
+//     부스러기 두세 개 · 간헐천 둘레의 어두운 얼룩이다. 그래서 여기 그림도 **얼룩**이지 구역 표시가 아니다
+//     (⛔ 테두리·경계선·닳은 길을 넣지 말 것 · ⛔ 균열을 그리지 말 것 — 한 번 넣었다가 뺐다: 이 축척에서는 번개 무늬 낙서로 보인다).
+const CAMP_DECO = { band:3.0, soot:1.85, rock:9, shard:3 };   // 맨땅 띠 굵기(칸) · 그을음 반지름(가스 그림 반폭의 배수) · 잔돌 수 · 광맥 한 덩이의 부스러기 수
+// rows = 광맥 줄들 [[{x,y}…]…](발치 · 바닥 px) · gases = [{x,y,r}](밑동 · r = 가스 그림의 반폭 px) · u = 칸 폭 px
+//   ⚠ 크기의 자는 **그림(스프라이트)** 이다 — 칸(8px)으로 재면 얼룩이 통째로 그림 밑에 숨는다(2026-12-08 첫 시도가 그랬다).
+function campFloorDecoSvg(W, Hb, u, rows, gases, seed){
+  const hash = function(a, b){ let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663) ^ Math.imul(seed | 0, 83492791);
+    h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const f = function(v){ return v.toFixed(1); };
+  // ⚠ 블러의 범위는 **그림 전체**로 잡는다(userSpaceOnUse) — 기본값(도형 상자의 %)은 가로로 누운 줄에서 세로가 0 에 가까워 통째로 잘린다.
+  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + f(Hb) + '" preserveAspectRatio="none"><defs>'
+    + '<filter id="b" filterUnits="userSpaceOnUse" x="0" y="0" width="' + W + '" height="' + f(Hb) + '"><feGaussianBlur stdDeviation="' + f(u * 0.55) + '"/></filter>'
+    + '<radialGradient id="s"><stop offset="0" stop-color="#05070a" stop-opacity=".72"/><stop offset=".66" stop-color="#05070a" stop-opacity=".5"/><stop offset="1" stop-color="#05070a" stop-opacity="0"/></radialGradient>'
+    + '<radialGradient id="g"><stop offset="0" stop-color="#6dffa0" stop-opacity=".11"/><stop offset="1" stop-color="#6dffa0" stop-opacity="0"/></radialGradient></defs>';
+  rows.forEach(function(row, ri){ if(!row.length) return;
+    const pts = row.map(function(m){ return f(m.x) + ',' + f(m.y + u * 0.35); }).join(' ');
+    o += '<g filter="url(#b)" fill="none" stroke-linecap="round" stroke-linejoin="round">'
+      + '<polyline points="' + pts + '" stroke="#05070a" stroke-opacity=".5" stroke-width="' + f(u * CAMP_DECO.band) + '"/>'
+      + '<polyline points="' + pts + '" stroke="#55b8ff" stroke-opacity=".16" stroke-width="' + f(u * CAMP_DECO.band * 0.5) + '"/></g>';
+    row.forEach(function(m, i){ for(let k = 0; k < CAMP_DECO.shard; k++){
+      const a = hash(ri * 97 + i, k * 13 + 1), b = hash(ri * 97 + i, k * 13 + 2), c = hash(ri * 97 + i, k * 13 + 3);
+      const x = m.x + (a - 0.5) * 2.6 * u, y = m.y + (0.5 + b * 1.1) * u * 0.62, r = (0.16 + c * 0.16) * u, t = (a < 0.5 ? -1 : 1) * r * 0.18;
+      o += '<path d="M' + f(x + t) + ' ' + f(y - r) + 'L' + f(x + r * 0.42) + ' ' + f(y) + 'L' + f(x - t) + ' ' + f(y + r * 0.55) + 'L' + f(x - r * 0.42) + ' ' + f(y)
+        + 'Z" fill="' + (c > 0.8 ? '#cfeeff' : '#7cc4f2') + '" fill-opacity="' + (0.4 + c * 0.35).toFixed(2) + '"/>'; } }); });
+  gases.forEach(function(g, gi){
+    const R = g.r * CAMP_DECO.soot;
+    o += '<ellipse cx="' + f(g.x) + '" cy="' + f(g.y) + '" rx="' + f(R) + '" ry="' + f(R * 0.5) + '" fill="url(#s)"/>'
+      + '<ellipse cx="' + f(g.x) + '" cy="' + f(g.y) + '" rx="' + f(R * 0.6) + '" ry="' + f(R * 0.3) + '" fill="url(#g)"/>';
+    // 잔돌 — 돌무더기에서 굴러 나온 부스러기(광맥의 결정 부스러기와 같은 어휘 · 얼룩의 가장자리에 흩는다)
+    for(let i = 0; i < CAMP_DECO.rock; i++){
+      const a = (i + hash(gi * 31 + i, 5)) / CAMP_DECO.rock * Math.PI * 2, c = hash(gi * 31 + i, 9), rr = g.r * (0.92 + hash(gi * 31 + i, 7) * 0.5);
+      const x = g.x + Math.cos(a) * rr, y = g.y + Math.sin(a) * rr * 0.5, r = g.r * (0.045 + c * 0.05);
+      o += '<path d="M' + f(x - r) + ' ' + f(y) + 'L' + f(x - r * 0.3) + ' ' + f(y - r * 0.7) + 'L' + f(x + r * 0.8) + ' ' + f(y - r * 0.4) + 'L' + f(x + r) + ' ' + f(y + r * 0.25)
+        + 'L' + f(x) + ' ' + f(y + r * 0.6) + 'Z" fill="' + (c > 0.5 ? '#5b554c' : '#37332e') + '" fill-opacity=".85"/>'; } });
+  return o + '</svg>'; }
+// 지금 화면의 자원 자리를 모아 바닥에 깐다 — 캠프 프레임이 부른다(서명이 같으면 아무 일도 안 한다).
+//   ⚠ 적 광맥·가스(`CAMPB._fmine/_fgas`)는 전장이 열린 뒤에야 생긴다 — 그래서 `campSkin` 이 아니라 프레임에서 서명으로 본다.
+function campFloorDeco(){
+  const el = document.getElementById('phone'); if(!el || typeof G === 'undefined' || !G.tech) return;
+  const C = campState(), raw = C ? (C.dg | 0) : 0;
+  if(!campTileOf(raw)){ if(el._decoSig){ el._decoSig = ''; el.style.removeProperty('--campDeco'); } return; }
+  const map = document.getElementById('cstMain'), W = map ? map.offsetWidth : 0, H = map ? map.offsetHeight : 0; if(!W || !H) return;
+  const cw = _techCW(), ch = _techCH(), mine = G.tech.minerals || [], fm = (CAMPB && raw > 0 && CAMPB._fmine) || [], fg = (CAMPB && raw > 0 && CAMPB._fgas) || null;
+  const m0 = mine[0], sig = [raw, W, H, cw.toFixed(5), mine.length, m0 ? m0.x.toFixed(4) + ',' + m0.y.toFixed(4) : '', TECH_GAS.c0, TECH_GAS.r0,
+    fm.length, fm[0] ? fm[0].gx.toFixed(4) + ',' + fm[0].gy.toFixed(4) : '', fg ? fg.gx.toFixed(4) + ',' + fg.gy.toFixed(4) : ''].join('|');
+  if(el._decoSig === sig) return;
+  el._decoSig = sig;
+  const X = function(gx){ return gx * W; }, Y = function(gy){ return (gy - CAMP_ISO_TOP) * H; };
+  const foot = 0.50 * ch;                                    // 광맥 발치(그림자 중심) = 덩이 y + 반 칸(16-build 의 그림자 자리와 같은 값)
+  const rows = [mine.map(function(m){ return { x:X(m.x), y:Y(m.y + foot) }; }), fm.map(function(m){ return { x:X(m.gx), y:Y(m.gy + foot) }; })];
+  // ⛽ 가스 그림의 밑동 = 부지 가운데에서 살짝 아래(그림은 부지 안에서 위로 물러나 있다 · css/10-game.css --gzDY)
+  const gdy = CAMP_GAS_DECO_DY * ch;
+  const gr = TECH_GAS.w * cw * W / 2;                        // 가스 그림의 반폭(부지 폭 = 그림 폭)
+  const gases = [{ x:X(TECH_GRID.x0 + (TECH_GAS.c0 + TECH_GAS.w / 2) * cw), y:Y(techY0() + (TECH_GAS.r0 + TECH_GAS.h / 2) * ch + gdy), r:gr }];
+  if(fg) gases.push({ x:X(fg.gx), y:Y(fg.gy + gdy), r:gr });
+  el.style.setProperty('--campDeco', 'url("data:image/svg+xml,' + encodeURIComponent(campFloorDecoSvg(W, H * (1 - CAMP_ISO_TOP), cw * W, rows, gases, 7)) + '")');
+}
+const CAMP_GAS_DECO_DY = 0.1;   // 가스 밑동의 세로 보정(칸) — 화면에서 맞춘 값

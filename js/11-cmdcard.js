@@ -750,63 +750,6 @@ function _autoSheetModel(){ const o=autoUtilOwned(); if(!G.auto) G.auto={unit:fa
       bottom:'<div class="cgSwWrap"><span class="cgSw"></span></div>', act:'onclick="toggleRallyShow(event)"' }); }
   return { mode:'auto', title:'자동화 설정', icon:pIco('⚙️'), sub:'', compact:true, build:true,
     info:{ hideName:true, desc:'버튼을 눌러 켜기/끄기' }, items:items }; }
-// ═══ 🏕 캠프 「아무것도 안 골랐을 때」 요약 — 하단 프로필 구역 ═══════════
-//   캠프는 시트를 늘 열어 두는데, 지금은 아무것도 안 고르면 **본부를 대신 골라** 준다
-//   (19-camp.js campSyncSheet). 그러면 늘 본부 카드만 보여서 "고르지 않은 상태"가 없다.
-//   대신 여기서 **기지 전체 요약**을 보여 준다 — 유즈맵 하단이 늘 내 캐릭터를 보여 주는 것과 같은 자리다.
-//   ⚠ 캠프 상태는 **읽기만** 한다(19-camp.js 는 다른 작업자 영역).
-function _campIdleModel(){
-  const T=(typeof G!=='undefined')?G.tech:null;
-  const f=(typeof fmtCur==='function')?fmtCur:(n=>String(Math.floor(n||0)));
-  const wk=(T&&T.ents)?T.ents.filter(e=>e.type==='worker').length:0;
-  // 📊 **여섯 칸(3열 2줄).** 값이 흔들리지 않는 것이 이 판의 첫째 조건이다 —
-  //   ⛔ **값 칸에 한글을 넣지 말 것.** 값은 숫자 폰트(--font-num = Rajdhani)로 그려지는데
-  //     한글은 그 폰트에 없어 IBM Plex Sans KR 로 떨어진다. 같은 14px 인데 크기가 달라 보여
-  //     「글자가 커졌다 작아졌다」로 읽힌다(2026-09-05 사용자 지적의 원인 ①).
-  //     단위·꼬리표는 `<i class="u">` 로 빼서 작은 회색 보조 글자로 만든다.
-  //   ⛔ 상단 재화 바·좌상단 칩이 말하는 것을 여기서 또 말하지 말 것 —
-  //     그래서 인구(재화 바에 있다)·던전 배수(칩이 던전을 말하고, 총 배수에 포함된다)를 뺐다.
-  //   ⛔ 자동 수급(초당)도 뺐다 — 「채취당 × 일꾼 수」로 읽히는 것이 더 낫다는 판단이다.
-  const u=t=>'<i class="u">'+t+'</i>';
-  // 배수는 자릿수가 커져도 폭이 안 늘어야 한다 — 100 부터는 fmtCur 의 축약(1.2K)에 맡긴다.
-  const mul=v=>(v<100 ? v.toFixed(1) : f(v));
-  const st=[];
-  st.push(['총 배수',   (typeof campCommonMul==='function')?(u('×')+mul(campCommonMul())):'-']);
-  st.push(['터치당',    (typeof campTapGain==='function')?f(campTapGain()):'-']);
-  st.push(['채취당',    (typeof campGatherGain==='function')?f(campGatherGain()):'-']);
-  // 🧍 상한을 **같이** 보여 준다 — 더 뽑을 수 있는지가 여기서만 읽힌다(광맥 8덩이 × 5명 = 40).
-  st.push(['일꾼',      wk+u('/'+((typeof campWorkerMax==='function')?campWorkerMax():'-'))]);
-  if(typeof campUpgLv==='function'){
-    st.push(['터치 강화', u('Lv.')+campUpgLv('tap')]);
-    st.push(['일꾼 강화', u('Lv.')+campUpgLv('gather')]); }
-  // ⛔ 제목에 **던전 이름을 쓰지 않는다** — 던전은 좌상단 칩이 이미 말한다(같은 것을 두 번 말하게 된다).
-  //    대신 이 구역이 무엇인지를 자간 넓은 작은 라벨로 말한다(kicker · 로딩창 LOADING 과 같은 어법).
-  return { mode:'upg', compact:true, build:true, wide:true,   // 빈 슬롯 4칸이 의미 없다 → 안쪽 전체를 쓴다
-    title:'MY BASE', kicker:true,
-    info:{ hideName:true, statsWide:true, stats:st },
-    items:[] }; }
-// 값이 바뀔 때만 다시 그린다 — 캠프 틱은 매 프레임 돌아서 그냥 그리면 입력이 끊긴다
-// ⚠ 서명은 **화면에 나오는 값**만 센다. 안 나오는 것(인구·초당 수급)을 세면 헛되이 다시 그리고,
-//   나오는 것을 빠뜨리면 값이 바뀌어도 판이 안 갈린다 — 여섯 칸과 여기가 같이 움직여야 한다.
-function _campIdleSig(){
-  const T=(typeof G!=='undefined')?G.tech:null;
-  const n=(fn,a)=>{ try{ return (typeof fn==='function')?Math.round(fn(a)*100):0; }catch(_e){ return 0; } };
-  return 'ci|'+n(typeof campCommonMul!=='undefined'?campCommonMul:null)
-    +'|'+n(typeof campTapGain!=='undefined'?campTapGain:null)
-    +'|'+n(typeof campGatherGain!=='undefined'?campGatherGain:null)
-    +'|'+(T?((T.ents||[]).filter(e=>e.type==='worker').length):0)
-    +'|'+n(typeof campUpgLv!=='undefined'?campUpgLv:null,'tap')
-    +'|'+n(typeof campUpgLv!=='undefined'?campUpgLv:null,'gather'); }
-// 캠프가 부르는 입구. host 를 안 주면 캠프 시트 본문(#btSheetBody)에 그린다.
-function renderCampIdleSheet(host){
-  const el=host||document.getElementById('btSheetBody'); if(!el) return;
-  const sig=_campIdleSig()+'|'+(el._cgPage||0);
-  // ⚠ **지금 그려진 것이 요약인지**도 본다. 건물 카드를 보다가 해제하면 값은 그대로라 서명이 같은데,
-  //   화면에는 건물 카드가 남아 있다 — 서명만 보면 영영 안 그려진다.
-  const mine=!!(el._cgModel && el._cgModel.kicker);
-  if(mine && el._gSig===sig) return;
-  el._gSig=sig; el._cgSig=undefined; el._cfSig=null; renderCmdGrid(el, _campIdleModel()); }   // _cfSig: 유닛·적 건물 카드 표식 — 요약이 덮었으니 지운다(캠프 campSyncSheet 가 다시 그린다)
-
 function renderAutoSheet(){ const host=document.getElementById('unitCmd'); if(!host) return; host.classList.add('simple');
   const sig='auto|'+autoSig()+'|'+(host._cgPage||0);
   if(host._gSig!==sig){ host._gSig=sig; host._cgSig=undefined; renderCmdGrid(host, _autoSheetModel()); } }
@@ -1225,7 +1168,7 @@ function stepSkills(dt){ if(typeof G==='undefined'||!G.units) return; G._skT=(G.
     if(f._done||f.t>=f.dur) G.skillFx.splice(i,1);
   } } }
 function _skW2S(wx,wy,W,H){ const v=(typeof G!=='undefined')&&G.view; let x=wx,y=wy; if(v&&v.zoom&&v.zoom!==1){ x=(wx-v.x)*v.zoom+0.5; y=(wy-v.y)*v.zoom+0.5; } return {x:x*W, y:y*H, z:(v&&v.zoom)||1}; }
-function _skHasUnitFx(){ if(!G.units) return false; for(const u of G.units){ if(u._cloaked||u._healTgt||isDetector(u)||(u.buff&&u.buff.stim&&u.buff.stim.t>0)||(u.skillOn&&u.skillOn.siege)) return true; if(u.skillOn){ for(const k in u.skillOn){ if(u.skillOn[k]&&SKILLS[k]&&SKILLS[k].kind==='aura') return true; } } } return false; }
+function _skHasUnitFx(){ if(!G.units) return false; for(const u of G.units){ if(u._cloaked||u._healTgt||(u.buff&&u.buff.stim&&u.buff.stim.t>0)||(u.skillOn&&u.skillOn.siege)) return true; if(u.skillOn){ for(const k in u.skillOn){ if(u.skillOn[k]&&SKILLS[k]&&SKILLS[k].kind==='aura') return true; } } } return false; }
 function drawSkillFx(){ if(typeof G==='undefined') return; const hasFx=!!(G.skillFx&&G.skillFx.length); if(!hasFx && !_skHasUnitFx() && !(G.sbFoes&&G.sbFoes.length)) return;
   const cv=document.getElementById('cvFx'); if(!cv) return; const ctx=cv.getContext('2d'); if(!ctx) return; const W=cv.width, H=cv.height;
   ctx.save(); ctx.globalCompositeOperation='lighter';
@@ -1255,9 +1198,7 @@ function drawSkillFx(){ if(typeof G==='undefined') return; const hasFx=!!(G.skil
     else if(f.type==='emp'){ const life=f.t/f.dur, R=f.r*W*p.z*(0.3+life*1.1); ctx.globalAlpha=Math.max(0,1-life); const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,R); g.addColorStop(0,'rgba(180,230,255,.8)'); g.addColorStop(0.6,'rgba(90,160,255,.5)'); g.addColorStop(1,'rgba(40,80,200,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x,p.y,R,0,6.28); ctx.fill(); ctx.globalAlpha=Math.max(0,0.8-life); ctx.strokeStyle='#bfe6ff'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(p.x,p.y,R,0,6.28); ctx.stroke(); }
     else if(f.type==='beam'){ const s=_skW2S(f.sx,f.sy,W,H), life=f.t/f.dur, aa=Math.max(0,1-life); ctx.globalAlpha=aa*0.7; ctx.strokeStyle='#ffca50'; ctx.lineWidth=4+6*(1-life); ctx.beginPath(); ctx.moveTo(s.x,s.y); ctx.lineTo(p.x,p.y); ctx.stroke(); ctx.globalAlpha=aa; ctx.strokeStyle='#fff6d0'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(s.x,s.y); ctx.lineTo(p.x,p.y); ctx.stroke(); const R2=18*p.z*(0.3+life); ctx.globalAlpha=aa*0.85; const g2=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,R2); g2.addColorStop(0,'rgba(255,240,180,.9)'); g2.addColorStop(1,'rgba(255,120,40,0)'); ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(p.x,p.y,R2,0,6.28); ctx.fill(); } }
   // 탐지 원(와쳐·제플린 등) — 넓은 시안 원 + 레이더 스윕, 상시 유지
-  for(const d of G.units){ if(!isDetector(d)||d.dead) continue; const p=_skW2S(d.x,d.y,W,H), R=DETECT_RANGE*W*p.z;
-    ctx.globalAlpha=0.13; ctx.strokeStyle='#7fe0ff'; ctx.lineWidth=1.4; ctx.setLineDash([7,7]); ctx.lineDashOffset=-_T*18; ctx.beginPath(); ctx.ellipse(p.x,p.y,R,R*0.62,0,0,6.28); ctx.stroke(); ctx.setLineDash([]);
-    const sa=(_T*1.4)%6.28, g=ctx.createLinearGradient(p.x,p.y,p.x+Math.cos(sa)*R,p.y+Math.sin(sa)*R*0.62); g.addColorStop(0,'rgba(127,224,255,.16)'); g.addColorStop(1,'rgba(0,0,0,0)'); ctx.globalAlpha=1; ctx.strokeStyle=g; ctx.lineWidth=R*0.5; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p.x+Math.cos(sa)*R,p.y+Math.sin(sa)*R*0.62); ctx.stroke(); }
+  // 🚫 탐지기(터렛 등)의 탐지 범위 점선 고리 · 도는 레이더 빛은 걷었다(2026-12-08 사용자: 「왼쪽에 있는 은은한 빛과 테두리 지워줘」) — 탐지 판정(DETECT_RANGE)은 그대로다
   // 차원 은폐 오라 링(아비터=보라)
   for(const u of G.units){ if(!u.skillOn) continue; for(const k in u.skillOn){ if(!u.skillOn[k]) continue; const sk=SKILLS[k]; if(!sk||sk.kind!=='aura') continue;
     const p=_skW2S(u.x,u.y,W,H), R=(sk.radius||0.12)*W*p.z; ctx.globalAlpha=0.22; ctx.strokeStyle='#c8b0ff'; ctx.lineWidth=1.4; ctx.setLineDash([6,6]); ctx.lineDashOffset=_T*20; ctx.beginPath(); ctx.ellipse(p.x,p.y,R,R*0.62,0,0,6.28); ctx.stroke(); ctx.setLineDash([]); } }
@@ -2163,9 +2104,7 @@ function updatePauseBtn(){
 function exitGame(){
   if(typeof closeSettings==='function') closeSettings();   // 설정 팝업 닫기(확인창이 위에 뜨도록)
   // ⚔ 오토배틀도 **나갈 때 통계를 보여 준다**(2026-08-31 · 네모네모와 같은 흐름).
-  //   ⛔ 캠프(STK.camp)는 제외 — 캠프는 오토배틀 엔진을 빌려 쓸 뿐이라 판이 끝난 것이 아니다.
   if(G && G.strike){
-    if(typeof STK!=='undefined' && STK && STK.camp){ strikeEnd(); return; }
     G.phase='quit'; if(typeof bgmStop==='function') bgmStop();
     if(typeof openResultScreen==='function'){ openResultScreen(); return; }
     strikeEnd(); return; }
@@ -2300,7 +2239,6 @@ function setInGame(on){ const p=document.getElementById('phone'); if(p) p.classL
 // 건설 구역은 `#btSheet`(bottom:0 · z-index 30). 둘을 갈라 재지 않으면 건설에서 채팅바가 시트 밑에 깔린다.
 function _syncSheetLift(){ const B=document.body, ph=document.getElementById('phone');
   if(B.classList.contains('cstMode')){                                   // 🏗 건설 구역
-    if(ph && ph.classList.contains('campMode')){ document.documentElement.style.setProperty('--sheetH','0px'); return; }   // 캠프는 채팅이 없다
     const bs=document.getElementById('btSheet');
     const h=(bs && bs.classList.contains('open')) ? (bs.offsetHeight||0) : 0;
     document.documentElement.style.setProperty('--sheetH', h+'px'); return; }
@@ -2312,7 +2250,6 @@ function closeSheet(ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); docume
 // 이번 판 획득 요약 1회 계산(해금 감지 포함)
 function _runSummary(){ if(G._runSum) return G._runSum;
   // 📅 일일 — 유즈맵 1판 종료. 이 함수는 판당 1회만 계산되므로 여기가 유일한 계측 지점이다(중도 나가기는 제외).
-  if(typeof dqNote==='function' && G.phase!=='quit'){ dqNote('umRun',1); if(G.phase==='won') dqNote('umWin',1); }
   if(G.strike){ const S=(typeof STK!=='undefined'&&STK)?STK:{}, me=S.me||{};   // 직스: 라운드·코인 대신 결과·처치·플레이타임
     G._runSum={ strike:true, result:(G.phase==='won')?'win':'lose', kills:(me.kills||0), time:(S.t||0), gold:Math.floor(me.gold||0) }; }
   else {
@@ -2322,15 +2259,8 @@ function _runSummary(){ if(G._runSum) return G._runSum;
     const nowDiff=(typeof PLAYER_META!=='undefined'&&PLAYER_META.clearedDifficulty)||'';
     const nowInf=(typeof infiniteUnlocked==='function')&&infiniteUnlocked();
     let nextName=''; if(nowDiff!==hadDiff){ const nx=DIFF_RANK[DIFF_RANK.indexOf(nowDiff)+1]; if(nx&&DIFFICULTY[nx]) nextName=DIFFICULTY[nx].name; }
-    G._runSum={ coins:bankRunPoints(), kills:G.kills||0, round:G.round, time:G.timeSec, newDiff:nextName, infNew:(!hadInf&&nowInf) };
+    G._runSum={ kills:G.kills||0, round:G.round, time:G.timeSec, newDiff:nextName, infNew:(!hadInf&&nowInf) };
   }
-  // ⚠ 보상 지급은 두 갈래가 **끝난 뒤 한 곳**에서 한다. 예전엔 직스 분기가 먼저 return 해서
-  //   오토배틀이 앵커 보상을 통째로 못 받았다(umProgress 의 직스 분기가 죽은 코드였다).
-  if(G.strike) G._runSum.coins=bankRunPoints();   // ◎ 포인트는 맵을 가리지 않는다(네모는 위 분기에서 이미 적립)
-  G._runSum.prof=(typeof profRunReward==='function')?profRunReward():null;   // 🧍 사냥터 재화 = 유즈맵 앵커 보상
-  // 🏁 첫 클리어 마일스톤 — 이겼을 때만, 맵×난이도마다 평생 1회. 무한모드는 클리어가 없어 제외.
-  if(G.phase==='won' && !mapCfg('infinite') && typeof umFirstClaim==='function')
-    G._runSum.first=umFirstClaim(MAP&&MAP.id, G.strike?UM_STK_FIRST:G.difficulty);
   return G._runSum; }
 function fmtTime(sec){ sec=Math.max(0,Math.floor(sec||0)); const m=Math.floor(sec/60), s=sec%60; return (m<10?'0':'')+m+':'+(s<10?'0':'')+s; }
 function _ovBtnTx(btn,txt){ const t=btn&&btn.querySelector('.ovBtnTx'); if(t) t.textContent=txt; }   // 라벨만 교체(진행 바 유지)
@@ -2374,9 +2304,6 @@ function _rsShowBtns(){ _rsMountBtns();
   if(typeof _ovStartAuto==='function') _ovStartAuto(); }   // 자동 진행은 **애니메이션이 끝난 뒤에** 센다
 function _rsRow(label,val,cls){ return '<div class="rsRow rsAnim'+(cls?' '+cls:'')+'"><b>'+escHtml(label)+'</b>'
   +'<em>'+val+'</em></div>'; }
-function _rsCur(k,ko,id){ return '<div class="rsCurC rsAnim"><span class="rsCurI">'
-  +((typeof resIco==='function')?resIco(ko):'')+'</span><span class="rsCurL">'+ko+'</span>'
-  +'<b class="rsCurV" id="'+id+'">+0</b></div>'; }
 // 결과 화면을 세우고 등장 애니메이션을 돌린다. kind: 'won' | 'lost' | 'quit'
 function rsShow(kind){ const ov=document.getElementById('ov'); if(!ov) return;
   _rsClearAnim(); _ovClearAuto();
@@ -2399,22 +2326,12 @@ function rsShow(kind){ const ov=document.getElementById('ov'); if(!ov) return;
      + _rsRow('처치','<span data-cnt="kills">0</span>')
      + _rsRow('최종 자원', fmtCur(S.gold||0),'hi'))
     : (_rsRow('라운드', rounds)
-     + _rsRow('처치','<span data-cnt="kills">0</span>')
-     + _rsRow('획득 포인트','<span data-cnt="coins">0</span>','hi'));
-  if(S.prof) rows+=_rsRow('내 캐릭터 XP','<span data-cnt="xp">0</span>'+(S.prof.ups?(' · Lv.'+S.prof.level):''));
+     + _rsRow('처치','<span data-cnt="kills">0</span>'));
   // 📋 아래 줄들은 **옛 통계 화면(#resultScreen)이 갖고 있던 것**이다 — 화면을 한 장으로 합치면서
   //   여기로 옮겼다(2026-08-31). ⛔ 다시 두 화면으로 가르지 말 것: 같은 값을 두 번 보여 주게 된다.
   if(S.newDiff) rows+=_rsRow('난이도 해금', escHtml(S.newDiff),'hi');
   if(S.infNew)  rows+=_rsRow('모드 해금','무한 모드','hi');
-  if(!G.strike) rows+=_rsRow('보유 포인트','◎ '+(((typeof PLAYER_META!=='undefined')&&PLAYER_META.coins)||0));
-  if(S.prof && S.prof.dayMul<1)
-    rows+=_rsRow('오늘 '+S.prof.day+'판째','보상 '+Math.round(S.prof.dayMul*100)+'% — 하루 '+UM_DAY_FULL+'판까지 전액');
-  if(S.first){ const f=S.first,
-      tk=[['gear','장비'],['pet','펫'],['ally','동료']].filter(t=>f[t[0]]).map(t=>t[1]+' ×'+f[t[0]]).join(' · ');
-    rows+=_rsRow('🏁 첫 클리어', fmtCur(f.pcoin)+' M · '+fmtCur(f.gas)+' G','hi')
-        + _rsRow('첫 클리어 보너스','💎 '+f.gem+(tk?(' · '+tk):''),'hi'); }
   document.getElementById('rsRows').innerHTML=rows;
-  document.getElementById('rsCur').innerHTML=_rsCur('min','미네랄','rsCurMin')+_rsCur('gas','가스','rsCurGas');
   if(typeof paintIcons==='function') paintIcons(document.getElementById('rsCard'));
   // ── 등장 순서 ──
   const el=q=>document.getElementById('rsCard').querySelector(q);
@@ -2422,18 +2339,12 @@ function rsShow(kind){ const ov=document.getElementById('ov'); if(!ov) return;
   seq.push([t, ()=>tt.classList.add('on')]);                       t+=170;
   seq.push([t, ()=>document.getElementById('rsMeta').classList.add('on')]); t+=150;
   const rowEls=[...document.querySelectorAll('#rsRows .rsRow')];
-  const cs0=[...document.querySelectorAll('#rsCur .rsCurC')];
   rowEls.forEach(r=>{ const k=r.querySelector('[data-cnt]'); if(!k) return;
     const n=k.dataset.cnt;
-    _rsAim(k, (n==='kills')?(S.kills||0):(n==='coins')?(S.coins||0):(S.prof?S.prof.xp:0), (n==='kills')?'':'+'); });
-  cs0.forEach((c,ix)=>_rsAim(c.querySelector('.rsCurV'),
-    (ix===0)?((S.prof&&S.prof.pc)||0):((S.prof&&S.prof.gas)||0), '+'));
+    _rsAim(k, S.kills||0, ''); });
   rowEls.forEach(r=>{ seq.push([t, ()=>{ r.classList.add('on');
       _rsCount(r.querySelector('[data-cnt]'), 420); }]); t+=95; });
-  t+=140;
-  cs0.forEach(c=>{ seq.push([t, ()=>{ c.classList.add('on');
-      _rsCount(c.querySelector('.rsCurV'), 680); }]); t+=130; });
-  t+=560;   // 마지막 재화가 다 세어질 때까지 기다렸다가 버튼
+  t+=420;   // 마지막 줄이 다 세어질 때까지 기다렸다가 버튼
   seq.push([t, ()=>{ _rsAnimating=false; _rsShowBtns(); }]);
   [...document.querySelectorAll('#rsCard .rsAnim')].forEach(e=>e.classList.remove('on'));
   _rsMountBtns();

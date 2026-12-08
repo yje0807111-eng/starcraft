@@ -47,9 +47,7 @@
   /* ☰ 는 **캠프에서만**. 같은 버튼 하나가 유즈맵·상점·캠프를 다 맡으므로 모습만 갈아 끼운다.
      ⛔ 버튼을 새로 만들지 말 것 — 두 벌이 되면 반드시 어긋난다(단일 소스 규칙). */
   .hudSet .icoMenu{display:none;line-height:0}
-  #phone.campMode .curBar .hudSet .icoBars{display:none}
-  #phone.campMode .curBar .hudSet .icoMenu{display:block}
-  #phone.campMode .curBar .hudSet.on .icoMenu{display:none}   /* 열리면 ✕ — 위 규칙보다 특이도가 높아야 이긴다 */
+/* 열리면 ✕ — 위 규칙보다 특이도가 높아야 이긴다 */
   .authGear span[data-ico]{display:block;line-height:0}
   .hudSet .icoX{display:none}                      /* 열려 있으면 ☰ 가 X 로 바뀐다 */
   .hudSet.on .icoBars{display:none}
@@ -457,7 +455,6 @@
   /* 설정 팝업 */
   /* ⚠ 캠프 구역(환생·트리·룬)은 z-index 120 이라 72 로는 **판 뒤에 열려 안 보인다**(2026-09-04 사용자 신고).
      구역이 켜져 있을 때만(.artLift) 그 위로 올린다 — 다른 화면에서는 72 그대로. */
-  #phone.artLift #settingsPop{z-index:130}
   #settingsPop{position:absolute;inset:0;z-index:72;   /* 허브(60)·마을(60)·캐릭터(61)보다 위 */display:flex;align-items:center;justify-content:center;
     /* ⛔ 청록 방사를 뺐다 — 판을 없앤 뒤로는 이 화면에서 유일한 색 덩어리였다(로그인·로딩과 같은 언어).
        판이 없으니 읽힘은 딤이 책임진다. 게임 안은 전장 위라 밖(.72)보다 진하게 간다. */
@@ -647,14 +644,14 @@
   .ecMsg{font-size:var(--fs-sm);font-weight:500;line-height:1.55;color:var(--txt-mute);letter-spacing:.2px;margin:0 0 12px;word-break:keep-all}
   .ecBtns{display:flex;gap:8px;justify-content:center}
   /* 버튼 = 설정 규격(중립 글래스 / 위험은 붉은 글자·테두리만) — 방 만들기 버튼과 공유하지 않게 카드 안에서만 재정의 */
-  .ecCard .ecCancel,.ecCard .ecGo,.hbModal .ecCancel,.hbModal .ecGo{flex:1 1 0;min-width:0;padding:0 8px;
+  .ecCard .ecCancel,.ecCard .ecGo{flex:1 1 0;min-width:0;padding:0 8px;
     font-family:inherit;font-size:var(--fs-md);font-weight:800;letter-spacing:.3px;
     display:flex;align-items:center;justify-content:center;box-shadow:none;transition:background .16s,border-color .16s}
   /* 이중 테두리 = 바깥 border 1px + inset 1px 어두운 틈 + inset 2px 안쪽 선. 선을 굵히지 않는다 */
   /* ⛔ 눌리는 버튼은 **줄어들지 않는다** — .setCard 가 세로 flex 라 내용이 많으면 flex-shrink 가
      이것들부터 깎아 §0 권고(44px)를 조용히 깬다(게임 밖 설정에서 43.1px 이 나왔다 · 2026-08-31). */
   .setPause,.setExit,.setLogout{flex:none}
-  .setPause,.setExit,.setLogout,.twBtn{
+  .setPause,.setExit,.setLogout{
     box-shadow:inset 0 0 0 1px rgba(0,0,0,.55),inset 0 0 0 2px var(--btnIn,rgba(255,255,255,.1))}
   /* ⚠ 위 이중 인셋은 새 테두리 위에 옆 링을 한 겹 더 긋는다 — 네비 물성을 쓰는 둘만 끌다 */
   .setPause,.setExit{box-shadow:none}
@@ -667,22 +664,20 @@
      ⛔ 로그인 버튼(.authBtn/.authGuest)은 여기 넣지 말 것 — 그쪽은 이미 판 없는 제 디자인을 갖고 있다.
      ⚠ 위계는 **면과 테두리의 밝기**다: 부(취소·관전하기) 면 5% / 선 .1 · 주(나가기·확인) 면 14% / 선 .32 + 흰 글자.
      ⚠ max-width 를 되돌리지 말 것 — 결과 화면 버튼은 flex 로 늘어나야 한다(옛 120px 이 눌렀다). */
-  .ecCard .ecCancel,.ecCard .ecGo,.hbModal .ecCancel,.hbModal .ecGo,#ovBtn,#ovBtn2.ghost{
+  .ecCard .ecCancel,.ecCard .ecGo,#ovBtn,#ovBtn2.ghost{
     height:36px;max-width:none;border-radius:var(--r-bar);
     font-family:var(--font-ko);font-weight:800;letter-spacing:.02em;
     background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);box-shadow:none;color:#c3cbd4}
-  .ecCard .ecGo,.hbModal .ecGo,#ovBtn{border-color:rgba(255,255,255,.32);background:rgba(255,255,255,.14);color:#fff}
+  .ecCard .ecGo,#ovBtn{border-color:rgba(255,255,255,.32);background:rgba(255,255,255,.14);color:#fff}
   /* ⚠ 「나가기」는 **되돌릴 수 없는 동작**이라 여기만 붉다(2026-08-26 · E8).
      ⛔ 다른 주 동작(확인·만들기·시작)에 이 붉은색을 퍼뜨리지 말 것 — 위험 표시가 뜻을 잃는다. */
-  /* 되돌릴 수 없는 주 동작(나가기·로그아웃) = 붉은 글자. 두 확인창이 같은 얼굴이어야 한다 */
-  :is(#exitConfirm,#logoutPanel,#campRebOk,#uiAsk) .ecGo{color:#ff8a94;border-color:rgba(255,107,122,.55);background:rgba(255,107,122,.1)}
-  :is(#exitConfirm,#logoutPanel,#campRebOk,#uiAsk) .ecGo:active{background:rgba(255,107,122,.22)}
+  :is(#exitConfirm,#logoutPanel,#uiAsk) .ecGo{color:#ff8a94;border-color:rgba(255,107,122,.55);background:rgba(255,107,122,.1)}
+  :is(#exitConfirm,#logoutPanel,#uiAsk) .ecGo:active{background:rgba(255,107,122,.22)}
   /* 누른 표시 = 눌려 들어가는 것이 아니라 면이 잠깐 밝아지는 것 */
-  .ecCard .ecCancel:active,.hbModal .ecCancel:active,#ovBtn2.ghost:active{background:rgba(255,255,255,.12);box-shadow:none}
-  .ecCard .ecGo:active,.hbModal .ecGo:active,#ovBtn:active{background:rgba(255,255,255,.22);box-shadow:none}
+  .ecCard .ecCancel:active,#ovBtn2.ghost:active{background:rgba(255,255,255,.12);box-shadow:none}
+  .ecCard .ecGo:active,#ovBtn:active{background:rgba(255,255,255,.22);box-shadow:none}
   /* ⛔ 로그인 화면 버튼(.authBtn/.authGuest)은 여기 넣지 말 것 — 그쪽은 판이 없어서
      누를 때 없던 상자가 생긴다(실제로 게스트 버튼에서 그랬다). 누름 반응은 css/20-lobby.css 에 따로 있다. */
-  .twBtn{--btnIn:rgba(92,214,255,.26)}
   /* 팝업 액션 버튼은 카드 액센트를 따라가지 않고 한 스타일로 통일한다(기준 = 나가기 버튼).
      ⚠ 색은 위 「선만」 규칙이 정한다 — 여기서 다시 덮으면 주/부 구분이 사라진다. */
   
@@ -1172,42 +1167,19 @@
   .bMineral .mnIco{font-size:16px;line-height:1;filter:drop-shadow(0 0 5px rgba(120,200,255,.6));animation:mnGlint 2.2s ease-in-out infinite}
   
   .bMineral.d3{border:none!important;background:none!important;box-shadow:none!important;justify-content:flex-end}   /* 3D 노드 표시 시 2D 사각 박스 숨김(수량 라벨만) */
-  /* 🏕 캠프 광맥 = 그림 스프라이트. 판·테두리를 걷고 그림만 남긴다(칸보다 크게 자라도 된다). */
-  .bMineral.spr{border:none!important;background:none!important;box-shadow:none!important;
-    display:flex;align-items:flex-end;justify-content:center;overflow:visible}
   /* ⛔ `:not(.shade)` 가 **필수**다. 그늘(.mnSpr.shade)도 같은 .mnSpr 이라 이 선택자에 걸리는데,
      이쪽이 (0,3,0) 으로 더 세서 그늘의 `filter:brightness(0)` 을 **덮어 버렸다**(2026-09-02 발견).
      그 결과 그늘이 「검은 실루엣」이 아니라 **같은 그림 한 장을 더 겹친 것**이 되어, 아래쪽이
      색까지 두 배로 진해졌다 — 「미네랄 톤이 너무 진하다」의 진짜 원인이다.
      ⚠ 아래 opacity/filter 를 그늘에 물리지 않게, 새 규칙도 반드시 :not(.shade) 로 쓸 것. */
-  .bMineral.spr .mnSpr:not(.shade){width:100%;height:100%;object-fit:contain;object-position:center bottom;
-    display:block;pointer-events:none;
-    /* 💎 톤 — **진짜 수정처럼**(2026-09-02 사용자 요청 2차 · .88 → .74).
-       유리는 뒤가 비치고, 비치는 만큼 색이 옅어지고, 옅어진 만큼 밝다 — 셋이 함께 움직여야
-       「연한 파랑」이 아니라 「투명한 결정」으로 읽힌다. 그래서 투명도만 내리지 않고
-       채도를 더 빼고(.78→.68) 밝기를 더 올렸다(1.1→1.16).
-       ⛔ 여기서 더 내리지 말 것 — 바닥 무늬가 결정 안에서 그대로 읽혀 유령처럼 보인다.
-       ⚠ 발치 그림자도 같이 연해져야 한다(.bGndShadow.mnShd) — 안 그러면 그림자만 남아 뜬다. */
-    opacity:var(--mnOp,.74);
-    /* 💎 **가로로만 늘린다**(2026-09-02 실험) — 결정이 옆으로 퍼져 직사각형이 된다.
-       ⚠ 그늘(.shade)에도 **같은 값**을 줘야 한다. 한쪽만 늘리면 그림자가 어긋나 뜬다.
-       ⚠ 늘린 만큼 간격(CAMP_MINE_GAP)도 벌려야 한다 — 안 그러면 이웃과 파고든다. */
-    transform:scaleX(var(--mnSx,1)) scale(var(--mnK,1));
-    filter:saturate(var(--mnSat,.68)) brightness(var(--mnBr,1.16)) drop-shadow(0 3px 4px rgba(0,0,0,.28))}
-  .bMineral.spr .mnSpr.shade{width:100%;height:100%;object-fit:contain;object-position:center bottom;
-    display:block;pointer-events:none;transform:scaleX(var(--mnSx,1)) scale(var(--mnK,1))}
   /* 💎 **2번 그림만 조금 더 작게** (2026-09-02 사용자 요청).
      ⭐ 그림마다 결정 덩어리의 크기가 달라서, 같은 배율로 놓으면 2번이 유독 커 보인다.
      ⚠ 파일 이름으로 고른다 — campMineSprite 가 src 에 stage 번호를 그대로 넣는다.
      ⚠ 본체와 그늘(.shade)이 **같은 변수**를 받아야 그림자가 안 어긋난다. */
-  .bMineral.spr .mnSpr[src*="stage2"]{--mnK:.90}
   .bGasZone.d3{border:none!important;background:none!important;box-shadow:none!important}   /* 3D 가스 노드 표시 시 하단 사각 박스 숨김 */
   .bGasZone.d3 .gzLbl{display:none}
   /* ⛽ 캠프 가스 = 그림 스프라이트(미네랄 .bMineral.spr 과 같은 물성). 판·테두리·라벨을 걷고
      그림 하나만 남긴다 — 그림이 곧 「여기가 가스 부지」라는 표시다. */
-  .bGasZone.spr{border:none!important;background:none!important;box-shadow:none!important;
-    display:flex;align-items:flex-end;justify-content:center;overflow:visible}
-  .bGasZone.spr .gzLbl,.bGasZone.spr .gzIco{display:none}
   /* ⭐ 그림은 **부지 사각형보다 크다** — 미네랄 결정이 칸 밖으로 자라는 것과 같은 이치다.
      ⛔ 부지 자체(TECH_GAS.w/h)를 키우지 말 것 — 건물 배치 판정이 같이 움직인다. 그림만 넘친다.
      ⚠ 기준점은 아래(발치)다 — 위로만 자라야 바닥에 박힌 것처럼 보인다.
@@ -1219,18 +1191,8 @@
      그림만 내려 발치를 맞춘다. %는 제 높이 기준이라 **줌을 따라간다**(px 로 박지 말 것).
      ⚠ 부지 사각형은 그대로다 — 눌러서 짓는 자리와 그림이 반 칸 어긋나지만 사람 손가락보다 작다.
      실측: 보정 전 가스 발치 558.5 vs 광맥 발치 564.5. */
-  .bGasZone.spr .gzSpr{width:100%;height:100%;object-fit:contain;object-position:center bottom;
-    display:block;pointer-events:none;
-    /* ⚠ 23% → **-27%** (2026-09-04): 부지(TECH_GAS.r0)를 한 칸 내렸으므로(CAMP_GAS_ROW_OFF)
-       그림은 그만큼 되올려야 **화면에서 제자리**다. 부지 높이가 2칸이라 한 칸 = 50%p 다.
-       ⛔ 둘 중 하나만 고치지 말 것 — 그림이 통째로 반 칸 움직인다. */
-    transform:translateY(var(--gzDY,-27%)) scale(var(--gzK,0.95));transform-origin:center bottom;
-    filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}
   /* ⛔ 좌우를 뒤집지 않는다(2026-08-31 사용자 확정) — 뒤집으면 광원 방향이 반대가 되어
      오히려 눈에 걸린다. 반복이 거슬리면 그림을 한 장 더 뽑는다(stage2…). */
-  /* 배치 중 강조 — 판이 없으므로 그림 자체를 밝힌다(테두리를 되살리지 말 것) */
-  .bGasZone.spr.hot .gzSpr{filter:drop-shadow(0 3px 5px rgba(0,0,0,.45)) brightness(1.25)
-    drop-shadow(0 0 8px rgba(120,255,160,.65))}
   @keyframes mnGlint{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.08);opacity:1}}
   .bGasGlow{position:absolute;width:46px;height:46px;transform:translate(-50%,-58%);pointer-events:none;border-radius:50%;mix-blend-mode:screen;   /* ⛽ 가스 건물 활성 발광(작동 중) */
     background:radial-gradient(circle,rgba(120,255,160,.55),rgba(80,220,120,.22) 46%,transparent 70%);animation:bGasPulse 1.5s ease-in-out infinite}
@@ -1320,7 +1282,6 @@
   body.cstMode #miniWrap,body.cstMode #deselTop,body.cstMode #skillFab,body.cstMode #btCtl{display:none !important}
   /* 💬 채팅은 **건설 구역에도 남긴다**(2026-08-25) — 유즈맵 안 모든 구역에서 같은 자리에 있어야 한다.
      빼는 곳은 캠프뿐이다: HOME 안에 사는 전용 화면이라 멀티 채팅이 붙을 자리가 아니다. */
-  #phone.campMode #chatBar{display:none !important}
   /* 🔔 ⛔ **알림 줄(#chatLog)까지 같이 숨기지 말 것**(2026-09-12 고침).
        `toast()` 가 이 줄에 글을 넣으므로 같이 숨기면 **캠프의 모든 알림이 통째로 사라진다** —
        2026-08-25 부터 실제로 그랬다(환생·던전 완주·자원 부족·오프라인 수급까지 한 마디도 안 보였다).
@@ -1328,8 +1289,6 @@
      📐 자리는 **위**다 — 캠프 아래쪽은 커맨드 시트(#btSheet)가 늘 차지하고 있어 가린다.
        z 는 61: 화면(#homeScreen 60)보다 위 · 재화 바(62)보다 아래라 바를 안 덮는다.
      ⚠ 좌상단 던전 칩은 재화 바 **밖으로 내려오므로**(음수 bottom) 그만큼 더 띄운다 — 안 그러면 첫 줄이 칩을 밟는다(실측). */
-  #phone.campMode #chatLog{display:flex !important;visibility:visible;z-index:61;
-    top:calc(var(--topPad,0px) + var(--curH,34px) + 38px);bottom:auto}
   /* 🏗 관리자 건설은 자체 상단바(.bmapTop = 종족 탭·치트 버튼·자원)만 쓴다 → 게임 HUD 숨김(이중 표시 방지).
      오토배틀 건설지(.stkCst)는 반대다 — 상단이 전투 화면과 **같아야** 하므로 #hud 를 그대로 두고
      건설맵 쪽 자원 복제본(.bres)을 만들지 않는다(techMapRender 가 techWallet() 일 때 생략). */
@@ -1672,21 +1631,12 @@
        트레이까지 선을 두면 상자가 두 겹으로 겹쳐 보인다.
      ⛔ 여기에 색을 넣지 말 것: 붉은색은 칸(고른 것)의 신호다.
      ⚠ 높이 26px — 트레이 칸(30px)보다 낮다. 카드 위에 얇게 얹히라고 낮춘 것이다. */
-  .cmdG .cgGly{flex:none;height:22px;min-width:32px;padding:0 8px;cursor:pointer;
-    display:grid;place-items:center;line-height:1;   /* ⚠ 글자·그림을 칸 한가운데로 — line-height:normal 이면 숫자가 위로 뜬다 */
-    color:#f0f4f9;background:rgba(255,255,255,.19);border:0;border-radius:var(--r-bar);
-    font-family:var(--font-num);font-variant-numeric:tabular-nums;
-    font-size:12px;font-weight:700;letter-spacing:.02em}
-  .cmdG .cgGlySq{min-width:22px;padding:0}
-  .cmdG .cgGly .uiIco,.cmdG .cgGly img{width:13px;height:13px;display:block;
-    filter:brightness(1.5) saturate(0)}    /* 되돌아가기 그림 — 면 위에서 글자와 같은 밝기로 */
-  .cmdG .cgGly:active{background:rgba(255,255,255,.28);transform:translateY(1px)}
+
   /* ⚠ 위아래 여백을 **눈에 보이는 대로** 맞춘다(2026-09-03 사용자 지적).
        머리줄 기준으로는 위아래 3px 로 같았지만, 사람이 보는 기준은 **시트 위선**이다 —
        그 위에 시트 padding-top(9px)이 더 얹혀 위 12 · 아래 3 으로 아래에 붙어 보였다.
        7px 올려 **위아래가 같아진다**(실측 위 6 · 아래 7). ⛔ 시트·머리줄 padding 은 공유라 못 건드린다.
        ⚠ 그래서 트레이가 머리줄 위로 조금 나간다 — 그게 눈에는 맞다. */
-  .cmdG .cgTopOut:has(.cgGly){gap:6px;align-items:center;margin-top:-7px}
   /* 켜짐(랠리 지정 중 · 부양 중) = 붉은 발광. 스킬 칸의 '지금 도는 중'과 같은 신호다 */
   .cmdG .cgLift.on,.cmdG .cgRally.on{background:var(--bpFace) padding-box,var(--trayEdgeOn) border-box,var(--metal-ring-n) border-box;
     box-shadow:0 0 9px -3px rgba(255,59,59,.65)}
@@ -1972,11 +1922,6 @@
   #ov .rsRow.hi em{color:#fff;font-size:15px}
   /* 캠프 재화 = 두 줄, 숫자 끝을 맞춘다(P7). 둘은 같은 급이다 */
   #ov .rsCur{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
-  #ov .rsCurC{display:flex;align-items:center;justify-content:flex-start;gap:7px}
-  #ov .rsCurI{display:inline-flex;flex:none}
-  #ov .rsCurI .ri{width:16px;height:16px;object-fit:contain;display:block}
-  #ov .rsCurL{font-size:11.5px;letter-spacing:.03em;color:#9aa4af}
-  #ov .rsCurV{margin-left:auto;font-family:var(--font-num);font-size:28px;font-weight:800;color:#fff;line-height:1}
   /* ⛔ 재화 위아래에 금색 막대(옛 .rsBar)를 되돌리지 말 것 — 진입 화면의 **진행 막대**를 흉내낸 것인데
      여기서는 진행하는 것이 없어 뜻이 없다. 구역은 재화 두 줄과 버튼 사이 여백이 가른다. */
   #ov .rsCur{margin-bottom:20px}
@@ -2066,7 +2011,6 @@
   /* 💎 광맥 그림자만 **연하게**(2026-09-02 사용자 요청). 결정이 반투명해지자 발치의 짙은 타원만
      남아 「그림자가 더 진해 보이는」 상태가 됐다 — 유리는 그림자도 옅다.
      ⛔ .bGndShadow 자체를 내리지 말 것 — 유닛·건물·가스가 같이 쓴다(스티커처럼 뜨는 것을 막는 장치). */
-  .bGndShadow.mnShd{opacity:.42}
   /* ⛽ 가스 구역 안의 그림자 — 부모(.bGasZone) 기준 % 라 좌우 두 구역이 같은 자리를 갖는다.
      ⭐ 오른쪽 구역(#campGas2)은 왼쪽의 innerHTML 을 복제하므로 이 한 줄이 양쪽에 다 걸린다. */
   .bGasZone .bGndShadow{left:43%;top:74%;width:74%;height:30%}
@@ -2076,7 +2020,17 @@
   /* ⚠ opacity 를 .42 → .24 로 내렸다(2026-09-02). 위 :not(.shade) 를 고치면서 이 규칙이
      **처음으로 실제로 적용**됐다 — 진짜 검은 실루엣은 옛 「그림 한 장 더 겹치기」보다 훨씬 진하다.
      같은 .42 로 두면 밑이 새까매진다. */
-  .mnSpr.shade{position:absolute;left:0;top:0;width:100%;height:100%;
-    filter:brightness(0);opacity:.18;pointer-events:none;
-    -webkit-mask-image:linear-gradient(to bottom,transparent 38%,#000 92%);
-            mask-image:linear-gradient(to bottom,transparent 38%,#000 92%)}
+
+/* 🔷 배치 발판 — 마름모 칸(2026-12-07 · js/19-iso-grid.js campIsoArmDraw). 공용 .bfoot 요소를 그대로 쓰고 모양만 덮는다.
+   색은 상태 클래스(ok·bad·warn)가 정한다 — 공용 규칙(css/10-game.css)과 같은 세 색이다.
+   🔷 2026-12-08: 건설 격자가 어디서나 마름모라 **캠프 한정을 풀었다**(관리자 건설 탭 · 오토 배틀 건설지도 같은 발판).
+   ⚠ 이 파일 **맨 끝**이라 `.bfoot.ok` 의 테두리·면을 덮는다(같은 무게 — 순서에 기댄다). */
+.bfoot.iso{border:0;background:none;border-radius:0;overflow:visible}
+.bfoot.iso.ok{color:rgb(70,240,106)}
+.bfoot.iso.bad{color:rgb(255,90,90)}
+.bfoot.iso.warn{color:rgb(255,196,58)}
+.bfoot.iso svg{display:block;width:100%;height:100%;overflow:visible}
+.bfoot.iso svg *{vector-effect:non-scaling-stroke;stroke-width:1px;fill:none;stroke:currentColor;stroke-opacity:.36}
+.bfoot.iso svg .o{fill:currentColor;fill-opacity:.1;stroke-opacity:.62}
+.bfoot.iso svg .x{fill:rgb(255,60,60);fill-opacity:.34;stroke:rgb(255,70,70);stroke-opacity:.75}
+.bfootBlk{display:none}

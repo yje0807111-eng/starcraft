@@ -75,367 +75,13 @@ function playScreenFx(){ }
 function fxPop(card){ if(!card) return; card.classList.remove('fxPop'); void card.offsetWidth; card.classList.add('fxPop');
   clearTimeout(card._fxT); card._fxT=setTimeout(()=>card.classList.remove('fxPop'),200); }
 // ── 앱 화면 전환 ──
-const APP_SCREENS=['opening','auth','mapSelect','modeSheet','homeScreen','dgScreen','shopScreen','gearScreen','upgScreen','researchScreen','questScreen'];   // ⚠ townScreen 은 다락으로 갔다(ATTIC.md)   // ⚠ 여기 없는 화면은 showAppScreen 이 영영 안 켠다
-// 💠 공용 재화 바를 띄우는 화면(RPG/허브 + 유즈맵 선택). 로그인·타이틀·캐릭터생성·인게임은 제외.
-// 화면 제목은 재화 바 왼쪽에 붙는다(유즈맵과 같은 방식) — 화면 안에 가운데 제목을 또 두지 않는다.
-// 여기 한 곳에서만 정한다. 화면마다 curSetTitle을 부르면 새 화면에서 빠뜨린다.
-const SCREEN_TITLE={ upgScreen:'캐릭터', gearScreen:'정비', shopScreen:'상점' };
-const CUR_SCREENS=['homeScreen','mapSelect','modeSheet','dgScreen','shopScreen','gearScreen','upgScreen','researchScreen','questScreen'];   // 이 화면들은 공용 재화 바를 쓴다
-// 그중 바를 '판'이 아니라 배경 위 숫자로 두는 화면(.curBar.bare) — 배경이 상단까지 이어져 보여야 하는 곳
-// 🧍 인구 칸을 캠프 **밖에서도** 보여 줄 화면(2026-09-03 사용자 확정).
-//   ⚠ 값은 캠프 상태에서 온다 — 캠프를 한 번도 안 열었으면 0/0 이다.
-const POP_SCREENS=['mapSelect','shopScreen'];
-// 📐 구역 상단 띠를 쓰는 화면(환생·룬은 campRebEnter/campRuneEnter 가 직접 켠다)
-const SPLIT_CUR_SCREENS=['mapSelect','shopScreen'];
-const BARE_CUR_SCREENS=['homeScreen','townScreen','mapSelect','shopScreen','gearScreen','upgScreen','researchScreen','questScreen'];   // 재화 바를 '판'이 아니라 배경 위 숫자로 — 상단 줄이 겹쳐 답답해진다(구분선 없이 배경이 이어진다)
-function curSetTitle(t){ const e=document.getElementById('curTitle'); if(!e) return;
-  // ⚠ **캐시(_cdKey)도 함께 비운다**(2026-09-04). 칩 내용을 글자로 덮어써 놓고 키를 남기면,
-  //   캠프로 돌아왔을 때 curPaintChip 이 「값이 안 바뀌었다」고 보고 다시 안 그려 **칩이 빈 채로 남는다**
-  //   (유즈맵·상점에 갔다 오면 좌상단이 사라졌다 — 사용자 신고).
-  campDropClose(); e.classList.remove('asChip','open'); e._cdKey=''; e.textContent=t||''; }   // 재화 바 왼쪽 제목(화면별) — 칩(asChip)이 붙어 있었다면 걷고 글자로 되돌린다
-// 🏰 던전 **셋**(2026-09-09 · GAME_DIRECTION §0-A) — 적 종족과 짝이다(유니온 → 스웜 → 에테리얼).
-//   ⛔ 옛 10 으로 되돌리지 말 것. 표의 단일 소스는 `js/23-camp-dungeon.js` 의 `CAMP_DG` 다.
-const CAMP_DG_MAX=(typeof CAMP_DG_MAX_N!=='undefined')?CAMP_DG_MAX_N:3;
-// ⚠ 라운드 상한 — **설계 단일 소스는 19-camp.js 의 CAMP_ROUND_MAX** 다(HUNT_R1.md §6-1).
-//    그 파일이 **뒤에** 로드되므로 여기서 참조할 수 없어 값을 복사해 둔다.
-//    ⛔ 둘이 갈리면 칩·드롭다운이 실제 라운드와 어긋난다 — 스모크가 같은지 검사한다.
-//    옛 99 는 폐기(던전 하나 = 50라운드).
-const CAMP_RND_MAX=50;
-// 🏕 캠프 좌상단 던전 칩 — 재화 바 왼쪽 빈 슬롯(#curTitle)에 얹힌다(목업 docs/mock/camp-dungeon-onechip-8.html 7안).
-//   ⛔ 캠프 파일(19-camp.js)은 다른 작업자 영역이라 손대지 않는다 — 여기서 상태를 **읽기만** 한다.
-//   ⭐ 무엇을 보여줄지는 이 함수 하나가 정한다(단일 소스). 캠프에 라운드가 생기면 여기 한 곳만 고친다.
-//   ⚠ 지금 캠프 상태(p.camp)에는 **라운드 칸이 없다** — 있는 것은 던전(dg 1~10)뿐이다.
-//      그래서 둘째 줄은 「던전 3/10」이다. C.rnd 가 생기는 순간 자동으로 「라운드 n/99」로 바뀐다.
-function campChipInfo(){
-  if(typeof campIsOn!=='function' || !campIsOn()) return null;
-  const C=(typeof campState==='function')?campState():null; if(!C) return null;
-  // ⭐ 캠프에 단계·라운드가 생겼다(2026-08-25). **상태는 캠프가 단일 소스**다 — 여기서는 읽기만 한다.
-  //    0단계 = 캠프(안전) · 1~10 = 던전. 던전에 있으면 라운드를, 캠프면 「캠프」를 보여준다.
-  const inDg=(typeof campDgN==='function') ? campDgN()>0 : ((C.dg|0)>0);
-  // ♾ 위쪽 clamp 를 빼 둔다(2026-09-11) — 무한층에서도 칩이 「무한 7층 · 2/6」을 말해야 한다
-  const dg=Math.max(1, C.dg||1);
-  const d=(typeof hbDun==='function')?hbDun(dg):null;
-  // 🏕 캠프도 던전과 **같은 자리**를 쓴다(2026-09-03) — 숫자를 빼 봤더니 너무 밋밋했다.
-  //   상한은 던전과 같은 라운드 상한(50)이다 — 단계 개수(10)를 쓰면 다른 구역과 자릿수가 갈려 보인다.
-  // 🏰 **진행 지표가 「부순 건물 수」다**(2026-09-09 · 라운드 폐지 · GAME_DIRECTION §0-A).
-  //   ⛔ 「라운드 30/50」으로 되돌리지 말 것 — 던전은 적 기지이고 관문은 건물 여섯이다.
-  const smax=(typeof CAMP_DG_STEPS!=='undefined')?CAMP_DG_STEPS:6;
-  if(!inDg) return { name:CAMP_HOME_NAME, lab:'건물', cur:0, max:smax };
-  const nm=(typeof campDgName==='function')?campDgName(dg):((d&&d.name)||('던전 '+dg));
-  const done=(typeof campBroken==='function')?campBroken():0;
-  return { name:nm, lab:'건물', cur:done, max:smax }; }
-// 🧑 레벨·경험치 — 재화 바 **맨 왼쪽**. 캠프에서만 보인다(CSS 가 가른다).
-//   📈 **값은 캠프 레벨이다**(2026-09-11 · GAME_DIRECTION §0-A 「레벨」) — 적을 잡으면 오른다.
-//     ⛔ 옛 캐릭터 레벨(`CHAR().level` · `profXpForLevel`)로 되돌리지 말 것: 그쪽은 유즈맵 보상으로
-//       오르던 마을 축이라 캠프와 아무 관계가 없다(그래서 이 칸이 오래 멈춰 있었다).
-//   ⛔ 바뀐 게 없으면 다시 그리지 않는다 — 칩과 같은 이유다(누르는 사이에 DOM 이 갈리면 안 된다).
-function curPaintLv(){
-  const e = document.getElementById('curLv'); if(!e) return;
-  const c = (typeof CHAR === 'function') ? CHAR() : null;
-  const lv = (typeof campLevel === 'function') ? campLevel() : 1;
-  const need = (typeof campXpNeed === 'function') ? (campXpNeed(lv) || 1) : 1;
-  const pct = Math.max(0, Math.min(100, ((typeof campXp === 'function') ? campXp() : 0) / need * 100));
-  // 이름 = **캐릭터 이름이 먼저, 없으면 계정 닉**(캐릭터를 안 지은 상태에서도 빈칸이 아니게)
-  const nm = (c && c.name) || ((typeof myNick === 'function') ? myNick() : '') || '이름 없음';
-  const key = nm + '|' + lv + '|' + pct.toFixed(1);
-  if(e._lvKey === key) return;
-  e._lvKey = key;
-  const n = e.querySelector('.clvN'), b = e.querySelector('.clvBar i'), t = e.querySelector('.clvNm');
-  if(t) t.textContent = nm;
-  if(n) n.textContent = 'Lv.' + lv;
-  if(b) b.style.width = pct.toFixed(1) + '%';
-  // 🖼 초상 = **공용 avatarHTML**(친구·대기실·게임 시작과 같은 것). ⛔ 새 초상을 만들지 말 것.
-  //   ⚠ 이름이 바뀔 때만 다시 그린다 — 매번 갈면 누르는 사이에 DOM 이 사라진다(칩과 같은 이유).
-  { const av = e.querySelector('.clvAv');
-    if(av && av._nm !== nm && typeof avatarHTML === 'function'){ av._nm = nm; av.innerHTML = avatarHTML(nm);
-      // ⛔ **닉 색(인라인)을 걷는다** — avatarHTML 은 사람마다 다른 색을 인라인으로 박는데(친구 목록에서
-      //   사람을 가르는 색이다), 좌상단은 **한 사람뿐**이라 그 색이 의미가 없고 초록·보라가 상단 줄에서 튄다.
-      //   인라인을 지워야 CSS 가 이긴다(!important 를 쓰지 않으려는 이유다 · 2026-09-04 사용자 지적).
-      const a2 = av.querySelector('.fAva'); if(a2) a2.removeAttribute('style'); } }
-  // 🔊 읽어 주는 말에는 **안 쓴 성장 포인트**도 넣는다 — 화면에는 자리가 없지만 「쓸 게 있다」는 신호다
-  { const left = (typeof campLvPtsLeft === 'function') ? campLvPtsLeft() : 0;
-    e.setAttribute('aria-label', nm + ' · 레벨 ' + lv + ' · 경험치 ' + Math.round(pct) + '%'
-      + (left > 0 ? (' · 안 쓴 성장 포인트 ' + left) : '')); } }
-// 칩 마크업 — **한 줄 · 가운뎃점**(2026-09-03 사용자 확정 · 목업 docs/mock/camp-chip-cmd-8.html 5안).
-//   ⛔ 판(면·테두리)을 되돌리지 말 것 — 좌상단은 맵 위에 얹히는 **글자**다.
-//   ⛔ 청록(--hud)을 되돌리지 말 것 — 좌상단만 색이 갈려 하단 구역과 안 어울리던 것이 이유다.
-//     지금 어휘는 전부 하단 커맨드 카드에서 왔다(Rajdhani 숫자 · 붉은 진행선 · 흰 글자).
-//   ⚠ 라벨(o.lab)은 화면에 안 쓴다 — 한 줄에 자리가 없다. 읽어 주는 말로만 남긴다(aria-label).
-function curChipHTML(o){
-  const pct=Math.max(0, Math.min(100, (o.cur/o.max)*100));
-  return '<span class="cdNm">'+escHtml(o.name)+'</span>'
-    +'<i class="cdSep">·</i>'
-    +'<b class="cdN">'+o.cur+'</b><i class="cdDim">/'+o.max+'</i>'
-    +'<i class="cdCv"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></i>'
-    // 진행 = **밑선 하나**. 막대를 따로 두지 않는다(줄을 더 쓰지 않게 absolute 로 앉힌다).
-    +'<span class="cdBar"><i style="width:'+pct.toFixed(1)+'%"></i></span>'; }
-// 📈 **라운드에 따라 오르는 재화 획득 배수** — 칩 오른쪽의 작은 칸(2026-09-04 사용자 요청).
-//   ⛔ 값을 여기서 만들지 말 것 — campMineMul() 이 단일 소스다(던전 배수 + 라운드마다 오르는 몫).
-//   ⚠ **던전에서만** 보인다 — 캠프(0단계)는 배수가 고정이라 알려 줄 것이 없다.
-//   ⚠ 튜토리얼 마지막 단계가 이 칸을 가리킨다(TUTO_STEPS 의 outro) — id 를 바꾸면 그쪽도 고칠 것.
-function curPaintMul(){ const e=document.getElementById('curMul'); if(!e) return;
-  const on = (typeof campIsOn==='function') && campIsOn()
-          && (typeof campDgN==='function') && (campDgN()|0) > 0;
-  if(!on){ if(e.textContent) e.textContent=''; e.classList.remove('on'); return; }
-  const v = (typeof campMineMul==='function') ? campMineMul() : 1;
-  const tx = '획득 ×' + ((v>=100 && typeof fmtCur==='function') ? fmtCur(v)
-                        : (Math.round(v*10)/10).toFixed(1));
-  if(e.textContent!==tx) e.textContent=tx;
-  // 자리 — 칩 **바로 오른쪽**(같은 줄). 칩 폭은 던전 이름 길이에 따라 변하므로 그때그때 잰다.
-  //   ⚠ **자리를 잡고 나서 보여 준다**(2026-09-08). 던전을 옮기면 칩이 잠깐 비는데, 먼저 보이게 하면
-  //     left 가 아직 없어 **화면 왼쪽 끝에 나타났다가** 제자리로 미끄러진다 — 튜토리얼 링이 그걸
-  //     따라가 「왼쪽에 갔다가 온다」로 보였다(실측 궤적 x 2 → 110).
-  //   ⛔ 순서를 되돌리지 말 것(보이기 → 자리).
-  { let put=false;
-    const ch=document.getElementById('curTitle');
-    if(ch && ch.classList.contains('asChip') && e.parentElement){
-      const cr=ch.getBoundingClientRect(), br=e.parentElement.getBoundingClientRect();
-      if(cr.width>20){ e.style.left=Math.round(cr.right-br.left+8)+'px'; put=true; } }
-    if(!put && e.style.left) put=true;                 // 전에 잡아 둔 자리가 있으면 그대로 쓴다
-    e.classList.toggle('on', put); } }
-// 칩을 그리거나 걷는다. updateCurBar() 가 부른다 — 캠프가 수입마다 그걸 부르므로 따로 타이머를 두지 않는다.
-function curPaintChip(){ const e=document.getElementById('curTitle'); if(!e) return;
-  // 🏕 캠프 **구역**(환생·업그레이드·룬)이 열려 있으면 던전 칩 대신 그 이름을 쓴다(2026-09-03).
-  //   ⛔ 칩을 그대로 두지 말 것 — 「던전 5 · 라운드 30/50」은 캠프 맵의 것이라 구역 안에서는 뜻이 없다.
-  //   ❓ 도움말(?)이 필요한 구역은 **이름 바로 오른쪽**에 단추를 하나 달고 나온다(2026-09-04 사용자 확정) —
-  //     ⛔ 화면 안 상단 줄(.ctTop)로 되돌리지 말 것: 이름과 물음표가 두 층으로 갈려 읽혔다.
-  { const z = (typeof campZoneTitle === 'function') ? campZoneTitle() : '';
-    if(z){ if(e.classList.contains('asChip')){ campDropClose(); e.classList.remove('asChip', 'open'); e._cdKey=''; }
-      const q = (typeof campZoneHelp === 'function') ? campZoneHelp() : '';
-      const html = z + (q ? '<button class="ctQ" type="button" aria-label="도움말" ' +
-        'onclick="event.stopPropagation();' + q + '">?</button>' : '');
-      // ⚠ **바뀐 게 없으면 다시 그리지 않는다** — 아래 던전 칩과 같은 이유다(2026-09-04).
-      //   이 함수는 수입마다 불리는데 그때마다 갈아 끼우면 **손가락이 닿아 있는 사이에 물음표가
-      //   DOM 에서 사라져** click 이 안 만들어진다.
-      if(e.innerHTML !== html) e.innerHTML = html;
-      return; } }
-  const o=campChipInfo();
-  if(!o){ if(e.classList.contains('asChip')){ campDropClose(); e.classList.remove('asChip'); e.textContent=''; e._cdKey=''; } return; }
-  e.classList.add('asChip');
-  // ⛔ **바뀐 게 없으면 다시 그리지 않는다**(2026-09-04). 이 함수는 캠프가 수입을 낼 때마다 불리는데,
-  //   그때마다 innerHTML 을 갈면 **손가락이 닿아 있는 사이에 누른 요소가 DOM 에서 사라져** 브라우저가
-  //   click 을 안 만든다 — 칩이 「눌렀는데 안 열리는」 병의 원인이었다(실측: 값이 그대로인데도 매번 교체).
-  //   ⚠ 재화(미네랄)는 칩에 안 나온다 — 이름·라운드가 바뀔 때만 다시 그리면 된다.
-  { const key=o.name+'|'+o.cur+'|'+o.max;
-    // ⚠ 키가 같아도 **알맹이가 없으면** 다시 그린다 — 다른 화면이 innerHTML 을 덮어썼을 수 있다(안전판).
-    if(e._cdKey!==key || !e.querySelector('.cdNm')){ e._cdKey=key; e.innerHTML=curChipHTML(o);
-      e.setAttribute('aria-label', o.name+' · '+o.lab+' '+o.cur+'/'+o.max); } }
-  if(!e._cdWired){ e._cdWired=1; e.setAttribute('role','button');
-    // 🖐 **pointer 쌍으로 받는다** — 캠프 화면은 터치에서 click 이 안 만들어질 수 있다(무장 트레이 선례 ·
-    //   CLAUDE.md 무장 칸 항목). click 은 마우스·키보드용으로 남기되 방금 pointer 로 처리했으면 건너뛴다.
-    e.addEventListener('pointerdown', () => { e._cdDn = 1; });
-    for(const t of ['pointercancel','pointerleave']) e.addEventListener(t, () => { e._cdDn = 0; });
-    e.addEventListener('pointerup', () => { if(!e._cdDn) return; e._cdDn = 0; e._cdTap = Date.now(); campDropToggle(); });
-    e.onclick = () => { if(Date.now() - (e._cdTap || 0) < 500) return; campDropToggle(); }; }
-  e.classList.toggle('open', !!_cdPick); }
-// ── 🏕 던전·라운드 드롭다운 (2026-08-25) ────────────────────────────────
-// 칩을 누르면 **칩 아래로 자란다**. 팝업도 전체 화면도 아니다(목업 docs/mock/camp-dgdrop-8.html 2안 + 확정 버튼).
-// ⛔ 캠프 파일(19-camp.js)은 다른 작업자 영역이라 손대지 않는다 — 상태를 읽고, 확정할 때만 두 값을 쓴다.
-//
-// ⚠ **던전 잠금은 여기서 짓지 않는다.** 캠프가 정해 둔 것은 `CAMP_DG_UNLOCK='barracks'` 하나인데
-//    그건 **유니온에서만 맞다** — 병영에 해당하는 건물 키가 종족마다 다르다
-//    (union=barracks · swarm=pool · aetherial=gateway · feral=huntpen · colossus=assembly).
-//    표를 여기서 새로 지으면 두 벌이 된다. 규칙이 정해지면 이 함수 하나만 채운다.
-// ⭐ **0 = 캠프**(안전 구역)도 목록의 한 칸이다(2026-08-27). 캠프는 늘 열려 있다 —
-//   던전에서 돌아오는 길이라 잠글 이유가 없다(지면 campFail 이 어차피 0 으로 되돌린다).
-// 🏷 던전 한 줄 소개 — 던전 선택 화면 카드의 **부제**다(2026-09-04 사용자 확정).
-//   ⛔ 여기에 배수·라운드를 적지 말 것 — 숫자는 카드 오른쪽에 이미 있다(두 번 적으면 어느 쪽이 맞는지 헷갈린다).
-//   ⚠ 이름은 HB_DUNGEONS(js/08-ui-parts.js)가 단일 소스다 — 여기는 **설명만** 갖는다(칸 번호로 짝을 맞춘다).
-const CAMP_DG_DESC = [
-  '병력을 추스르는 안전한 자리',                    // 0 캠프
-  '스웜 종족의 한적한 터전 외곽',                    // 1 감염된 둥지
-  '전쟁 이후 황폐화된 땅',                          // 2 버려진 전초기지
-  '주인이 떠난 에테리얼의 신전 회랑',                 // 3 잊혀진 회랑
-  '알을 품어 기르는 스웜의 번식지',                   // 4 산란장
-  '봉인된 채 잊힌 유니온의 지하 연구동',              // 5 폐쇄된 시설
-  '아직 빛이 도는 에테리얼의 옛 성소',                // 6 봉인된 성소
-  '군단의 숨결이 고동치는 화산 지대',                 // 7 군단의 심장
-  '버려진 함대가 늘어선 궤도 정박지',                 // 8 함대 정박지
-  '공허로 이어지는 무너진 관문',                     // 9 공허의 문
-  '무엇도 돌아오지 못한 바닥',                       // 10 심연
-];
-// 🏰 **부제도 이름과 같은 표에서 온다**(2026-09-10). 개편이 이름을 CAMP_DG 로 옮기면서 부제는
-//   옛 10던전 표(CAMP_DG_DESC)에 남아, 목록에 「버려진 전초기지 / 스웜 종족의 한적한 터전 외곽」처럼
-//   **종족이 어긋난 줄**이 떴다(실측). 이름이 campDgName 한 곳에서 오듯 부제도 그렇다.
-//   ⚠ CAMP_DG_DESC 는 캠프(0) 한 줄 때문에 남는다 — 던전 쪽은 이제 안 읽는다.
-function campDgDesc(dg){
-  const i = Math.max(0, dg | 0);
-  if(i > 0 && typeof CAMP_DG !== 'undefined' && CAMP_DG[i] && CAMP_DG[i].desc) return CAMP_DG[i].desc;
-  return CAMP_DG_DESC[Math.min(CAMP_DG_DESC.length - 1, i)] || ''; }
-// 💠 카드 오른쪽 배수 — **진입 ~ 50라운드 클리어 범위**로 적는다(2026-09-04 사용자 확정).
-//   ⚠ 배수는 라운드를 깰 때마다 조금씩 붙는다(campMineInc) — 던전 1 은 ×1 로 들어가 ×2 로 나온다.
-//     그래서 진입값 하나만 적으면 「던전 1 = ×1」로 읽혀 **아무 이득이 없어 보인다**(사용자 지적).
-//   ⛔ 공식으로 만들지 말 것 — 값은 CAMP_MINE(19-camp.js)이 단일 소스고 표로 고정돼 있다(HUNT_R1 §6-1-0-1).
-function campDgMulTx(dg){
-  const i = Math.max(0, dg | 0);
-  if(typeof CAMP_MINE === 'undefined') return '';
-  // ♾ 표 밖(무한층)은 `campMineDef`(19-camp.js)가 마지막 두 칸의 비로 이어 준다
-  const t = (typeof campMineDef === 'function') ? campMineDef(i) : CAMP_MINE[Math.min(CAMP_MINE.length-1, i)];
-  if(!t) return '';
-  // ⚠ **양쪽에 × 를 붙인다**(2026-09-04 사용자 지적) — 「×1~2」는 무슨 뜻인지 안 읽힌다.
-  //   소수는 **한 자릿수(10 미만)에만** 붙인다 — 「×10.0」은 군더더기라 그냥 「×10」으로 적는다(사용자 확정).
-  //   만 이상은 재화와 같은 축약기(fmtCur)를 쓴다.
-  //   ⚠ 축약값(K·M)의 **소수도 이 화면에서만 뗀다** — 「×120.0K」가 아니라 「×120K」(2026-09-04 사용자 확정).
-  //     ⛔ fmtCur 자체를 고치지 말 것 — 재화 표시(1.6M 처럼 소수 한 자리)와 규칙이 갈린다. 여기서만 다듬는다.
-  const f = (v) => (v >= 10000 && typeof fmtCur === 'function') ? fmtCur(v).replace(/.0+(?=[A-Za-z])/, '')
-                 : (v >= 10 ? Math.round(v).toLocaleString() : (Math.round(v * 10) / 10).toFixed(1));
-  if(i === 0) return '×1.0';                       // 🏕 캠프도 배수를 적는다 — 「안전」은 배수 칸의 말이 아니다
-  return '×' + f(t.base) + ' ~ ×' + f(t.base * t.x);   // 진입 ~ 50클리어
-}
-const CAMP_HOME_NAME='캠프';   // 칩(campChipInfo)과 목록이 같은 이름을 쓴다 · ⛔ 왼쪽 아이콘 되돌리지 말 것(2026-09-03)
-// 🔓 **앞 던전을 완주해야 열린다**(2026-09-09). 캠프(0)와 던전 1 은 늘 열려 있다.
-//   ⛔ 「최고 도달」로 열지 말 것 — 절반만 부수고 나온 던전은 아직 못 깬 것이다.
-// ♾ **무한층은 마지막 던전을 깨야 열린다**(2026-09-11) — 그것이 환생 관문과 같은 문이다.
-function campDgOpen(dg){
-  const n=dg|0; if(n<0) return false;
-  if(n<=1) return true;
-  const C=(typeof campState==='function')?campState():null;
-  if(n>CAMP_DG_MAX) return !!(C && C.dgDone && C.dgDone[CAMP_DG_MAX]);
-  return !!(C && C.dgDone && C.dgDone[n-1]); }
-// 라운드는 캠프에 없던 값이다 — 없으면 여기서 1로 깐다(칸이 생기면 칩이 자동으로 라운드를 보여준다)
-// ⭐ 라운드의 진짜 자리는 캠프의 C.cleared 다(19-camp.js). 여기 C.rnd 는 **그것을 비추는 값**이다.
-//   ⛔ 두 벌로 들고 있지 말 것 — 드롭다운으로 옮긴 뒤 실제 라운드가 안 따라오던 원인이다.
-function campEnsureRnd(C){ if(!C) return C;
-  C.rnd=(typeof campRoundN==='function' && (C.dg|0)>0) ? campRoundN() : 1;
-  return C; }
-let _cdPick=null;            // 드롭다운이 열려 있는 동안의 **임시** 선택 {dg,rnd} — [이동]을 눌러야 진짜가 된다
-let _cdRndT=null;            // ◀▶ 를 누르고 있을 때의 반복 타이머(campRndHold)
-
-function campDropToggle(){ _cdPick? campDropClose() : campDropOpen(); }
-function campDropOpen(){
-  const o=campChipInfo(); if(!o) return;
-  const C=campEnsureRnd(campState()); if(!C) return;
-  // ⚠ 0(캠프)을 1 로 올리지 않는다 — 캠프에 있는데 드롭다운이 던전 1 을 가리키면 지금 자리를 못 읽는다.
-  _cdPick={ dg:Math.max(0,C.dg|0), rnd:Math.max(1,Math.min(CAMP_RND_MAX,C.rnd||1)) };   // ♾ 위쪽 clamp 없음(무한층)
-  campDropRender();
-  const t=document.getElementById('curTitle'); if(t) t.classList.add('open');
-  if(typeof playSfx==='function') playSfx('ui_open');
-  document.addEventListener('pointerdown', _cdOutside, true);
-  }
-function campDropClose(){
-  if(!_cdPick) return;
-  _cdPick=null; clearTimeout(_cdRndT); _cdRndT=null;
-  // 🎬 셔터를 되감고 **끝난 뒤에** 지운다. id 를 먼저 떼어, 그동안 다시 열어도
-  //    새 판이 깨끗하게 만들어지게 한다(같은 id 가 둘이 되지 않는다).
-  const d=document.getElementById('campDrop');
-  if(d){ if(_uiReduced()) d.remove();
-         else { d.id=''; d.classList.add('cdOut');
-                const kill=function(){ if(d.parentNode) d.remove(); };
-                d.addEventListener('animationend', kill, { once:true });
-                setTimeout(kill, 400); } }   // 보험 — 애니가 안 돌면 판이 남는다
-  const t=document.getElementById('curTitle'); if(t) t.classList.remove('open');
-  document.removeEventListener('pointerdown', _cdOutside, true); }
-// 바깥을 누르면 닫힌다. 칩 자신은 토글이 맡으므로 제외한다.
-function _cdOutside(ev){ const d=document.getElementById('campDrop'), t=document.getElementById('curTitle');
-  if(!d) return; if(d.contains(ev.target)) return; if(t && t.contains(ev.target)) return; campDropClose(); }
-
-// 🖥 **전체 화면**이다(2026-09-03 사용자 확정 · 목업 docs/mock/camp-dgpick-full-8.html 1안).
-//   칩 아래 작은 판이 아니라 재화 바와 하단 네비 **사이**를 통째로 덮는다(#phone 직속 · 환생/룬 구역과 같은 자리).
-//   재화 바(z 62)와 네비는 그대로 위에 남는다 — **칩이 곧 머리줄**(이름 · 라운드 · ⌃)이고 다시 누르면 닫힌다.
-//   위: 던전 카드 목록(굴림) · 아래 고정: ROUND(◀▶ + **슬라이더**) · [이동]. 손가락 닿는 자리에 조작이 모인다.
-//   ⛔ 청록·발광 없음. 버튼은 공용 .actBtn.pri, ◀▶ 는 공용 .arwBtn — 제 것을 만들지 않는다(CLAUDE.md 레지스트리).
-//   ⛔ 칩 아래 드롭다운으로 되돌리지 말 것 — 굴림 피커·목록 스크롤이 좁아 손가락에 안 맞았다.
-// 🚪 아래 칸의 **글자 둘** — 고른 곳이 캠프냐 던전이냐로 갈린다.
-//   ⛔ 두 곳에서 만들지 말 것: 처음 그릴 때만 정하고 고를 때 안 고쳐서, 캠프에서 목록을 열면
-//     던전 1 을 골라도 버튼이 「돌아가기」로 남아 있었다(2026-09-10 실측 · 튜토리얼이 그 글자를 읽어 드러났다).
-function _cdGoLabel(dg){ const n=dg|0;
-  if(n===0) return '돌아가기';
-  return (n>CAMP_DG_MAX) ? '등반' : '진입'; }
-function _cdNoteTx(dg){
-  const d=dg|0;
-  if(d===0) return '집 — 여기서 키우고 재정비한다';
-  const n=(typeof CAMP_DG_STEPS!=='undefined')?CAMP_DG_STEPS:6;
-  // ♾ 무한층은 **캠프로 안 돌아온다** — 그 한 가지가 다른 점이라 여기서 말해 둔다
-  if(d>CAMP_DG_MAX) return '한 층을 깨면 곧바로 다음 층 — 질 때까지 오른다';
-  return '진행 건물 '+n+'채를 부수면 완주'; }
-function campDropRender(){
-  const ph=document.getElementById('phone'); if(!ph||!_cdPick) return;
-  let d=document.getElementById('campDrop');
-  // ⚠ #phone 직속이다 — 칩 안에 두면 updateCurBar 가 칩을 다시 그릴 때 통째로 날아가고,
-  //   재화 바 안에 두면 바 높이(34px)에 갇힌다. 환생·룬 구역과 같은 층(#phone)에 얹는다.
-  if(!d){ d=document.createElement('div'); d.id='campDrop'; d.className='cdDrop'; ph.appendChild(d); }
-  let L='';
-  // ⭐ **0 부터 돈다** — 첫 칸이 캠프(안전 구역)다. 던전 이름표(hbDun)에는 0 이 없으므로 이름을 직접 준다.
-  //   지나온 던전(here 보다 앞)은 번호를 옅게 — 「어디까지 왔나」가 목록에서 읽힌다.
-  // 🏰 **이름은 `campDgName`(23-camp-dungeon) 한 곳에서 온다**(2026-09-09).
-  //   ⛔ `hbDun`(08-ui-parts 의 옛 10던전 표)을 쓰지 말 것 — 순서가 달라 칩과 목록의 이름이 어긋났다
-  //     (실측: 칩은 「감염된 둥지」인데 목록 같은 줄은 「버려진 전초기지」였다).
-  for(let i=0;i<=CAMP_DG_MAX;i++){
-    const open=campDgOpen(i), here=(i===_cdPick.dg), done=(i>0 && i<_cdPick.dg);
-    const nm=(i===0)?CAMP_HOME_NAME
-      :((typeof campDgName==='function')?campDgName(i):('던전 '+i));
-    // 부제 = **장소 설명**(배수가 아니다). 잠긴 곳만 이유를 적는다.
-    const sub=open ? campDgDesc(i) : '아직 열리지 않았다';
-    L+='<button class="cdRow'+(here?' here':'')+(done?' done':'')+(open?'':' lock')+(i===0?' home':'')+'" data-dg="'+i+'"'
-      +(open?'':' disabled')+'><i class="cdIx">'+i+'</i>'
-      +'<span class="cdTx"><span class="cdRnm">'+escHtml(nm)+'</span><span class="cdSub">'+escHtml(sub)+'</span></span>'
-      +'<span class="cdMul">'+(!open?'잠김':campDgMulTx(i))+'</span></button>'; }
-  // ♾ **무한층 칸 하나**(2026-09-11 · 단계 3) — 늘 「무한 1층」부터 오른다.
-  //   ⛔ 층마다 줄을 세우지 말 것: 끝이 없어 목록이 끝없이 길어지고, 중간부터 들어가는 것은
-  //     관문 규칙(늘 처음부터)에 어긋난다. 어디까지 갔나는 **부제의 최고기록**이 말한다.
-  { const iy=CAMP_DG_MAX+1, open=campDgOpen(iy), here=(_cdPick.dg>=iy);
-    const best=(typeof campInfBest==='function')?campInfBest():0;
-    const sub=open ? (best>0 ? ('최고 '+best+'층 — '+CAMP_INF_DESC) : CAMP_INF_DESC)
-                   : ('마지막 던전을 깨야 열린다');
-    L+='<button class="cdRow inf'+(here?' here':'')+(open?'':' lock')+'" data-dg="'+iy+'"'
-      +(open?'':' disabled')+'><i class="cdIx">♾</i>'
-      +'<span class="cdTx"><span class="cdRnm">무한층</span><span class="cdSub">'+escHtml(sub)+'</span></span>'
-      +'<span class="cdMul">'+(!open?'잠김':campDgMulTx(iy))+'</span></button>'; }
-  const noRnd=(_cdPick.dg===0);
-  d.innerHTML='<div class="cdSec cdTop">'
-      +'<div class="cdSl">DUNGEON<em>0 – '+CAMP_DG_MAX+'</em></div><div class="cdList">'+L+'</div></div>'
-    // 🏰 **라운드 줄이 없어졌다**(2026-09-09 · GAME_DIRECTION §0-A). 관문은 건물 여섯이고
-    //   **늘 그 던전 처음부터** 들어가므로 고를 것이 없다.
-    //   ⛔ ROUND 큰 숫자·◀▶·슬라이더(.cdRnd/.cdRnN/.cdSld/.cdTicks)를 되살리지 말 것 —
-    //     되살리면 「중간부터 들어간다」가 되어 관문 규칙이 무너진다. CSS 는 다락으로 갔다.
-    +'<div class="cdFoot">'
-      +'<div class="cdNote">'+_cdNoteTx(_cdPick.dg)+'</div>'
-      +'<button class="actBtn pri cdGo" type="button">'+_cdGoLabel(_cdPick.dg)+'</button></div>';
-  for(const b of d.querySelectorAll('.cdRow')) b.onclick=()=>campDropPickDg(+b.dataset.dg);
-  d.querySelector('.cdGo').onclick=campDropGo;
-  if(typeof paintIcons==='function') paintIcons(d);   // .arwBtn[data-arw] 글리프를 채운다(공용 · CLAUDE.md 「방향 버튼」)
-  // 🏰 campRndMark() 는 라운드 줄과 함께 다락으로 갔다(2026-09-09) — ⛔ 다시 부르지 말 것(없는 요소를 읽는다).
-}
-
-function campDropPickDg(dg){ if(!_cdPick||!campDgOpen(dg)) return;
-  _cdPick.dg=dg;
-  const d=document.getElementById('campDrop'); if(d){
-    // ♾ 무한층은 **줄 하나**라 4층이든 9층이든 그 줄이 「여기」다
-    for(const b of d.querySelectorAll('.cdRow')){ const v=+b.dataset.dg;
-      b.classList.toggle('here', (v>CAMP_DG_MAX) ? (dg>CAMP_DG_MAX) : (v===dg)); }
-    // 🚪 **아래 칸도 따라온다** — 캠프↔던전을 오가면 버튼 글자와 안내가 달라진다
-    const G=d.querySelector('.cdGo'); if(G) G.textContent=_cdGoLabel(dg);
-    const N=d.querySelector('.cdNote'); if(N) N.textContent=_cdNoteTx(dg); }
-  if(typeof playSfx==='function') playSfx('ui_tab'); }
-
-
-// [이동] — **여기서만** 실제로 옮긴다. 고르기만 해서는 아무것도 안 바뀐다.
-function campDropGo(){ if(!_cdPick) return;
-  const C=campEnsureRnd(campState()); if(!C){ campDropClose(); return; }
-  // 🚪 **병력이 없으면 던전에 못 내려간다** (2026-08-30 사용자 확정 · 판정은 19-camp.js).
-  //   ⛔ 막고 **드롭다운은 열어 둔다** — 닫아 버리면 왜 안 갔는지 모른 채 화면만 사라진다.
-  //   ⚠ 캠프(0)로 돌아오는 것은 언제나 된다(campCanEnterDungeon 이 갈라 본다).
-  if(typeof campCanEnterDungeon==='function' && !campCanEnterDungeon(_cdPick.dg)){
-    if(typeof toast==='function') toast('병력이 있어야 던전에 갈 수 있다 — 캠프에서 병영을 짓고 뽑자');
-    if(typeof playSfx==='function') playSfx('ui_denied');
-    return; }
-  // ⭐ 캠프 상태에 쓴다 — cleared 가 단일 소스이고 rnd 는 그것을 비춘다(라운드 n = 깬 수 n-1)
-  // 🏕 캠프(0)로 가면 라운드는 없다 — cleared·rnd 를 비운다(campRoundN 도 0 을 돌려준다)
-  // 🏰 **그 던전을 처음부터** 시작한다(2026-09-09 · §0-A). 부순 건물은 되살아난다.
-  //   ⛔ 옛 「라운드를 골라서 들어간다」로 되돌리지 말 것 — 관문은 건물이고 중간 진입이 없다.
-  //   ⭐ 규칙은 `campEnterDungeon`(23-camp-dungeon) 한 곳에 있다 — 여기서 상태를 직접 만지지 말 것.
-  const toHome=(_cdPick.dg===0);
-  if(typeof campEnterDungeon==='function') campEnterDungeon(_cdPick.dg);
-  else { C.dg=_cdPick.dg; C.broken=0; C.foeDead={}; C.cleared=0; C.rnd=1; }
-  if(typeof campBattleClose==='function') campBattleClose();   // 던전이 바뀌면 전장을 새로 연다
-  if(typeof campBarReset==='function') campBarReset();
-  if(typeof campSkin==='function') campSkin();          // 🎨 바닥 그림이 그 던전 것으로
-  if(typeof saveMeta==='function') saveMeta();
-  if(typeof playSfx==='function') playSfx('ui_confirm');
-  campDropClose();
-  updateCurBar();                                        // 칩도 새 값으로
-  // 🧭 가이드 — 지금 이어져 있는 계측은 이것 하나뿐이다(나머지는 캠프가 넣어야 한다)
-  if(typeof guideNote==='function') guideNote('dg:'+C.dg, 1); }
+const APP_SCREENS=['opening','auth','mapSelect','modeSheet'];   // 🔄 2026-12-08: 홈·상점·정비·연구 화면은 그 시스템과 함께 지웠다
+// 💠 공용 상단 바(#curBar)를 띄우는 화면 — 지금은 왼쪽 제목 + 오른쪽 ☰ 뿐이다(재화·레벨 칸은 지갑과 함께 지웠다).
+const CUR_SCREENS=['mapSelect','modeSheet'];
+// 📐 구역 상단 띠(.curBar.split)를 쓰는 화면
+const SPLIT_CUR_SCREENS=['mapSelect'];
+const BARE_CUR_SCREENS=['mapSelect'];   // 바를 '판'이 아니라 배경 위 글자로
+function curSetTitle(t){ const e=document.getElementById('curTitle'); if(e) e.textContent=t||''; }   // 상단 바 왼쪽 제목
 
 function curShow(on){ const b=document.getElementById('curBar'), p=document.getElementById('phone');
   if(b) b.classList.toggle('hide', !on); if(p) p.classList.toggle('curOn', !!on); }
@@ -447,23 +93,9 @@ function curShow(on){ const b=document.getElementById('curBar'), p=document.getE
 function curSplit(on){ const b = document.getElementById('curBar');
   if(!b) return;
   b.classList.toggle('split', !!on);
-  // ⚠ **바도 함께 켠다** — 환생·룬은 CUR_SCREENS 에 없어서 showAppScreen 이 안 켜 준다.
-  //   띠만 붙이고 바가 꺼져 있으면 상단이 통째로 비어 보인다(실측 2026-09-05).
   if(on) curShow(true); }
-// 📐 지금 상태를 보고 **스스로 맞춘다** — 구역(환생·룬·트리)이 열려 있으면 켜고,
-//   아니면 화면 규칙(_splitScreen)에 맡긴다. 열기·닫기·화면 전환 뒤에 이걸 부른다.
 let _splitScreen = false;
-//   ⚠ 인자를 주면 **화면 쪽 판단도 갱신**한다 — 캠프로 돌아가는 길(navShow)은
-//     showAppScreen 을 안 타므로 그때 false 를 넘겨 줘야 띠가 걷힌다.
-function curSplitSync(screenOn){
-  if(screenOn !== undefined) _splitScreen = !!screenOn;
-  // ⚠ **화면 요소를 직접 본다** — campRuneIsOn 류는 닫은 뒤에도 참을 주는 때가 있어
-  //   캠프에 띠가 남았다(2026-09-05 사용자 신고).
-  //   ⛔ 환생 구역의 화면 id 를 여기 손으로 적지 말 것 — 목록은 NAV_TREE 의 reb.subs 하나다.
-  const ids = ['campRune'].concat((typeof rebZoneScreens === 'function') ? rebZoneScreens() : []);
-  const zone = ids.some(id => {
-    const e = document.getElementById(id); return !!(e && e.classList.contains('on')); });
-  curSplit(zone || _splitScreen); }
+function curSplitSync(screenOn){ if(screenOn !== undefined) _splitScreen = !!screenOn; curSplit(_splitScreen); }
 // 💠 재화 표기 — 던전 보상 배수가 24^(dg-1)라 상위 던전에서는 자릿수가 폭주한다.
 //   그대로 두면 우측 정렬된 숫자가 왼쪽으로 자라 좌상단 프로필을 덮는다(실제로 겹쳤다).
 //   10만부터 축약한다 — 5자리까지는 콤마 표기를 그대로 둬야 초반 수치를 정확히 읽을 수 있고,
@@ -484,58 +116,6 @@ function fmtCur(n){ n=Math.floor(n||0);
   let t2=t, x=n/Math.pow(10,t2*3);
   if(x>=999.5 && t2+1<CUR_SUF.length){ t2++; x=n/Math.pow(10,t2*3); }   // 999,999 가 "1000K"로 새던 경계
   return x.toFixed(1)+CUR_SUF[t2]; }   // ⭐ 소수 한 자리 고정 — 자릿수가 들쭉날쭉하면 표에서 줄이 흔들린다
-// ══ 💰 재화 숫자는 **굴러서** 오른다 (2026-08-27 사용자 확정) ═══════════
-// 한 번에 큰 값이 들어오면(자리 비움 정산·던전 보상) 숫자가 툭 바뀌는 대신 쭈루룩 올라간다.
-//   ⭐ 작은 변화는 **즉시** 바꾼다 — 탭 한 번에 1 씩 버는 것까지 굴리면 늘 흔들려 읽기 어렵다.
-//   ⚠ 표기는 fmtCur 그대로다(1e56 까지 축약한다) — 굴리는 것은 **값**이고 표기기는 하나뿐이다.
-//   ⚠ 줄어들 때도 같이 굴린다. 살 때만 툭 떨어지면 눈에 걸린다.
-const CUR_ROLL_MS  = 520;   // 굴러가는 시간
-const CUR_ROLL_MIN = 12;    // 이보다 작게 변하면 즉시(탭 한 번은 툭 올라가는 것이 맞다)
-// ⚠ **끌 수 있어야 한다** — 헤드리스 스모크는 rAF 가 멈춰 있어 굴리기가 시작만 하고 끝나지 않는다.
-//   그러면 재화를 읽는 검사가 전부 중간값(대개 0)을 본다. 스모크는 이 스위치를 끄고 잰다.
-//   ⛔ 실제 화면에서는 끄지 말 것 — 큰 보상이 툭 바뀌어 무엇이 들어왔는지 안 보인다.
-let CUR_ROLL_ON = true;
-function _curRoll(el, to){
-  if(!el) return;
-  if(!isFinite(to)){ el.textContent = fmtCur(to); return; }
-  const shown = (el._curV != null && isFinite(el._curV)) ? el._curV : to;
-  if(el._rollRaf){ cancelAnimationFrame(el._rollRaf); el._rollRaf = 0; }
-  if(!CUR_ROLL_ON || Math.abs(to - shown) < CUR_ROLL_MIN){ el._curV = to; el.textContent = fmtCur(to); return; }
-  const from = shown, t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-  const step = function(){
-    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-    const p = Math.min(1, (now - t0) / CUR_ROLL_MS);
-    const e = 1 - Math.pow(1 - p, 3);            // easeOutCubic — 처음 빠르고 끝에서 잦아든다
-    const v = from + (to - from) * e;
-    el._curV = v; el.textContent = fmtCur(v);
-    if(p < 1) el._rollRaf = requestAnimationFrame(step);
-    else { el._rollRaf = 0; el._curV = to; el.textContent = fmtCur(to); }
-  };
-  el._rollRaf = requestAnimationFrame(step);
-}
-function updateCurBar(){ if(!PLAYER_META||!PLAYER_META.profile) return;
-  const set=(id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
-  // 💰 숫자 재화는 굴린다(위 설명). 인구처럼 「3/10」 꼴은 그대로 쓴다.
-  const setN=(id,v)=>{ _curRoll(document.getElementById(id), v); };
-  // 🏕 캠프에서는 **캠프 재화**를 보여 준다 — 관리자 재화 줄(.bres)을 숨겼으므로 이 줄이 유일한 표시다.
-  //    ⛔ 줄을 두 개 두지 않는다(어느 쪽이 진짜인지 알 수 없어진다).
-  // 🏕 **캠프 세션이 살아 있으면 어디서든 캠프 재화**다(2026-09-03 사용자 확정).
-  //   ⛔ campIsOn()(=캠프 화면)으로 가르지 말 것 — 유즈맵 선택·상점으로 나가는 순간
-  //     옛 지갑(profMineral)을 보여 줘서 숫자가 「1.0M → 0」으로 뚝 떨어졌다.
-  //   ⚠ 인구는 캠프 **화면**에서만 쓴다 — 다른 화면에는 인구 칸이 없다.
-  const _camp = (typeof campEcoOn==='function' && campEcoOn() && typeof G!=='undefined' && G.tech) ? G.tech : null;
-  setN('curMin', _camp ? (_camp.credit||0) : profMineral());
-  setN('curGas', _camp ? (_camp.energy||0) : profGas());
-  // 🏕 인구 — 캠프 안에서는 살아 있는 값, 밖(유즈맵·상점)에서는 **저장된 캠프 상태**를 읽는다.
-  { const _c = _camp || ((typeof campState==='function') ? campState() : null);
-    if(_c) set('curPop', (_c.sup||0) + '/' + (_c.supCap||0)); }
-  setN('curGem', profGem());
-  curPaintLv();       // 🧑 레벨·경험치(맨 윗줄)
-  curPaintChip();     // 🏕 좌상단 던전 칩도 같은 박자로 갱신된다(캠프가 수입마다 이 함수를 부른다)
-  curPaintMul();      // 📈 라운드에 따라 오르는 획득 배수(칩 옆)
-  if(typeof guidePaint==='function') guidePaint();   // 🧭 가이드 띠도 같은 박자로
-  if(typeof tutoKick==='function') tutoKick();       // 🎓 튜토리얼 스포트라이트도 같은 박자로
-  if(typeof zoneTipKick==='function') zoneTipKick(); }  // 🗺 구역 안내도(그 화면에 처음 왔을 때 한 장)
 // 🎬 화면 전환 크로스페이드 (2026-08-23)
 // ⚠ `.appScreen.hide` 는 `display:none` 이다. 나가는 화면에 .hide 를 바로 걸면 전환이 뚝 끊긴다 —
 //   var(--t-screen) 동안 남겨 두고 겹쳐 넘긴다.
@@ -592,21 +172,16 @@ async function titleToBlack(){
   await _sleep(_fadeMs()+TITLE_BLACK_HOLD);
 }
 // 🎬 마무리 ②: 게임 화면이 뒤에 선 뒤에 부른다 — 검은 판과 로고가 **함께** 사라지며 화면이 드러난다.
+// 🏠 **입구 = 유즈맵 목록**(2026-12-08 사용자: 「홈 화면의 게임 시스템을 다 지우고 바로 유즈맵 구역으로」).
+//   ⭐ 이름은 옛 것(openHome)을 그대로 둔다 — 부팅·판 끝·로그인 취소 등 「처음 화면으로」가 전부 이 하나를 부른다.
+//   ⛔ 캠프·환생·룬·상점·일일 퀘스트·개인 프로필 성장은 **지웠다**(되살리지 말 것 · 이력은 git).
+function openHome(){ openMapSelect(); }
+// ☰ 오른쪽 위 — 더보기 칸이 설정 하나만 남아 곧바로 설정을 연다(fb='app' = 게임 밖 설정)
+function hudTopMenu(fb){ if(fb==='app' && typeof openAppSettings==='function') return openAppSettings(); openSettings(); }
 function titleOutroEnd(){ const ph=document.getElementById('phone'); if(!ph) return;
   ph.classList.remove('artBlack','artMark'); }
 function showAppScreen(id){ setInGame(false);
-  if(typeof navShow==='function') navShow(null);   // 하단 네비는 기본 숨김 — openHome/openTown이 다시 켠다
-  if(typeof hbStop==='function') hbStop();         // 홈 배경 전투도 기본 정지 — openHome이 다시 켠다
-  // 🏕 캠프도 같은 규칙 — 화면을 옮기면 저장하고 걷는다(openHome 이 다시 켠다).
-  //    ⚠ 안 걷으면 G.tab='Build' 가 남아 유즈맵·마을이 건설 맵을 계속 그린다.
-  //    campExit 은 캠프가 켜져 있을 때만 동작한다(관리자 탭·오토배틀 판을 덮어쓰지 않게).
-  if(typeof campExit==='function') campExit();
-  // ⚠ 마을은 '반납'만으로 부족하다 — twTick이 살아 있으면 매 프레임 캔버스를 다시 빌려 간다.
-  // 루프를 세운 뒤에 반납해야 실제로 돌아온다. 단 마을로 들어가는 중이면 끄면 안 된다
-  // (openTown이 _townOpen을 켜고 나서 이 함수를 부른다 — 끄면 마을 3D가 안 뜬다).
-  if(id!=='townScreen' && typeof _townOpen!=='undefined' && _townOpen && typeof twLeave==='function') twLeave();
-  if(typeof tw3dDetach==='function') tw3dDetach();
-  for(const id of ['hbRoundSheet','hbBoostModal','hbGrowModal','hbInfoModal','hbDailySheet','hbAttSheet']){ const el=document.getElementById(id); if(el) el.classList.add('hide'); }
+  if(typeof navShow==='function') navShow(null);   // 하단 네비는 기본 숨김 — 화면을 여는 함수가 다시 켠다
   // 소셜 팝업(#phone 에 붙어 z-index 110)은 화면을 바꿔도 남아 화면을 덮는다 — 여기서 함께 접는다
   for(const id of ['ptFindOv','foAddOv','ptInviteOv','foCtxOv']){ const el=document.getElementById(id); if(el) el.classList.add('hide'); }
   if(id!=='mapSelect' && id!=='modeSheet' && typeof stopMapLive==='function') stopMapLive();   // 유즈맵 화면 떠나면 실시간 갱신 정지
@@ -623,28 +198,12 @@ function showAppScreen(id){ setInGame(false);
     else if(overlayIn) screenHold(e);      // 로딩이 떠오르는 중 → 아래는 그대로 버틴다(틈 없음)
     else e.classList.add('hide'); });
   authContentShow(id==='auth');   // ⚠ 화면을 **켠 뒤에** 부른다 — display:none 상태에서 걸면 전이가 안 돈다
-  const _cur=CUR_SCREENS.indexOf(id)>=0; curShow(_cur); curSetTitle(SCREEN_TITLE[id]||''); if(_cur) updateCurBar();   // 💠 공용 재화 바
+  curShow(CUR_SCREENS.indexOf(id)>=0); curSetTitle('');   // 💠 공용 상단 바(제목은 화면이 정한다)
   { const cb=document.getElementById('curBar');                                    // HOME만 배경 위 숫자(.bare) — 다른 화면은 판 그대로
     if(cb) cb.classList.toggle('bare', BARE_CUR_SCREENS.indexOf(id)>=0); }
   _splitScreen = SPLIT_CUR_SCREENS.indexOf(id)>=0; curSplitSync();                // 📐 구역 상단 띠
-  { const ph=document.getElementById('phone');                                     // 🧍 인구 칸을 보여 줄 화면
-    if(ph) ph.classList.toggle('popBar', POP_SCREENS.indexOf(id)>=0); }
-  // 🧭 가이드 띠는 #phone 직속이라 **화면을 바꿔도 남는다.** 여기서 다시 그려 걷어 낸다
-  //    (위 campExit() 로 캠프가 이미 꺼졌으므로 guidePaint 가 스스로 지운다).
-  //    ⛔ 없으면 상점·정비 화면에서 띠가 첫 패널 머리줄을 덮는다(실측 2026-08-31).
-  if(typeof guidePaint==='function') guidePaint(); if(typeof tutoKick==='function') tutoKick();   // 🎓 튜토리얼 스포트라이트도 같은 박자로
-  if(typeof zoneTipKick==='function') zoneTipKick();
   const tgt=document.getElementById(id); if(tgt && id!=='opening') playScreenFx(tgt); }   // 전환 FX(부팅 로딩 제외)
 function hideAppScreens(){ if(typeof stopMapLive==='function') stopMapLive(); curShow(false);
-  // 🏕 캠프도 같은 이유로 여기서 걷는다 — 캠프는 공용 3D 캔버스(#cvMarine)를 HOME 안으로 **빌려 간다.**
-  //    안 돌려주면 던전·유즈맵이 그걸 자기 자리로 되돌릴 때 엉뚱한 부모(#homeScreen)를 원위치로 삼는다
-  //    (스모크 「던전: 빌려 쓴 공용 3D 캔버스를 반드시 돌려놓는다」가 이걸 잡는다).
-  if(typeof campExit==='function') campExit();
-  if(typeof hbStop==='function') hbStop();   // ⚠ 게임 진입 경로 — 여기서 안 멈추면 공용 3D 캔버스(#cvMarine)가 HOME에 남아 유즈맵 3D가 사라진다
-  // ⚠ 마을은 '반납'만으로 부족하다 — twTick이 살아 있으면 매 프레임 캔버스를 다시 빌려 간다.
-  // 루프를 세운 뒤에 반납해야 실제로 돌아온다(안 그러면 마을→유즈맵에서 3D가 통째로 사라진다).
-  if(typeof _townOpen!=='undefined' && _townOpen && typeof twLeave==='function') twLeave();
-  if(typeof tw3dDetach==='function') tw3dDetach();
   APP_SCREENS.forEach(s=>{ const e=document.getElementById(s); if(e) e.classList.add('hide'); }); }
 // ── 유즈맵 크롬 초기화(단일 소스) ──────────────────────────────────────────────
 // 맵마다 자기 화면만 켜다 보면 이전 맵의 잔재가 다음 맵에 그대로 남는다(관리자 탭·직스 패널·숨겨진 안내 등).
@@ -947,9 +506,6 @@ async function bootApp(){
     await opBarDone();                                              // 로그인 화면으로 갈 때만 여기서 막대를 끝낸다
     openAuth();                                                     // 로딩은 페이드로 걷히고 로그인이 겹쳐 들어온다
     setTimeout(opBarReset, _fadeMs()+40); } }                       // ⚠ 막대를 먼저 0 으로 되감으면 사라지는 동안 그게 보인다
-// 🧍 방치 하트비트: 앱 켜져 있으면 60초마다 100% 자동 적립(유즈맵과 무관)
-try{ setInterval(profIdleTick, 60000); }catch(e){}
-window.addEventListener('beforeunload', function(){ try{ profStampSeen(); }catch(e){} });   // 종료 시 시각 스탬프(다음 접속 오프라인 정산 기준)
 // ── 로그인 화면 ──
 // ── 로그인 화면 = 방식 선택 허브(①) + 로그인/회원가입 폼(②) 두 단계 ──
 // 폼은 한 벌뿐이다. 아이디냐 이메일이냐는 _authKind 하나로만 갈린다 — 폼을 두 벌 만들지 말 것.
@@ -1458,8 +1014,7 @@ function sbSaveMetaDebounced(){ if(!sbReady()||!(AUTH.user&&AUTH.user.uid)) retu
 async function sbSyncMetaOnLogin(){ if(!sbReady()||!(AUTH.user&&AUTH.user.uid)) return;
   try{ const {data}=await _sb.from('profiles').select('meta').eq('id',AUTH.user.uid).maybeSingle();
     const sm=data&&data.meta;
-    if(sm && typeof sm==='object'){ PLAYER_META=Object.assign(defaultMeta(), sm); if(!PLAYER_META.buildLevels) PLAYER_META.buildLevels={};
-      migrateProfile();   // ⚠ 서버 메타는 구버전(ver2, 캐릭터 1명)일 수 있다 — 여기서 안 올리면 마을에 들어가기 전까지 CHAR()가 null이라 판 보상 경험치가 사라진다
+    if(sm && typeof sm==='object'){ PLAYER_META=metaPick(sm);
       try{ localStorage.setItem(metaKey(), JSON.stringify(PLAYER_META)); }catch(e){} }   // 서버 메타 우선 → 로컬 캐시
     else { await sbSaveMeta(); }   // 서버에 없으면 현재(로컬) 메타 업로드
     if(typeof G!=='undefined' && G) G.metaB=metaBonus(); }
@@ -2000,121 +1555,7 @@ document.addEventListener('pointerdown', function(e){
   if(!t) return; if(t.disabled && !t.classList.contains('locked')) return;
   playSfx(_sfxForEl(t));
 }, true);
-// ══ 🗺 유즈맵 강화 구역 ══════════════════════════════════════════════════
-// 환생으로 받은 포인트를 **유즈맵마다** 영구 강화에 넣는 곳(2026-09-10 사용자 확정).
-// 산 것은 그 유즈맵을 플레이할 때마다 **기본으로 깔린다** — 뒷단(`PLAYER_META.buildLevels` ·
-// `G.metaB`)이 이미 그렇게 돼 있어 여기서는 **사는 자리만** 새로 만든다.
-//
-// ⭐ **두 단**이다: 맵 목록 → 고른 맵의 강화 목록(무장 칸의 「계열 고르기 → 항목」과 같은 어법).
-// ⛔ 강화 줄을 새로 그리지 말 것 — 공학소와 **같은 줄**(`ptRowsHTML` · 09-usemap-base.js)을 쓴다.
-// ⛔ 지갑을 새로 만들지 말 것 — `PLAYER_META.coins` 하나다(판 보상도 환생 보상도 여기로 들어온다).
-//   ⚠ 환생 보상은 **아직 이 지갑에 안 붙었다**(다른 작업). 그래서 지금은 판 보상만 이 지갑을 채운다 —
-//     화면·표·적용은 그대로 시험된다. 환생이 생기면 지급 한 줄만 이 지갑에 붙이면 된다.
-// ⚠ 지금 항목이 있는 맵은 **네모네모 하나**다. 오토 배틀 표는 다음 조각에서 짠다 —
-//   ⛔ 항목 없는 맵을 목록에 세우지 말 것(눌러도 빈 판이라 고장으로 보인다).
-let _mapUpgPick = null;   // null = 맵 목록 · 'nemo' 등 = 그 맵의 강화 목록
-let _mapUpgGrp  = null;   // 고른 맵 안에서 지금 보는 갈래(탭)
-function mapUpgIsOn(){ const el=document.getElementById('mapUpgScreen');
-  return !!(el && el.classList.contains('on')); }
-// 바깥 강화가 **하나라도 있는** 맵만 목록에 선다.
-function mapUpgMaps(){
-  return (typeof MAPS!=='undefined'?MAPS:[]).filter(function(m){
-    for(const k in META_BUILDS){ const b=META_BUILDS[k]; if(b.out && b.map===m.id) return true; }
-    return false; }); }
-// 🪙 지금 가진 포인트 — 상단 재화 바에는 없는 재화라 이 화면이 직접 말한다.
-//   ⚠ 안 보이면 「살 수 있나」를 값만 보고 못 가늠한다(공학소도 제 머리줄에 같은 것을 단다).
-function mapUpgBal(){ const el=document.getElementById('muBal'); if(!el) return;
-  el.innerHTML='<b>'+((typeof fmtCur==='function')?fmtCur(PLAYER_META.coins||0):(PLAYER_META.coins||0))+'</b>P'; }
-// ⛔ **밖에서 이 함수를 직접 부르지 말 것** — 환생 구역의 유일한 입구는 `campRebEnter('umap')` 이다.
-//   거기가 나머지 둘(환생·트리)을 닫아 준다. 여기서 열기만 하면 둘이 겹쳐 뜬다.
-function mapUpgOpen(){ const el=document.getElementById('mapUpgScreen'); if(!el) return;
-  if(typeof loadMeta==='function') loadMeta();
-  _mapUpgPick=null; _mapUpgGrp=null;
-  el.classList.add('on');
-  // 🖼 배경은 **환생 구역과 같은 그림**이다 — 네 화면이 한 장을 나눠 쓴다(⛔ 제 그림을 두지 말 것).
-  if(typeof campRebArtOn==='function') campRebArtOn();
-  renderMapUpg();
-  if(typeof playSfx==='function') playSfx('ui_open'); }
-function mapUpgClose(keepArt){
-  setTimeout(()=>{ if(typeof curSplitSync==='function') curSplitSync(); },0);   // 📐 상단 띠 맞춤
-  const el=document.getElementById('mapUpgScreen'); if(el) el.classList.remove('on','crIn');
-  if(keepArt) return;
-  if(typeof campRebArtOff==='function') campRebArtOff(); }
-// 🔷 **갈래 탭은 룬 상점과 같은 「아이콘 탭」**(`.pdSeg.stack` · 2026-09-10 사용자 확정).
-//   ⭐ 껍데기는 **공용 `segNavHTML` 그대로**다 — 그림은 label 에 담고 세로로 세우는 일은
-//     공용 변형 `.stack`(css/40-social.css)이 한다. ⛔ 전용 탭 함수·마크업을 새로 만들지 말 것.
-//   ⭐ 아이콘도 **있는 것**을 쓴다: 육각 테두리 + 속 글리프는 `_PT_ICO`(09-usemap-base.js)에서 온다
-//     — 공학소가 쓰던 그 그림이다(⛔ 새 에셋을 만들지 말 것).
-//   ⚠ 색은 **역할이 정해진 것을 피해** 골랐다: 청록(--acc-sel)은 「지금 선택된 것」 전용이라 안 쓴다.
-//     경제=금색(재화의 색) · 전투=붉은 계열 · 전체=중립 파랑 · 보스=보라. 전부 이미 쓰던 값이다.
-const MU_TAB_COL = { eco:'#ffd24a', combat:'#ff7676', team:'#b4cdeb', coop:'#c8b6ff', prod:'#8fe6b0' };
-const MU_TAB_ICO = 22;
-function _muTabIco(grp, on){
-  const c = MU_TAB_COL[grp] || '#b4cdeb';
-  const S = MU_TAB_ICO, R = S/2 - 1, q = [];
-  for(let i=0;i<6;i++){ const a = Math.PI/180*(60*i - 90);
-    q.push((S/2 + R*Math.cos(a)).toFixed(1)+','+(S/2 + R*Math.sin(a)).toFixed(1)); }
-  const k = (S*0.58/24).toFixed(3), off = (S/2 - S*0.29).toFixed(1);
-  const gl = (typeof _PT_ICO!=='undefined' && _PT_ICO[grp]) || '';
-  return '<svg class="rnTabI" width="'+S+'" height="'+S+'" viewBox="0 0 '+S+' '+S+'">'
-    + '<polygon points="'+q.join(' ')+'" fill="'+(on?'rgba(255,255,255,.05)':'none')
-    +   '" stroke="'+c+'" stroke-width="1" opacity="'+(on?'.85':'.38')+'"/>'
-    // ⚠ `_PT_ICO` 는 **선(stroke) 그림**이다 — 룬 글리프처럼 fill 로 그리면 통째로 뭉개진다.
-    + '<g transform="translate('+off+','+off+') scale('+k+')" fill="none" stroke="'+c
-    +   '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" opacity="'
-    +   (on?'1':'.45')+'">'+gl+'</g></svg>'; }
-function mapUpgPick(id){ _mapUpgPick=id; _mapUpgGrp=null;
-  if(typeof playSfx==='function') playSfx('ui_tab'); renderMapUpg(); }
-function mapUpgBack(){ _mapUpgPick=null; _mapUpgGrp=null;
-  if(typeof playSfx==='function') playSfx('ui_close'); renderMapUpg(); }
-function setMapUpgGrp(g){ _mapUpgGrp=g; renderMapUpg(); }
-function renderMapUpg(){
-  const list=document.getElementById('muList'); if(!list) return;
-  const ttl=document.getElementById('muTtl'), back=document.getElementById('muBack');
-  const tabs=document.getElementById('muTabs');
-  const pick=_mapUpgPick;
-  mapUpgBal();
-  if(typeof curPaintChip==='function') curPaintChip();   // 🏷 이름은 재화 바가 말한다(campZoneTitle)
-  if(back) back.classList.toggle('hide', !pick);
-  // ── ① 맵 목록 ──
-  if(!pick){
-    if(ttl) ttl.textContent='강화할 유즈맵을 고르세요';
-    if(tabs) tabs.innerHTML='';
-    const maps=mapUpgMaps();
-    list.innerHTML = maps.length ? maps.map(function(m){
-      // 그 맵에 산 강화가 몇 개인지 — 「어디에 투자했나」가 목록에서 바로 읽힌다
-      let have=0, all=0;
-      for(const k in META_BUILDS){ const b=META_BUILDS[k]; if(!(b.out && b.map===m.id)) continue;
-        all++; if((typeof buildLevel==='function'?buildLevel(k):0)>0) have++; }
-      // ⭐ 그림·색은 **맵 목록과 같은 것**을 쓴다(mapThumbHTML · MAP_ACCENT) — ⛔ 이모지를 직접 박지 말 것.
-      const ac=(typeof MAP_ACCENT!=='undefined')?MAP_ACCENT[m.id]:null;
-      const esc=(typeof escHtml==='function')?escHtml:(x=>x);
-      return '<button class="muMap" onclick="mapUpgPick(\''+m.id+'\')"'
-        +(ac?' style="--mapAccent:'+ac+'"':'')+'>'
-        +((typeof mapThumbHTML==='function')?mapThumbHTML(m):'')
-        +'<span class="muMi"><b>'+esc(m.name)+'</b><i>'+esc(m.desc||'')+'</i></span>'
-        +'<span class="muN">'+have+'<u>/'+all+'</u></span></button>'; }).join('')
-      : '<div class="ptEmpty">아직 강화할 수 있는 유즈맵이 없습니다</div>';
-    return; }
-  // ── ② 고른 맵의 강화 목록 ──
-  const m=(typeof USEMAPS!=='undefined')?USEMAPS[pick]:null;
-  if(ttl) ttl.textContent=(m&&m.name)||'';
-  const mine=function(b){ return !!b.out && b.map===pick; };
-  const ts=(typeof ptTabsFor==='function')?ptTabsFor(mine):[];
-  if(ts.length && !ts.some(function(t){ return t[0]===_mapUpgGrp; })) _mapUpgGrp=ts[0][0];
-  if(tabs) tabs.innerHTML=(ts.length>1 && typeof segNavHTML==='function')
-    ? segNavHTML(ts.map(function(t){
-          return { label:_muTabIco(t[0], t[0]===_mapUpgGrp)+'<span>'+t[1]+'</span>' }; }),
-        Math.max(0, ts.findIndex(function(t){ return t[0]===_mapUpgGrp; })),
-        function(k){ return "setMapUpgGrp('"+ts[k][0]+"')"; })
-      .replace('class="pdSeg"', 'class="pdSeg stack"') : '';
-  list.innerHTML=(typeof ptRowsHTML==='function')
-    ? ptRowsHTML(function(b){ return mine(b) && (!_mapUpgGrp || b.group===_mapUpgGrp); })
-    : '';
-}
-
 function openMapSelect(){ updateMyNameTag(); bgmStart('lobby'); loadMeta();
-  if(TEMP_COIN_TEST){ PLAYER_META.buildLevels={}; PLAYER_META.coins=9999999; saveMeta(); }   // [임시] 로비 진입(게임 나갔다 오면) 시 포인트 상점 업그레이드 초기화(저장까지 → 상점 재오픈 loadMeta가 덮어쓰지 않게)   // 계정별 메타 성장 데이터 로드(메인/로비 진입 시 로비 BGM)
   if(sbReady()){ rtStart(); rtSetStatus('online',''); }   // 실시간 소셜 연결 + 로비 상태
   initMapLive(); showAppScreen('mapSelect'); navShow('map'); curSetTitle('유즈맵 선택'); paintIcons(document.getElementById('mapSelect')); renderMapSortTabs(); renderMaps(); startMapLive();
   mapDockSocial();   // 소셜(채팅·친구·파티)을 화면 하단 상주 구역으로   // 하단 네비로 이동(좌상단 뒤로가기 없음)
@@ -2212,9 +1653,9 @@ function openModeSheet(m){ _selMap=m; renderDiffBtns();
   const party=(typeof inPartyNow==='function') && inPartyNow();   // 파티 중이면 개인플레이 잠금
   const soloOff=!!m.soloOff;   // 이 유즈맵은 멀티 전용(개인 플레이 없음)
   const solo=document.querySelector('#modeSheet .moSolo');
-  if(solo){ const lock=party||soloOff; solo.disabled=lock; solo.classList.toggle('locked', lock);
+  if(solo){ const off=party||soloOff; solo.disabled=off; solo.classList.toggle('locked', off);
     // 잠금 시 = 잠금 아이콘 + 짧은 상태만(라벨 생략 → 카드 폭 안에 수납), 평상시 = 개인 플레이
-    solo.innerHTML = lock
+    solo.innerHTML = off
       ? '<span data-ico="lock"></span>'+(soloOff?'멀티 전용':'파티 중')
       : '<span data-ico="solo"></span>개인 플레이'; }
   if(typeof paintIcons==='function') paintIcons(document.getElementById('modeSheet'));
@@ -2268,12 +1709,6 @@ function josaRo(w){ w=String(w||''); if(!w) return '로';
   if(c<0||c>11171) return '로';                 // 한글이 아니면(영문·숫자) 기본형
   const jong=c%28;                              // 종성 인덱스(0=없음, 8=ㄹ)
   return (jong===0||jong===8) ? '로' : '으로'; }
-// 「…을/…를」 — 받침이 있으면 '을', 없으면 '를'. josaRo 와 **같은 자리**에 둔다(조사는 한 곳에서 만든다).
-//   ⚠ 튜토리얼이 던전 이름을 문장에 넣는다(「감염된 둥지를 선택합니다」) — 이름이 바뀌어도 맞아야 한다.
-function josaEul(w){ w=String(w||''); if(!w) return '를';
-  const c=w.charCodeAt(w.length-1)-0xAC00;
-  if(c<0||c>11171) return '를';
-  return (c%28) ? '을' : '를'; }
 
 // 행 문법은 **캠프 종족 선택(.crRow)에서 빌린다** — 아이콘 · 이름 · 부제 · ✓/›.
 // ⛔ 여기 전용 종족 행을 새로 만들지 말 것. 다른 것은 '고른 행을 종족색이 물들인다'(S3안)뿐이다.
@@ -2371,23 +1806,12 @@ function renderSoloDiff(){ const nav=document.getElementById('sdNav'), det=docum
   if(!ok){ body='<div class="sdLock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
       +escHtml(_sdPrevKo(cur.k))+' 클리어 시 잠금 해제</div>'; }
   else { const D=(cur.k==='inf')?DIFFICULTY.normal:DIFFICULTY[cur.k], hp=(D.enemyHp/DIFFICULTY.easy.enemyHp).toFixed(1);
-    body='<div class="sdStats"><span class="sdStat e"><i>적 HP</i><b>×'+hp+'</b></span>'
-        +'<span class="sdStat c"><i>포인트 획득량</i><b>×'+D.coinMult+'</b></span></div>'
+    body='<div class="sdStats"><span class="sdStat e"><i>적 HP</i><b>×'+hp+'</b></span></div>'
         +'<div class="sdDesc">'+escHtml(cur.k==='inf' ? '노말 고정 · 라운드가 끝나지 않는다' : (SD_DESC[cur.k]||''))+'</div>'; }
-  // 🎁 클리어 보상 미리보기 — 머리줄이 「캠프 몇 시간치」를 갖고, 아래는 재화 두 줄(2026-08-27 · P4안)
-  let rw='';
-  if(ok){ const R=sdRewardPreview(cur.k);
-    if(R){ const f=(typeof fmtStat==='function')?fmtStat:function(n){ return ''+n; };
-      rw='<div class="sdRw"><div class="sdRwHd"><span class="lab">클리어 보상</span><span class="fill"></span>'
-        +'<span class="t"><small>캠프</small>'+_sdHours(R.hours)+'시간치</span></div>'
-        +'<div class="sdRwList">'
-        +'<div class="sdRwRow">'+(typeof resIco==='function'?resIco('mineral','ric'):'')+'<span class="nm">미네랄</span><span class="v">'+f(R.min)+'</span></div>'
-        +'<div class="sdRwRow">'+(typeof resIco==='function'?resIco('gas','ric'):'')+'<span class="nm">가스</span><span class="v">'+f(R.gas)+'</span></div>'
-        +'</div></div>'; } }
-  // 수치·설명은 그림 위(스테퍼 바로 아래), 아래 판에는 **보상만** 둔다(2026-08-27 재배치).
+  // 수치·설명은 그림 위(스테퍼 바로 아래). 아래 보상 판은 클리어 보상(캠프 재화)과 함께 비었다(2026-12-08) — 늘 숨긴다.
   { const info=document.getElementById('sdInfo'); if(info) info.innerHTML='<div class="sdBody">'+body+'</div>'; }
-  det.innerHTML=rw;
-  det.classList.toggle('hide', !rw);
+  det.innerHTML='';
+  det.classList.add('hide');
   // 머리줄(화면 상단) — 맵은 세 화면 내내 같은 자리에 있다
   { const nm=document.getElementById('sdMapNm'), ds=document.getElementById('sdMapDs');
     if(nm) nm.textContent=(_selMap&&_selMap.name)||'';
@@ -2398,20 +1822,6 @@ function renderSoloDiff(){ const nav=document.getElementById('sdNav'), det=docum
 function sdStart(){ if(!_sdOk(_sdPick)) return;
   if(_sdPick==='inf'){ startSoloInfinite(); return; }   // 마지막 칸 = 무한 모드
   startSoloWithDiff(_sdPick); }
-// 🎁 보상 미리보기 — **클리어 기준**(진행도 1.0). 나머지 계수는 지금 상태 그대로 반영한다.
-//   ⚠ 값은 profRunReward 와 **같은 식**이어야 한다 — 두 벌을 두면 화면과 실제가 어긋난다.
-//   ⛔ 수량만 보여 주지 말 것: 캠프 경제는 지수라 절대값이 며칠 뒤엔 뜻을 잃는다(DESIGN §「같은 자로 재기」).
-//      그래서 머리줄에 **캠프 몇 시간치**를 같이 적는다 — 그게 이 게임의 자다.
-function sdRewardPreview(k){
-  if(typeof umRate!=='function' || typeof UM_ANCHOR_MIN==='undefined') return null;
-  const D = (k==='inf') ? DIFFICULTY.normal : DIFFICULTY[k]; if(!D) return null;
-  const dMul = D.coinMult||1;
-  const day  = (typeof umDayMul==='function') ? umDayMul() : 1;
-  const pet  = (typeof profPetBonus==='function') ? profPetBonus('coin') : 0;
-  const min  = Math.round(umRate()*UM_ANCHOR_MIN*dMul*day*(1+pet));
-  const gas  = Math.round(min*((typeof UM_GAS_RATIO!=='undefined')?UM_GAS_RATIO:0));
-  return { min:min, gas:gas, hours:(UM_ANCHOR_MIN*dMul)/60 }; }
-function _sdHours(h){ return (Math.round(h*10)%10===0) ? String(Math.round(h)) : h.toFixed(1); }
 function openSoloDiff(){
   // 처음 열 때는 **해금된 것 중 가장 높은 난이도**를 고른 상태로 — 매번 EASY 부터 넘기지 않게
   { const L=_sdList().filter(function(x){ return _sdOk(x.k); });
@@ -2560,15 +1970,7 @@ function renderCpDiff(){ const nav=document.getElementById('cpDiffStep'), det=do
     +L.map(function(x,j){ return '<i class="'+(j===i?'on ':'')+(x.k==='inf'?'inf':'')+'"></i>'; }).join('')+'</div>';
   if(typeof paintArrows==='function') paintArrows(nav);
   const D=(cur.k==='inf')?DIFFICULTY.normal:DIFFICULTY[cur.k], atk=(D.enemyHp/DIFFICULTY.easy.enemyHp).toFixed(1);
-  // 🏕 캠프 보상은 **기준만** 적는다(수치 없음).
-  //   ⚠ 방은 여럿이 함께 보는 자리다. 미네랄·가스 실수치는 `umRate()`(내 캠프 시급)에서 나와
-  //     **사람마다 다르다** — 남의 방에 내 숫자가 걸리면 거짓말이 된다.
-  //     반면 「몇 시간치」는 난이도에서만 나오므로 누가 봐도 같다.
-  const hrs=(typeof UM_ANCHOR_MIN!=='undefined') ? (UM_ANCHOR_MIN*(D.coinMult||1))/60 : 0;
-  const hTx=(typeof _sdHours==='function')?_sdHours(hrs):String(hrs);
-  det.innerHTML='<div class="cpVsSt"><span><i>적 HP</i><b>×'+atk+'</b></span>'
-    +'<span><i>포인트 획득량</i><b>×'+D.coinMult+'</b></span>'
-    +(hrs?'<span class="cmp"><i>캠프 보상</i><b>'+hTx+'시간치</b></span>':'')+'</div>'
+  det.innerHTML='<div class="cpVsSt"><span><i>적 HP</i><b>×'+atk+'</b></span></div>'
     +'<div class="cpVsNote">'+escHtml(cur.k==='inf' ? '노말 고정 · 라운드가 끝나지 않는다'
         : ((typeof SD_DESC!=='undefined'&&SD_DESC[cur.k])||''))+'</div>'; }
 function stepCpDiff(d){ const L=_cpList(), i=L.findIndex(function(x){ return x.k===_cpCur(); }), n=i+d;
@@ -2791,12 +2193,10 @@ function killSlot(n, reason, nick){ n=+n; if(!n||typeof G==='undefined'||!G) ret
   if(i<0 && (G.eliminated||[]).indexOf(n)>=0) return;               // 이미 죽은 자리 — 중복 처리 금지
   if(i>=0) G.activePlayers.splice(i,1);
   if((G.eliminated=G.eliminated||[]).indexOf(n)<0) G.eliminated.push(n);
-  const hadTeam=!!(G.coopTeamB && G.coopTeamB[n]);
-  ['coopBoard','coopBoardPrev','coopState','coopBossU','coopTeamB','coopSpeed','coopUpg','vote'].forEach(k=>{ if(G[k]) delete G[k][n]; });
+  ['coopBoard','coopBoardPrev','coopState','coopBossU','coopSpeed','coopUpg','vote'].forEach(k=>{ if(G[k]) delete G[k][n]; });
   if(G.away) delete G.away[n];                                       // 죽은 자리는 더 이상 돌아올 자리가 아니다
   if(G.coopWatchers && G.coopNumToUid && G.coopNumToUid[n]) delete G.coopWatchers[G.coopNumToUid[n]];   // 죽은 자리는 더 이상 나를 보지 않는다
   if(G.pSim && G.pSim[n]) G.pSim[n].dead=true;                      // 봇 시뮬도 같은 규칙
-  if(hadTeam && typeof metaBonus==='function') G.metaB=metaBonus(); // 이탈자 팀 강화 제외 → 재계산(이미 준 미네랄은 회수하지 않는다)
   if(G.curPlayer===n){                                              // 이 자리를 보고 있었으면 내 화면으로
     const other=(G.activePlayers||[]).filter(x=>x!==(G.myPlayer||1));
     G.curPlayer=other[0]||(G.myPlayer||1);
@@ -2853,7 +2253,7 @@ window.addEventListener('offline', ()=>{ if(typeof toast==='function') toast('�
 // 탭이 버려지기 직전 — visibilitychange 가 안 오는 경로(앱 종료·탭 정리)에서도 판을 남긴다
 window.addEventListener('pagehide', ()=>{ try{ if(typeof saveRun==='function') saveRun(); }catch(e){} });
 document.addEventListener('visibilitychange', ()=>{   // 백그라운드 탭: 10Hz 송신 정지(대역·배터리 절약), 복귀 시 재개
-  if(document.hidden){ if(typeof profStampSeen==='function') profStampSeen();   // 🧍 숨김 = 방치 시각 스탬프(오프라인 정산 기준)
+  if(document.hidden){
     if(typeof nemoOnHide==='function') nemoOnHide();   // 유즈맵 판: 자리 비운 시각 기록(돌아올 때 따라잡기/판 포기 판정)
     if(typeof G!=='undefined' && G && G.coopStateT){ clearInterval(G.coopStateT); G.coopStateT=null; } }
   else {
@@ -2989,19 +2389,6 @@ function onCoopState(p){ if(!p||p.uid===myUid()) return; const num=G.coopUidToNu
   G.coopBoardPrev[num]=G.coopBoard[num]; G.coopBoard[num]=snap;   // 직전/현재 스냅(보간용)
   }
   if(p.atk) (G.coopUpg=G.coopUpg||{})[num]=p.atk;   // 상대 공격 업그레이드 레벨
-  // 전체 강화(팀 공유): 상대 레벨 수신 → 최고 레벨 기준으로 효과 재계산. 시작 크레딧이 늘면 차액 소급 지급
-  if(p.tb){ const cur=(G.coopTeamB=G.coopTeamB||{})[num];
-    if(!cur || cur.join(',')!==p.tb.join(',')){ G.coopTeamB[num]=p.tb;
-      const before=(G.metaB&&G.metaB.startCredit)||0;
-      G.metaB=metaBonus();
-      // ⚠ '이번에 오른 만큼'을 그대로 주면 안 된다 — 연결이 불안정한 사람이 나갔다 들어올 때마다
-      //   metaB 가 내려갔다 다시 올라가서 **같은 보너스를 몇 번이고 다시 준다**(판마다 미네랄이 조용히 불어난다).
-      //   지금까지 지급 근거가 된 최고치를 기억해 두고, 그보다 높아진 만큼만 준다.
-      const peak=(G._tbPeak!=null)?G._tbPeak:before;
-      const diff=G.metaB.startCredit-Math.max(peak, before);
-      if(diff>0){ G.mineral+=diff; if(typeof updateHud==='function') updateHud();
-        addChat('', '🤝 전체 강화 공유 적용 — 시작 미네랄 +'+diff+' M', '#ffd24a', true); }
-      G._tbPeak=Math.max(peak, before, G.metaB.startCredit); } }
   // 상대 토벌장 파견 유닛 스냅(보간용 직전/현재) — 토벌장 화면에 함께 표시
   { const prevB=(G.coopBossU=G.coopBossU||{})[num];
     G.coopBossU[num]={ t:Date.now(), prev:prevB&&prevB.cur,
@@ -3021,8 +2408,7 @@ function coopBroadcastState(){ if(!coopActive()||G.phase!=='playing') return;
   G._pstateN=(G._pstateN||0)+1;
   if(!fast && (G._pstateN%5)) return;   // 아무도 안 볼 땐 5틱(=500ms)에 한 번만
   const bs=(coopAuthNum()===(G.myPlayer||1) && G.coopBoss)?[Math.round(G.coopBoss.hp), G.coopBoss.max, G.coopBoss.lv, G.coopBoss.dead?1:0]:0;   // 권위자만 보스 상태 동봉
-  const tb=_TEAM_IDS.map(id=>buildLevel(id));   // 내 전체 강화 레벨(팀 공유 — 최고 레벨 적용)
-  const pl={ count:G.enemies.length, round:G.round, atk:G.atkLv||{}, bs:bs, tb:tb,
+  const pl={ count:G.enemies.length, round:G.round, atk:G.atkLv||{}, bs:bs,
              bo:G.bossOpen?1:0, w:(G._watchSent||0) };   // w = 내가 보고 있는 자리(이벤트를 놓쳐도 여기서 복구된다)
   if(watched){   // 관전 중인 사람이 있을 때만 — 여기가 페이로드의 98%다
     pl.u=G.units.map(x=>[x.id, x.uid, +x.x.toFixed(3), +x.y.toFixed(3), x.hero?1:0, x.fireSeq||0, Math.round(x.hp||0), Math.round(x.maxHp||0), Math.round(x.sh||0), Math.round(x.maxSh||0), Math.round(x.en||0), Math.round(x.maxEn||0), x.lv||1]);

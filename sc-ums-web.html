@@ -70,9 +70,6 @@
     <div class="gview" id="vBoss"><canvas id="cvBoss"></canvas></div>
     <div class="gview" id="vBuild"><div id="cstMain"></div><canvas id="cstFog"></canvas><div id="cstLabels"></div><canvas id="techMap3d"></canvas><div id="cstPrev"><canvas id="cstPrevCv"></canvas><div id="cstPrevName"></div><div id="cstPrevInfo"></div><button id="cstPrevX" onclick="techHidePreview()"><svg class="mIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg> 닫기</button></div>
       <!-- ExoMiner식 하단 인터페이스: 슬라이드 시트 + 아이콘 독 + 유닛 지정 해제(메인 deselTop 재사용 디자인) -->
-      <!-- 🗺 캠프 단계·라운드 배지 — campMode 에서만 보인다(css/30-home.css). 내용은 campBarRender() -->
-      <!-- 던전·라운드는 재화 바 왼쪽 칩(#curTitle)이 단일 소스다 — 여기는 칩과 안 겹치는 것만 -->
-      <div id="campBar"><span class="cbFoe"></span><span class="cbFev hide"></span><span class="cbTgt hide"></span></div>
       <div id="btSheet"><div id="btSheetBody"></div></div>
       <div id="techSkTip" class="hide"></div>   <!-- 🔮 스킬 롱프레스 설명 팝업(손 떼면 사라짐) -->
 
@@ -497,58 +494,11 @@
     <!-- 친구 시트 — 허브 소셜을 그대로 옮겨온 것(id 유지 → renderFriends/setFriendFilter 그대로 동작) -->
     <!-- 캐릭터 정보 — 스탯이 어디서 오는지(직업/배분/레벨/진화/장비/펫) 한눈에 -->
     
-    <!-- 성장 — 전직·진화. 마을 광장까지 안 가고 여기서(판정·실행은 공용 함수 재사용) -->
     
-    <!-- 🤝 동료 — 영입·강화·출전. 껍데기는 라운드 팝업과 같은 .hbModal -->
     
-    <!-- 🪖 벙커 — 필드에서 벙커를 눌러 연다. 유닛을 넣으면 그만큼 함께 쏜다 -->
     
-    <!-- 🗄 부스트 팝업(#hbBoostModal)은 다락으로 갔다(2026-09-10 · ATTIC.md 「🏹 사냥터 본체」).
-         배율이 옛 사냥터 전투에만 걸려 캠프 수급에는 한 줄도 안 닿았고, 더보기에서 길도 닫혔다. -->
-    <!-- 라운드 선택 — 전장 한가운데 뜨는 팝업(회색톤 · 푸른기 금지) -->
-    <!-- ☰ 더보기 — 전투 중에 안 쓰는 판을 한곳에 모은다(좌상단 아이콘 줄이 7개까지 늘어났었다) -->
-    <div class="hbMoreWrap hide" id="hbMoreSheet">
-      <div class="hbMoreBox" id="hbMoreBox"><div class="hbMoreGrid" id="hbMoreGrid"></div></div>
-    </div>
     
-    <!-- 📅 일일 퀘스트 — 하루 5개 + 주간 25개. 껍데기는 라운드 팝업과 같은 .hbModal -->
-    <!-- 🧭 가이드 퀘스트 — 일일 퀘스트와 **같은 껍데기**를 쓴다(.hbModal/.hbmCard/.hbRows) -->
-    <!-- 💎 미네랄 채굴 — 광맥을 누르면 열린다. 껍데기는 공용(.hbModal/.hbmCard/.hbmHead/.hbmX) -->
-    <div class="hbModal hide" id="campMineSheet" onclick="if(event.target===this)closeCampMine()">
-      <div class="hbmCard">
-        <div class="hbmHead"><b>미네랄 채굴</b><em id="campMineHead"></em>
-          <button class="hbmX" onclick="closeCampMine()" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg></button>
-        </div>
-        <!-- 과녁 — 여기가 넓어야 하는 이유가 이 판의 존재 이유다 -->
-        <button type="button" class="cmTap" id="campMineTap" aria-label="미네랄 캐기"></button>
-        <div class="cmUpg uiScroll" id="campMineUpg"></div>
-      </div>
-    </div>
-    <div class="hbModal hide" id="hbGuideSheet" onclick="if(event.target===this)closeGuide()">
-      <div class="hbmCard">
-        <div class="hbmHead"><b>가이드</b><em id="hbGuideHead"></em>
-          <button class="hbmX" onclick="closeGuide()" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg></button>
-        </div>
-        <div class="hbRows uiScroll" id="hbGuideBody"></div>
-      </div>
-    </div>
-    <div class="hbModal hide" id="hbDailySheet" onclick="if(event.target===this)closeDaily()">
-      <div class="hbmCard">
-        <div class="hbmHead"><b>일일 퀘스트</b>
-          <button class="hbmX" onclick="closeDaily()" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg></button>
-        </div>
-        <div class="hbRows uiScroll" id="hbDailyBody"></div>
-      </div>
-    </div>
     <!-- 📅 출석 — 4주 캘린더. 퀘스트와 같은 시스템이지만 화면은 따로 둔다(서로를 가리지 않게) -->
-    <div class="hbModal hide" id="hbAttSheet" onclick="if(event.target===this)closeAtt()">
-      <div class="hbmCard">
-        <div class="hbmHead"><b>출석</b>
-          <button class="hbmX" onclick="closeAtt()" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg></button>
-        </div>
-        <div class="hbRows uiScroll" id="hbAttBody"></div>
-      </div>
-    </div>
     <!-- 💬 채팅 — 유즈맵에서 마을로 옮겨왔다(유즈맵은 목록만). 내용·기능은 그대로 -->
     
     
@@ -557,51 +507,12 @@
      ⚠ 채팅 알맹이(.msSocial)는 살아 있다 — 유즈맵 하단 도크(#msSocialDock)가 그것을 쓴다. -->
   <!-- 하단 네비(전역) — 화면이 아니라 #phone 위에 떠 있다. 칸은 NAV_TREE 를 보고 navPaint()가 만든다 -->
   <div id="navBar" class="navBar hide"></div>
-  <!-- 💠 공용 재화 바 — 미네랄/가스/젬 (계정 영구). curShow()가 화면 전환 시 표시/숨김 -->
-  <!-- 🌌 환생 구역 배경 — **환생·업그레이드 두 화면이 함께 쓰는 한 장**(2026-09-01).
-       ⛔ 화면마다 제 그림을 그리지 말 것 — 탭을 오갈 때 그림이 다시 그려져 툭 튄다.
-       ⛔ 공용 키 아트(#titleBg)를 빌리던 옛 방식으로 되돌리지 말 것 — 그건 로그인·부팅의 그림이라
-          여기서 켜면 캠프·로그인 쪽과 서로 간섭한다(그래서 전용 그림을 뽑았다 · ART.md §10). -->
-  <div id="campRebBg" class="hide"><span class="crbScrim"></span></div>
+  <!-- 💠 공용 상단 바 — 화면 제목 + 설정. 🔄 2026-12-08: 계정 재화(미네랄·가스·젬·인구)는 그 시스템과 함께 지웠다 -->
   <!-- 🌳 환생 포인트 트리 — 마인드맵. 내용은 campTreeSvg() 가 #ctG 안에 넣는다 -->
-  <div id="campTree"><svg id="ctSvg" viewBox="-215 -420 430 840" preserveAspectRatio="xMidYMid meet">
-      <!-- 아직 안 산 별의 아이콘을 눌러 두는 필터 — 채도를 빼고 어둡게 -->
-      <defs><filter id="ctDim"><feColorMatrix type="saturate" values="0.15"/>
-        <feComponentTransfer><feFuncR type="linear" slope="0.42"/><feFuncG type="linear" slope="0.42"/>
-          <feFuncB type="linear" slope="0.46"/></feComponentTransfer></filter></defs>
-      <g id="ctG"></g></svg>
-    <!-- ? 도움말 — 트리 **전체에 공통인 규칙**은 별마다 적지 않고 여기 한 곳에 둔다 -->
-    <div class="ctTop">
-      <div class="ctTopRow"><span class="ctTitle">환생 트리</span>
-        <span class="ctPtsWrap"><b class="ctPts">0</b> point</span></div>
-    </div>
-    <div class="ctHelp hide"><div class="ctHelpCard"></div></div>
-    <!-- 고른 별의 모든 정보 — 내용은 campTreeInfo() 가 채운다 -->
-    <div class="ctSheet"></div>
-  </div>
   <!-- 🔁 환생 화면 — 트리(#campTree)와 같은 규격의 #phone 직속 전체 화면.
        ⭐ 「먼 목표」 줄이 여기 있는 이유: HUNT_R1.md §4-2-0 이 「가까운 목표만 보면 손해라고
           판단한다 — 먼 목표를 화면에서 보여 줘야 한다」고 못박았다. 장식이 아니다.
        내용은 campRebRender() 가 채운다. -->
-  <div id="campReb">
-    <div class="crBg"></div>
-    <div class="crTop"><span class="crTitle">환생</span></div>
-    <!-- ⭐ 몸통은 **스크롤**, 버튼 구역은 **바닥 고정**이다(2026-09-04 사용자 요청).
-         지표가 길어져도 「환생」·「팩」이 화면 밖으로 밀리지 않는다. -->
-    <div class="crBody" id="crBody"></div>
-    <div class="crFoot" id="crFoot"></div>
-    <!-- 확인 = 나가기·로그아웃과 **같은 컴포넌트**(.ecCard). ⛔ 새로 만들지 말 것 -->
-    <div id="campRebOk" class="hide" onclick="if(event.target===this)campRebCancel()">
-      <div class="ecCard">
-        <div class="ecTitle">환생</div>
-        <div class="ecMsg"></div>
-        <div class="ecBtns">
-          <button class="ecCancel" onclick="campRebCancel()">취소</button>
-          <button class="ecGo" onclick="campRebGo()">환생하기</button>
-        </div>
-      </div>
-    </div>
-  </div>
   <!-- 💠 룬 화면 — 환생 화면(#campReb)과 **같은 규격**의 #phone 직속 전체 화면.
        🖼 배경 그림은 #campRebBg 한 장을 환생·업그레이드와 **함께 쓴다**(2026-09-03 사용자 확정).
        🗺 상단은 판 **위에 떠 있다** — 판이 화면 맨 위까지 차오른다(캠프 메인과 같은 규칙).
@@ -610,114 +521,21 @@
        ⚠ 환생·트리·룬과 **같은 규격**이다: #phone 직속 · z 120 · bottom:var(--navH) ·
           배경은 공용 #campRebBg 한 장. ⛔ appScreen 가족으로 되돌리지 말 것.
        ⛔ 강화 줄을 여기 마크업으로 박지 말 것 — 공학소와 같은 줄(ptRowsHTML)을 쓴다. -->
-  <div id="mapUpgScreen">
-    <div class="rnBg"></div>
-    <div class="muHead"><button class="muBack hide" id="muBack" onclick="mapUpgBack()" aria-label="유즈맵 목록으로">‹</button>
-      <span class="muTtl" id="muTtl"></span><span class="muBal" id="muBal"></span></div>
-    <div class="muSeg" id="muTabs"></div>
-    <div class="ppList uiScroll" id="muList"></div>
-  </div>
 
   <!-- 🔁 환생 강화 — 환생 포인트로 사는 곳. 껍데기·줄 목록은 유즈맵 강화와 **같은 것**을 쓴다
        (#mapUpgScreen 과 같은 CSS · `ptRowsHTML` 과 같은 렌더러). ⛔ 새 컴포넌트를 만들지 말 것. -->
-  <div id="rebUpgScreen">
-    <div class="rnBg"></div>
-    <div class="muHead"><span class="muTtl" id="ruTtl"></span><span class="muBal" id="ruBal"></span></div>
-    <div class="muSeg" id="ruTabs"></div>
-    <div class="ppList uiScroll" id="ruList"></div>
-  </div>
 
-  <div id="campRune">
-    <div class="rnBg"></div>
-    <div class="rnTop"><span class="rnTitle">룬</span><span class="rnRound" id="rnRound"></span></div>
-    <div class="rnBody" id="rnBody"></div>
-  </div>
   <div id="curBar" class="curBar hide">
-    <!-- 🧑 플레이어 레벨·경험치 — **가장 좌상단**(2026-09-04 사용자 확정). 캠프에서만 보인다.
-         ⚠ 경험치는 **아직 캠프에서 안 오른다**(profGainXp 를 부르는 곳이 옛 사냥터·토벌뿐이다).
-            지금은 「자리와 표시」만 만든 것이고, 지급 규칙은 나중에 정한다(사용자 확정: 표시만 먼저). -->
-    <span class="curLv" id="curLv" aria-live="off"><span class="clvAv" id="clvAv"></span><span class="clvTx"><b class="clvNm">-</b><span class="clvRow"><i class="clvN">Lv.1</i><span class="clvBar"><i></i></span></span></span></span>
     <span class="curTitle" id="curTitle"></span><!-- 화면 제목 슬롯(curSetTitle) — 비어 있으면 재화만 오른쪽 정렬 -->
-    <span class="curMul" id="curMul" aria-live="off"></span><!-- 📈 라운드에 따라 오르는 재화 획득 배수(캠프 던전에서만) -->
     <span class="curRes">
-      <span class="res"><img class="ri" src="assets/icons/res_mineral.webp" alt=""><b id="curMin">0</b></span>
-      <span class="res"><img class="ri" src="assets/icons/res_gas.webp" alt=""><b id="curGas">0</b></span>
-      <!-- 🏕 인구 — 캠프 전용. 관리자 재화 줄(.bres)을 걷었으므로 인구를 볼 곳이 여기뿐이다.
-           ⛔ 이모지를 쓰지 말 것 — 재화 아이콘은 assets/icons/res_*.webp 가 단일 소스(CLAUDE.md). -->
-      <!-- 💎 젬 = 현질 재화. **미네랄·가스 다음, 인구 앞**에 선다(2026-09-04 사용자 확정).
-           ⛔ [+] 는 젬에만 남긴다 — 미네랄·가스의 [+] 는 뺐다(좌상단 칩에 자리를 내주려고). -->
-      <span class="res"><img class="ri" src="assets/icons/res_gem.webp" alt=""><b id="curGem">0</b><i class="curPlus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg></i></span>
-      <!-- 🧍 인구 — **맨 오른쪽**(재화가 아니라 「지금 상태」라 줄 끝에 둔다 · 2026-09-04 사용자 확정) -->
-      <span class="res curPop"><img class="ri" src="assets/icons/res_pop.webp" alt=""><b id="curPop">0/0</b></span>
-      <div class="hudSet" id="curSettingsBtn" data-sfx="ui_open" onclick="hudTopMenu('app')" title="더보기"><i class="hbGrowDot" id="hbGrowDot">!</i><span class="icoBars" data-ico="gear"></span><span class="icoMenu" data-ico="bars"></span><svg class="icoX" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"><path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8"/></svg></div>
+      <div class="hudSet" id="curSettingsBtn" data-sfx="ui_open" onclick="hudTopMenu('app')" title="더보기"><span class="icoBars" data-ico="gear"></span><span class="icoMenu" data-ico="bars"></span><svg class="icoX" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"><path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8"/></svg></div>
     </span>
   </div>
   <!-- 💬 친구 DM 채팅(허브 소셜) -->
   
 
-  <!-- 🏠 HOME — 메인 대시보드. 카드는 POWER UPGRADES 하나뿐이고 나머지는 전부 배경이다.
-       위쪽 빈 자리는 채우지 않는다 — 우주 배경(.spaceBg)이 상단 재화 바 뒤까지 이어져 보이는 게 의도다. -->
-  <div id="homeScreen" class="appScreen spaceBg hide">
-    <canvas id="hbCv"></canvas>   <!-- 배경 전투 — UI 아래 레이어(클릭 통과) -->
-    <!-- 좌상단 고정 — 프로필(상세) + 라운드 선택 아이콘. 재화 바(우측 정렬)와 같은 줄을 나눠 쓴다 -->
-    
-    <!-- 던전·라운드 — 판 없이 글자만. ◀▶ = ±1 미세조정(가장 잦은 동작), 가운데 = 전체 목록.
-         모바일 스테이지 UI의 표준 배치다. 조절을 시트 안에만 두면 한 칸 내리는 데 4~5탭이 든다. -->
-    
-    <!-- 오른쪽 위 — 설정(☰, 재화 바 안) 바로 아래. 건설 중에만 ⊘가 뜬다.
-         ⚠ #curBar는 .bare에서 click-through라 그 안에 두면 안 눌린다 — #homeScreen의 자식으로 둔다. -->
-    <div class="hbHudRight">
-      <button class="hbRoundBtn hide" id="hbBuildStop" onclick="hbBuildExit(event)" aria-label="건설 종료" title="건설 종료">
-        <svg viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.4"/><line x1="6.2" y1="6.2" x2="17.8" y2="17.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-       <!-- 스킬·건설·부스트 (전장 위, 업그레이드 카드 바로 위) -->
-    <div id="hbArmBtns" class="hbArmBtns hide"></div>   <!-- 🧱 배치 확정/취소 — 공용 .bArmBtns를 담는 앵커 -->
-    <!-- 🗄 「사냥터 업그레이드」 카드(#hmScroll · .hmUpg)는 없앴다(2026-09-10 · 마을을 접으며).
-         내용이 전부 **캐릭터 하나가 싸우던 사냥터 수치**(데미지·치명타·멀티샷 …)라 캠프에는 쓸 곳이 없다.
-         ⚠ 그 전에도 `#phone.campMode #hmScroll{display:none}` 으로 화면엔 안 나오고 있었다 — 그리기만 돌았다.
-         ⛔ 되살리지 말 것. 껍데기(2열 격자 · 수량 토글 · 탭 띠)가 필요하면 연구 구역이 같은 부품을 쓴다. -->
-  </div>
 
-  <!-- ⚔ 토벌 허브 — 네비 '토벌' 진입. 목록 카드 → 팝업. 전투는 #dgScreen 재사용. (#phone 안이라 재화 바 패딩 적용)
-       ⚠ 표기는 '토벌'(열쇠·소탕·단계 등반), '던전'은 자동사냥(HOME) 전용어다. 코드 식별자 dg*/DG_*는 옛 이름 그대로 둔다. -->
-  <!-- ⚔ 토벌 — HOME 위 팝업(.hbModal 규격). 내용 렌더러는 renderDungeonHub() 그대로 -->
   
-  <!-- 🎁 상점 — 네비 '상점' 진입. 팝업이 아닌 전용 화면(렌더러는 renderProfGacha 단일 소스 재사용) -->
-  <!-- 배경 = 유즈맵 선택과 같은 lobby_bg (규칙 공유: #mapSelect::before/::after 셀렉터에 #shopScreen 포함) -->
-  <div id="shopScreen" class="appScreen hide">
-    <div class="hmScroll uiScroll" id="shopBody"></div>
-    <div id="shopToast" class="twToast hide"></div>
-  </div>
-  <!-- 🧰 정비 — 네비 2번. 장비·펫·동료를 한 곳에서 관리한다.
-       ⛔ 내용을 새로 만들지 않는다: 장비 = renderProfGear() · 펫 = _shopPetPanel() (상점과 같은 함수) — 단일 소스.
-       탭 띠 = 유즈맵 목록 상자와 같은 .msPanel/.msSortTabs 규격(복제 금지, 클래스만 재사용). -->
-  <!-- ⬆ 강화 — 자리만 잡아 뇐다(내용 미정). 화면 구조는 다른 화면과 같은 .appScreen 규격 -->
-  <div id="upgScreen" class="appScreen hide">
-    <!-- 본문은 비어 있다 — 환생은 아래 보관함의 #hbGrowBody 를 빌려 오고, 스킬만 여기서 그린다(setChrSec) -->
-    <div class="msPanel"><div class="chrBody uiScroll" id="chrBody"></div></div>
-    <!-- ⚠ 환생 본문의 집. 원래는 성장 팝업(#hbGrowModal) 안에 있었는데 그 팝업이 다락으로 가면서
-         여기로 옮겼다(ATTIC.md). renderGrowModal() 은 그대로 같은 id 를 찾는다. -->
-    <div id="chrStash" style="display:none">
-      <div class="hbRows uiScroll" id="hbGrowBody"></div>
-    </div>
-  </div>
-  <!-- 🔬 연구 · 📋 임무 — 하단 네비 개편(2026-08-25). 지금은 **껍데기만** 있다.
-       기획서(GAME_DIRECTION.md §3-1)가 성장 축을 「연구·경제」 둘로 못박았고, 옛 캐릭터·정비 칸은
-       내용이 전부 유보(§5-A·§5-B)라 빈 껍데기였다. 그 두 칸을 이 둘로 갈아끼웠다.
-       ⛔ 옛 화면(#upgScreen·#gearScreen)과 그 코드는 지우지 않는다 — 유보는 삭제가 아니다(§5). -->
-  <div id="researchScreen" class="appScreen hide">
-    <div class="msPanel"><div class="setSoon">준비 중입니다</div></div>
-  </div>
-  <div id="questScreen" class="appScreen hide">
-    <div class="msPanel"><div class="setSoon">준비 중입니다</div></div>
-  </div>
-  <div id="gearScreen" class="appScreen hide">
-    <div class="msPanel">
-      <div class="gearBody uiScroll" id="gearBody"></div>
-    </div>
-    <div id="gearToast" class="twToast hide"></div>
-  </div>
   <!-- 토벌 팝업(열기) — 이전 단계 소탕 + 입장 -->
   <!-- ⚔ 토벌 시트 — 소탕이 목록 행으로 올라가면서 여기 남는 것은 "어떻게 싸울지" 하나다.
        S4안(2026-08-21): 방금 누른 그 행을 그대로 얹어 맥락이 자리로 이어지게 한다(dgRowHTML 공용).
@@ -899,9 +717,6 @@
 <script src="js/01-data.js"></script>
 <script src="js/02-gacha.js"></script>
 <script src="js/03-meta.js"></script>
-<script src="js/04-profile.js"></script>
-<script src="js/05-home.js"></script>
-<script src="js/06-daily.js"></script>
 <script src="js/07-home-upgrade.js"></script>
 <script src="js/08-ui-parts.js"></script>
 <script src="js/09-usemap-base.js"></script>
@@ -914,12 +729,7 @@
 <script src="js/16-build.js"></script>
 <script src="js/17-build-cards.js"></script>
 <script src="js/18-strike.js"></script>
-<script src="js/19-camp.js"></script>
-<script src="js/20-camp-research.js"></script>   <!-- 🔬 캠프 연구 구역 — 19 의 값·상태를 읽는다(순서가 뒤여야 한다) -->
-<script src="js/21-camp-battle.js"></script>   <!-- ⚔ 캠프 전투 — 캠프가 제 프레임을 소유한다(18-strike 는 부품으로만 쓴다 · 순서가 뒤여야 한다) -->
-<script src="js/22-camp-rune.js"></script>   <!-- 💠 룬 — 19 의 campState·CAMP_ROUND_MAX 를 읽는다(순서가 뒤여야 한다) -->
-<script src="js/23-camp-dungeon.js"></script>   <!-- 🏰 던전 = 적 기지 — 19 의 campState·campG2W·campFoeDiff 를 읽는다(순서가 뒤여야 한다) -->
-<script src="js/24-terrain.js"></script>   <!-- 🗺 지형층(벽·언덕·램프) — 23 의 campFoeRng·campFogTop 을 읽는다(순서가 뒤여야 한다) -->
+<script src="js/19-iso-grid.js"></script>   <!-- 🔷 건설 격자 공용(마름모 칸·각도) — 16·17 을 감싼다 -->
 <!-- 🗄 다락(휴지통) — 지금 화면에서 도달할 수 없는 코드. 무엇이 왜 여기 있는지는 ATTIC.md.
      ⚠ **맨 마지막**이다: 아무도 여기 것을 부르지 않으므로 순서가 무의미하고, 거꾸로 여기 것이
      살아 있는 코드를 부르는 것은 런타임이라 문제가 없다. ⛔ 위 순서는 건드리지 않았다. -->

@@ -8,45 +8,23 @@
  *   정작 `metaBonus` 가 이 파일에 있었다. 마을을 걷으며 토벌 423줄을 다락으로 보내고 이름을 맞췄다.
  *   ⭐ 둘은 서로를 **한 줄도 안 불렀다** — 얽힌 게 아니라 한 파일에 담겨 있었을 뿐이다.
  * ========================================================================== */
-// 현재 빌드 레벨 → 게임 효과(개인 적용). 게임 시작 시 G.metaB에 캐시.
-//  team_* = 전체 강화: 협동에선 파티 중 '최고 레벨'이 모두에게 적용(인원수 인플레 방지). 솔로면 내 레벨.
-const _TEAM_IDS=['team_atk','team_aspd','team_enemy_hp','team_enemy_def','team_credit','team_luck'];
-function teamLevel(id){ let mx=buildLevel(id);
-  const ix=_TEAM_IDS.indexOf(id);
-  if(ix>=0 && typeof G!=='undefined' && G && G.coopTeamB){ for(const k in G.coopTeamB){ const v=(G.coopTeamB[k]||[])[ix]||0; if(v>mx) mx=v; } }
-  return mx; }
-function teamEffLv(id){ return _metaEffFromRaw(META_BUILDS[id], teamLevel(id)); }   // 팀 최고레벨 + 초월 배율 적용
-// ⚙ **오토 배틀 강화** — 유즈맵 강화 구역에서 산 것(map:'cpu')이 판에 닿는 자리.
-//   ⛔ **여기 값을 캠프 전투로 새게 하지 말 것.** 오토 배틀 엔진(18-strike)의 부품을
-//     캠프 전투(21-camp-battle)가 그대로 빌려 쓴다 — `strikeAtkMul` 이 그 예다.
-//     그래서 거는 쪽(18-strike)이 **「오토 배틀이고 내 진영일 때만」** 을 직접 확인한다(`stkUpgOn`).
-//   ⚠ 값은 약하다(다 채워도 공격 +8% · 체력 +10%) — 8인 대전이라 세지면 대전이 「누가 오래 했나」가 된다.
-function cpuBonus(){ const L=id=>metaEffLv(id);
-  return {
-    startGold: L('cpu_start_gold')*150,
-    mineCost:  Math.max(0.5, 1 - L('cpu_mine_cost')*0.015),   // 하한 — 0 이나 음수가 되면 광산이 공짜다
-    mineYield: 1 + L('cpu_mine_yield')*0.02,
-    income:    1 + L('cpu_income')*0.02,
-    atkMul:    1 + L('cpu_unit_atk')*0.008,
-    hpMul:     1 + L('cpu_unit_hp')*0.01,
-  }; }
-function metaBonus(){ const L=id=>metaEffLv(id), T=id=>teamEffLv(id);   // 효과 = 초월 배율 반영 레벨(일반=그대로, 초월=×2/×4/×8)
+// 공학소 레벨(이번 판 · G.ptLv) → 게임 효과. 게임 시작·구매 때 G.metaB 에 캐시.
+function metaBonus(){ const L=id=>metaEffLv(id);   // 효과 = 초월 배율 반영 레벨(일반=그대로, 초월=×2/×4/×8)
   return {
     creditMul:   1 + L('credit_gain')*0.05,
     energyMul:   1 + L('energy_gain')*0.05,
     interestCap: L('interest_cap')*100,   // 이자 정산 보유 크레딧 인정 한도 보너스(기본 한도는 맵 cfg)
-    atkMul:      1 + L('unit_atk_up')*0.025 + T('team_atk')*0.01,
-    aspdMul:     Math.max(0.42, 1 - L('unit_aspd')*0.02 - T('team_aspd')*0.01),   // 공격 쿨다운 배율(낮을수록 빠름) + 팀 공속
-    enemyHpMul:  Math.max(0.3, 1 - L('enemy_hp_down')*0.02 - T('team_enemy_hp')*0.01),
-    enemyArmor:  L('enemy_def_down')*1 + T('team_enemy_def')*0.5,
+    atkMul:      1 + L('unit_atk_up')*0.025,
+    aspdMul:     Math.max(0.42, 1 - L('unit_aspd')*0.02),   // 공격 쿨다운 배율(낮을수록 빠름)
+    enemyHpMul:  Math.max(0.3, 1 - L('enemy_hp_down')*0.02),
+    enemyArmor:  L('enemy_def_down')*1,
     enemySlowMul:1,   // 적 이속 감소 업그레이드 제거(개인·팀) → 배율 고정
     unitCap:     0,   // 최대 유닛은 100 고정(증가 업그레이드 제거)
-    startCredit: L('start_credit')*25 + T('team_credit')*10,
+    startCredit: L('start_credit')*25,
     startEnergy: L('start_energy')*10,
   startTurret: L('start_turret'),
     guaranteed:  L('guaranteed'),
     luck:        L('gacha_luck'),
-    teamLuck:    T('team_luck'),   // 팀 고등급 확률(레전드+ 가중)
     energyDrawMul: 1 + L('energy_draw_bonus')*0.10,   // 에너지 뽑기 추가 획득
     gachaDoubleP:  L('gacha_double')*0.01,             // 유닛 뽑기 시 1기 추가 확률
     pbossRewardMul:1 + L('pboss_reward')*0.05,         // 개인 보스 처치 보상 배율
@@ -65,18 +43,6 @@ function metaBonus(){ const L=id=>metaEffLv(id), T=id=>teamEffLv(id);   // 효�
 function gainMineral(n){ G.mineral += Math.round(n*((G.metaB&&G.metaB.creditMul)||1)*(1+(G.creditLv||0)*CREDIT_UP_STEP)); }   // 메타 크레딧↑ × 내실 크레딧획득↑(Lv당 +8%)
 function gainGas(n){ G.gas += Math.round(n*((G.metaB&&G.metaB.energyMul)||1)); }            // 메타: 에너지 획득↑
 function maxUnits(){ return mapCfg('maxUnits',MAX_UNITS) + ((G.metaB&&G.metaB.unitCap)||0); }                  // 메타: 유닛 수 증가
-// 게임 종료 정산: 이번 판에서 모은 포인트(G.points)에 난이도 배율을 곱해 계정에 누적·저장(1회만).
-// 포인트(◎ = 다음 판 업그레이드 화폐)은 '월드보스(공용 보스)' 처치로만 획득 — coopBossDown()이 G.points에 적립.
-   // 이번 판 적립 포인트(월드보스 처치 합) = 정산 대상
-// ◎ 포인트 = **유즈맵에서만 나오는 재화**다(사냥터에서는 한 톨도 안 나온다). 그래서 환생 관문의 열쇠가 된다.
-//   ⚠ 예전엔 네모 월드보스 처치로만 나와서 획득 경로가 너무 좁았다 → **모든 맵이 판 끝에 성과만큼** 준다.
-const UM_POINT_RUN=12;   // 판당 기준 포인트(진행도·난이도로 오르내린다)
-function bankRunPoints(){ if(G._pointsBanked) return G._bankedAmt||0; G._pointsBanked=true;
-  const cm=umDiffMul();
-  const run=Math.round(UM_POINT_RUN * Math.max(UM_PROG_MIN, Math.min(1, umProgress())) * cm);   // 판 성과
-  const gained=Math.round((G.points||0)*cm) + run;   // + 월드보스 처치 포인트(네모 전용, 큰 몫)
-  if(gained>0){ PLAYER_META.coins=(PLAYER_META.coins||0)+gained; saveMeta(); }
-  G._bankedAmt=gained; return gained; }
 const DIFF_RANK=['easy','normal','hard','hell','nightmare'];
 function diffClearedRank(){ try{ const c=PLAYER_META&&PLAYER_META.clearedDifficulty; return c?DIFF_RANK.indexOf(c):-1; }catch(e){ return -1; } }   // 클리어한 최고 난이도 랭크(-1=없음)
 function diffUnlocked(d){ const r=DIFF_RANK.indexOf(d); if(r<=0) return true; return diffClearedRank()>=r-1; }   // 이지=항상 · 그 외=바로 앞 난이도 클리어 시 개방
@@ -89,16 +55,16 @@ function recordRunResult(){ try{
       const cur=DIFF_RANK.indexOf(G.difficulty), had=(PLAYER_META.clearedDifficulty?DIFF_RANK.indexOf(PLAYER_META.clearedDifficulty):-1);   // ''=미클리어(-1) → 이지 클리어도 기록
       if(cur>had){ PLAYER_META.clearedDifficulty=G.difficulty; saveMeta(); } }
   }catch(e){} }
-// 메타 빌드 레벨업(포인트 차감)
+// 공학소 레벨업 — 이번 판 포인트(G.points)를 쓴다 · 판이 끝나면 처음으로(newGame 이 G.ptLv 를 비운다)
 function buildUpgrade(id){ const b=META_BUILDS[id]; if(!b) return false;
   if(b.deferred){ toast('🔒 준비 중인 빌드입니다'); return false; }
   const lv=buildLevel(id); if(lv>=b.max){ toast('⚠️ 최대 레벨입니다'); return false; }
-  const cost=metaNextCost(id, lv); if((PLAYER_META.coins||0)<cost){ toast('🪙 포인트 부족 (필요 '+cost+')'); return false; }
-  PLAYER_META.coins-=cost; PLAYER_META.buildLevels[id]=lv+1; saveMeta();
-  if(typeof G!=='undefined' && G){ G.metaB=metaBonus(); if(typeof updateHud==='function') updateHud(); }   // 즉시 적용(이번 판 효과 재계산) — 시작 자원/유닛 등 시작 한정은 다음 판부터
+  const cost=metaNextCost(id, lv); if((G.points||0)<cost){ toast('포인트 부족 (필요 '+cost+')'); return false; }
+  G.points-=cost; (G.ptLv=G.ptLv||{})[id]=lv+1;
+  G.metaB=metaBonus(); if(typeof updateHud==='function') updateHud();   // 즉시 적용(이번 판 효과 재계산)
   if(typeof playSfx==='function') playSfx('ui_confirm'); return true; }
 
-// ── 공학소(인게임 업그레이드 구역 건물) — 영구 강화 리스트. PLAYER_META 데이터, 구매 시 G.metaB 재계산으로 즉시 적용(시작 자원/유닛만 다음 판) ──
+// ── 공학소(인게임 업그레이드 구역 건물) — 판 한정 강화 리스트. 구매 시 G.metaB 재계산으로 즉시 적용 ──
 let _ptGroup='eco';
 const _PT_TABS=[['team','전체'],['eco','경제'],['prod','생산'],['combat','전투'],['coop','보스']];
 const _PT_NOTE={
@@ -109,7 +75,7 @@ const _PT_NOTE={
   coop:'월드 보스 공략 + 개인 보스 보상·쿨감 강화'
 };
 // 공학소 선택 → 팝업으로 영구 강화 리스트 표시(하단 구역이 좁아 팝업 사용)
-function openPointUpgrade(){ loadMeta(); _ptGroup='eco';
+function openPointUpgrade(){ _ptGroup='eco';
   renderPtTabs(); renderPt();
   popShow('pointPanel'); }
 function closePointUpgrade(){ popHide('pointPanel'); }
@@ -122,51 +88,32 @@ const _PT_ICO={
   team:'<rect x="3.8" y="3.8" width="7" height="7" rx="1.6"/><rect x="13.2" y="3.8" width="7" height="7" rx="1.6"/><rect x="3.8" y="13.2" width="7" height="7" rx="1.6"/><rect x="13.2" y="13.2" width="7" height="7" rx="1.6"/>',   // 전체=ALL 텍스트(다른 아이콘 크기에 맞춤)
   coop:'<path d="M12 3.6c-3.9 0-6.9 2.8-6.9 6.5 0 2.2 1 3.9 2.5 4.9v3.4h8.8V15c1.5-1 2.5-2.7 2.5-4.9 0-3.7-3-6.5-6.9-6.5z"/><circle cx="9.4" cy="10.4" r="1.15"/><circle cx="14.6" cy="10.4" r="1.15"/><path d="M10.6 18.4v2M13.4 18.4v2"/>' };  // 보스=해골
 // 탭 띠 = 공용 세그먼트 바(segNavHTML). ⛔ 새 탭 띠를 만들지 말 것 — 아이콘 없이 글자만이 이 컴포넌트의 규칙이다.
-// 🧭 **탭은 실제로 있는 갈래만** 세운다(2026-09-10). 스물셋을 바깥으로 빼면서 공학소에는
-//   생산 하나만 남았다 — 빈 탭 넷을 세워 두면 눌러도 「항목 없음」이 나온다.
-//   ⛔ 표를 다시 나누면 여기도 같이 고치지 말 것: 이 함수가 표를 보고 스스로 줄인다.
-function ptTabsFor(pred){ return _PT_TABS.filter(function(t){
-  for(const id in META_BUILDS){ const b=META_BUILDS[id]; if(b.group===t[0] && pred(b, id)) return true; }
+// 🧭 **탭은 실제로 있는 갈래만** 세운다 — 표(META_BUILDS)를 보고 스스로 줄인다.
+function ptTabsFor(){ return _PT_TABS.filter(function(t){
+  for(const id in META_BUILDS) if(META_BUILDS[id].group===t[0]) return true;
   return false; }); }
 function renderPtTabs(){ const box=document.getElementById('ptTabs'); if(!box) return;
-  const tabs=ptTabsFor(function(b){ return !b.out; });
+  const tabs=ptTabsFor();
   if(tabs.length && !tabs.some(function(t){ return t[0]===_ptGroup; })) _ptGroup=tabs[0][0];
   box.classList.toggle('one', tabs.length<=1);   // 한 칸뿐이면 띠를 감춘다(고를 것이 없다)
   const i=Math.max(0, tabs.findIndex(function(t){ return t[0]===_ptGroup; }));
   box.innerHTML=segNavHTML(tabs.map(function(t){ return { label:t[1] }; }), i,
     function(k){ return "setPtGroup('"+tabs[k][0]+"')"; }); }
-// 🧱 **강화 줄을 만드는 곳은 여기 하나다**(2026-09-10).
-//   공학소 팝업(`renderPt`)과 유즈맵 강화 구역(`renderMapUpg` · 12-appshell.js)이 **같은 줄**을 쓴다 —
-//   거르개(pred)만 달리 준다. ⛔ 두 번째 줄 렌더러를 만들지 말 것: 레벨 눈금·값·초월 표기가 갈린다.
-//   ⚠ 산 뒤에 다시 그리는 일은 `doPtUp` 이 **열려 있는 쪽**을 보고 정한다.
-// 🔌 **줄 목록의 출처**(2026-09-11) — 표·지갑·구매가 어디서 오는지를 한 덩이로 넘긴다.
-//   ⭐ 이렇게 한 이유: 환생 강화(캠프)도 **같은 줄 목록**을 쓰는데 표와 지갑이 다르다.
-//     ⛔ 두 번째 줄 렌더러를 만들지 말 것 — 같은 UI 를 두 번 만들면 반드시 어긋난다(CLAUDE.md).
-//   기본값은 공학소·유즈맵 강화가 쓰던 그대로다(META_BUILDS · PLAYER_META.coins).
-const PT_SRC_META = {
-  tbl:   () => META_BUILDS,
-  lv:    (id) => buildLevel(id),
-  nmax:  (b)  => metaNMax(b),
-  cost:  (id, lv) => metaNextCost(id, lv),
-  purse: () => (PLAYER_META.coins || 0),
-  unit:  'P',
-  act:   (id) => "doPtUp('" + id + "')",
-  hint:  (id, b, lv) => ptValHint(id, b, lv) };
-function ptRowsHTML(pred, src){
-  src = src || PT_SRC_META;
-  const TBL = src.tbl();
+// 🧱 공학소 강화 줄
+function ptRowsHTML(pred){
+  const purse=G.points||0;
   let rows='', _lastSect=null;
-  for(const id in TBL){ const b=TBL[id]; if(!pred(b, id)) continue;
+  for(const id in META_BUILDS){ const b=META_BUILDS[id]; if(!pred(b, id)) continue;
     if(b.sect && b.sect!==_lastSect){ _lastSect=b.sect; rows+='<div class="ptSect"><span class="ptSectBar"></span>'+b.sect+'</div>'; }   // 섹션 헤더(세분화)
-    const lv=src.lv(id), n=src.nmax(b), maxed=lv>=b.max, cost=src.cost(id,lv), deferred=!!b.deferred, poor=src.purse()<cost;
+    const lv=buildLevel(id), n=metaNMax(b), maxed=lv>=b.max, cost=metaNextCost(id,lv), deferred=!!b.deferred, poor=purse<cost;
     const nextTrans=!maxed && lv>=n;   // 다음 강화가 초월 레벨
     // 레벨 표기는 강화 버튼 안(비용 아래)으로 — 이름줄 폭을 수치 힌트에 양보
     const lvTxt=(lv>n)?('초월'+(lv-n)):(lv+' / '+b.max);
     let btn;
     if(deferred) btn='<button class="ptBtn" disabled><b>준비중</b></button>';
     else if(maxed) btn='<button class="ptBtn maxed" disabled><b>MAX</b><i class="ptBtnLv">'+lvTxt+'</i></button>';
-    else btn='<button class="ptBtn'+(poor?' poor':'')+(nextTrans?' trans':'')+'" onclick="'+src.act(id)+'"><b>'+cost+(src.unit||'P')+'</b><i class="ptBtnLv'+(lv>n?' trans':'')+'">'+lvTxt+'</i></button>';
-    const vh=src.hint(id,b,lv);   // 수치 변화 힌트(이름 오른쪽)
+    else btn='<button class="ptBtn'+(poor?' poor':'')+(nextTrans?' trans':'')+'" onclick="doPtUp(\''+id+'\')"><b>'+cost+'P</b><i class="ptBtnLv'+(lv>n?' trans':'')+'">'+lvTxt+'</i></button>';
+    const vh=ptValHint(id,b,lv);   // 수치 변화 힌트(이름 오른쪽)
     rows+='<div class="ptRow'+(deferred?' deferred':'')+(_ptGroup==='team'?' team':'')+'">'
       +'<div class="ptInfo"><div class="ptNameRow"><span class="ptName">'+b.name+'</span>'+(vh?'<span class="ptVal">'+vh+'</span>':'')+'</div>'
       +ptPips(lv,b.max,n)+'</div>'
@@ -174,18 +121,17 @@ function ptRowsHTML(pred, src){
   }
   return rows || '<div class="ptEmpty">항목 없음</div>';
 }
-// 🏭 공학소 = **판 안에서 번 포인트**로 사는 곳. 바깥으로 뺀 것(out)은 여기 안 나온다.
+// 🏭 공학소 = **판 안에서 번 포인트**로 사는 곳(판 한정).
 function renderPt(){ const list=document.getElementById('ptList'); if(!list) return;
-  if(TEMP_COIN_TEST) PLAYER_META.coins=9999999;   // [임시] 포인트 항상 넉넉(상점 렌더 시 보충)
-  const cE=document.getElementById('ptCoins'); if(cE) cE.textContent=PLAYER_META.coins||0;
-  list.innerHTML=ptRowsHTML(b => b.group===_ptGroup && !b.out);
+  const cE=document.getElementById('ptCoins'); if(cE) cE.textContent=G.points||0;
+  list.innerHTML=ptRowsHTML(b => b.group===_ptGroup);
 }
 // 공학소 ? 상세 정보 — 자잘한 설명(정산 방식 + 현재 카테고리 항목별 효과)을 별도 팝업으로 분리.
 function openPtHelp(){ const body=document.getElementById('ptHelpBody'); if(!body) return;
-  let h='<div class="phGen">판이 끝나면 모은 <b>포인트(P)</b>가 정산되고, 강화하면 <b>이번 판에 즉시 적용</b>됩니다. (시작 자원·유닛은 다음 판부터)</div>';
+  let h='<div class="phGen">월드 보스를 잡아 모은 <b>포인트(P)</b>로 강화하면 <b>이번 판에 즉시 적용</b>됩니다. 판이 끝나면 강화는 처음으로 돌아갑니다.</div>';
   const tab=(_PT_TABS.find(t=>t[0]===_ptGroup)||[])[1]||'';
   h+='<div class="phSect">'+tab+(_PT_NOTE[_ptGroup]?' · '+_PT_NOTE[_ptGroup]:'')+'</div>';
-  for(const id in META_BUILDS){ const b=META_BUILDS[id]; if(b.group!==_ptGroup || b.out) continue;
+  for(const id in META_BUILDS){ const b=META_BUILDS[id]; if(b.group!==_ptGroup) continue;
     h+='<div class="phItem"><b>'+b.name+'</b> — '+b.desc+'</div>'; }
   body.innerHTML=h; popShow('ptHelpPop'); if(typeof playSfx==='function') playSfx('ui_open'); }
 function closePtHelp(){ popHide('ptHelpPop'); }
@@ -208,11 +154,7 @@ function ptPips(lv, max, n){ const N=Math.max(1,max), norm=(n!=null?n:N);
   let s='<div class="ptPips'+(N>12?' mini':'')+'">';
   for(let i=0;i<N;i++){ const on=i<lv, tr=on&&i>=norm; s+='<i class="'+(tr?'on tr':(on?'on':''))+'"></i>'; }
   return s+'</div>'; }
-// ⚠ 두 화면이 같은 표를 사므로 **열려 있는 쪽**을 다시 그린다 —
-//   한쪽만 그리면 다른 쪽에서 샀을 때 값이 안 바뀐 것처럼 보인다.
-function doPtUp(id){ if(!buildUpgrade(id)) return;
-  if(typeof mapUpgIsOn==='function' && mapUpgIsOn()){ renderMapUpg(); return; }
-  renderPt(); }
+function doPtUp(id){ if(buildUpgrade(id)) renderPt(); }
 
 // ── 상시 공용 보스(협동/솔로) ──
 const BOSS_VIEW={x:0,y:0};    // 보스방 드래그 패닝 오프셋(px)

@@ -845,7 +845,6 @@ body.dgFight .hbAutoChip{display:none}
 .igSlotTag{font-size:10px;font-weight:700;color:var(--txt-mute);padding:1px 6px;border-radius:var(--r-bar);background:rgba(255,255,255,.06)}
 .igStat{font-size:11px;color:var(--txt-mute);margin-top:3px;line-height:1.45}
 .igStat .ok{color:#6ff0a0}
-.igStat .lock{color:#e0a04a}
 .igSep{opacity:.45}
 .igArrow{color:#7d8b98}
 .igBtns{flex:0 0 auto;display:flex;gap:8px}

@@ -114,11 +114,9 @@ function strikeNewState(){ const W=mapCfg('world',4800), hp=mapCfg('baseHp',7500
     build:{ W:2400, H:1800, cols:32, rows:24, cam:{x:1200,y:900}, zoom:1.15, zoomCur:1.15, _sc:1, _ox:0, _oy:0, cells:[], worker:null, placing:null },   // 건설 보드(4:3, 그리드 32×24 칸=75) — 화면 커버+팬(전체가 한 화면에 안 들어옴) + 생산 건물(cells,풋프린트)·일꾼
     leadT:0, leadIdx:0, sizeCmp:false, cmpUnits:null };
 }
-function strikeMineYield(side){ const S=STK, b=stkUpg(side);
-  return S.mineIncome * (b ? b.mineYield : 1); }   // 광산 1개당 고정 수입(+ 🗺 유즈맵 강화)
+function strikeMineYield(side){ return STK.mineIncome; }   // 광산 1개당 고정 수입
 function strikeIncome(side){ const S=STK; if(!S) return 0; side=side||S.me;
-  const b=stkUpg(side);
-  return S.incomeBase*(b ? b.income : 1) + side.mines*strikeMineYield(side); }
+  return S.incomeBase + side.mines*strikeMineYield(side); }
 // 보급 강화 비용(레벨별 누증) — 유닛 공격/체력, 채굴, 폭탄
 const STK_MINE_CAP=5, STK_BOMB_CAP=3;   // 광산·특수무기 보유 상한(표기를 n/max로 통일)
 const STK_MINE_STEP0=100, STK_MINE_STEPD=50;   // 첫 증가폭 100, 살 때마다 증가폭이 +50씩 커진다
@@ -153,24 +151,8 @@ function strikeWpnHave(k){ const S=STK; return (S&&S.me&&S.me.wpn&&S.me.wpn[k])|
 // 종족 전투 파워 배수(hp·공격 동시) — 배출 배수(테마)는 고정하고 이 값으로 종족 균형을 맞춘다. 밸런싱 단일 소스.
 const STK_RACE_POWER={ union:1.00, swarm:1.00, aetherial:1.00, feral:1.00, colossus:1.00 };   // 종족 세기는 스탯(공격·체력)으로만 조절 — 전역 파워 배수는 중립(1). 상성이 승패를 결정하도록.
 function _racePow(side){ return (side && STK_RACE_POWER[side.race]) || 1; }
-// 🗺 **유즈맵 강화(오토 배틀)가 닿는 유일한 문**(2026-09-10).
-//   ⛔ 이 파일의 부품을 **캠프 전투(21-camp-battle.js)가 그대로 빌려 쓴다** — `strikeAtkMul`·
-//     `strikeSpawnUnit` 이 그 예다. 그래서 함수를 나누는 것으로는 못 가른다:
-//     「지금이 오토 배틀인가 · 이 진영이 나인가」를 **여기서 직접** 확인한다.
-//   ⚠ 둘 다 참이어야 걸린다 — ① 지금이 **오토 배틀**이다 ② 이 진영이 **나**다.
-//     하나라도 빼면 캠프 밸런스나 상대 컴퓨터에까지 내 영구 강화가 샌다.
-//   ⭐ ①은 **`battleCtx()` 하나**가 답한다(js/10-engine.js) — 캠프가 빌려 쓰는 중이면
-//     `STK===CAMPB` 라 거기서 'camp' 가 나온다. ⛔ `campIsOn()`·`MAP.id` 를 겹쳐 묻던 옛 꼴로
-//     되돌리지 말 것: 물어야 할 것이 셋이라 새 코드마다 무엇을 물을지 헷갈렸다.
-function stkUpgOn(side){
-  if(typeof battleCtx !== 'function' || battleCtx() !== 'autobattle') return false;   // ① 오토 배틀만
-  const S = STK; return !!(S && side && side === S.me);                                // ② 내 진영만
-}
-function stkUpg(side){ return stkUpgOn(side) && typeof cpuBonus === 'function' ? cpuBonus() : null; }
-function strikeAtkMul(side){ const b = stkUpg(side);
-  return (1 + (side.atkLv||0)*0.12) * _racePow(side) * (b ? b.atkMul : 1); }
-function strikeHpMul(side){ const b = stkUpg(side);
-  return (1 + (side.hpLv||0)*0.16) * _racePow(side) * (b ? b.hpMul : 1); }
+function strikeAtkMul(side){ return (1 + (side.atkLv||0)*0.12) * _racePow(side); }
+function strikeHpMul(side){ return (1 + (side.hpLv||0)*0.16) * _racePow(side); }
 function strikeApplyHpUpg(side){ const S=STK; if(!S||!side) return;   // 글로벌 체력 업그레이드 — 이미 소환된 유닛의 최대 체력도 즉시 상향(비율 유지)
   const m=strikeHpMul(side), prev=side._hpMulApplied||1; if(m===prev) return; side._hpMulApplied=m;
   const k=m/prev; for(const u of side.units){ if(u.dead) continue; const r=u.maxHp?u.hp/u.maxHp:1;
@@ -215,12 +197,6 @@ function strikeStart(activePlayers, myNum, names){ if(typeof bgmStop==='function
   G.activePlayers=(activePlayers&&activePlayers.length)?activePlayers.slice():[1]; G.myPlayer=myNum||1; G.playerNames=names||{};   // 로딩화면 플레이어 목록·닉네임(네모와 동일)
   STK=strikeNewState();
   STK.me.race=(STK_RACES[_selRace]?_selRace:'terran'); STK.ai.race=strikeRandomRace();   // 내 종족=선택, 상대=랜덤 → 각자 그 종족 유닛만 소환
-  // 🗺 유즈맵 강화 중 **판을 시작할 때 한 번만** 걸리는 둘(시작 자금 · 광산 값).
-  //   ⚠ 여기서 걸어야 한다 — strikeNewState 안에서는 STK 가 아직 없어 `stkUpgOn` 이 내 진영을 못 가린다.
-  //   ⛔ ai 에 걸지 말 것: 내 영구 강화가 상대에게도 가면 강화한 뜻이 사라진다.
-  { const b=stkUpg(STK.me);
-    if(b){ STK.me.gold += b.startGold;
-      STK.me.mineCost = Math.max(1, Math.round(STK.me.mineCost * b.mineCost)); } }
   { const b=STK.build; b.cam.x=b.W*0.25; b.cam.y=b.H*0.25; }   // 관전 보드 카메라만 초기화(내 건설은 G.tech가 담당)
   if(STK.sizeCmp){   // 크기 비교용 샘플 유닛: 중앙 신전 주변 4×2 그리드(월드 좌표)
     const W=STK.world, sp=560, cols=4;
@@ -287,7 +263,8 @@ function strikeSync3D(dt){ const S=STK; if(!S) return; const mcv=document.getEle
   const TT=[['tmpMeMain',S.me.base,'temple_main'],['tmpAiMain',S.ai.base,'temple_main'],['tmpMeSec',S.me.sec,'temple_stone'],['tmpAiSec',S.ai.sec,'temple_stone'],['tmpCentral',S.central,'temple_neutral']];
   for(const t of TT){ const o=t[1], n=w2n(o.x,o.y); o._mk=t[2];   // _mk = 이 신전의 3D 모델 키(프로필 초상 단일 소스에서 사용)
     const _ta=strikeTempleAlpha(o); if(_ta<=0) continue;   // 다 사라진 신전은 3D도 넘기지 않는다
-    list.push({uid:t[0], id:t[2], x:n.x, y:n.y, fixed:true, face:-0.42, dead:!!o.dead, fade:_ta,
+    // 🧭 정면 = −45°(2026-12-08 · 옛 값 −0.42) — 레인 바닥이 2:1 마름모 타일이라 사각 밑동의 변이 타일 줄(±26.6°)과 나란하려면 격자 45° 다(캠프·건설지 건물과 같은 규칙)
+    list.push({uid:t[0], id:t[2], x:n.x, y:n.y, fixed:true, face:-Math.PI/4, dead:!!o.dead, fade:_ta,
       ringCol:(!o.dead && S.selTemple===o)?'#ffd24a':null}); }   // 지정한 신전만 노란 하단 링(파괴되면 지정 불가 → 링 없음)
   if(S.sizeCmp && S.cmpUnits){ for(const u of S.cmpUnits){ const n=w2n(u.x,u.y); list.push({uid:u.uid, id:u.id, x:n.x, y:n.y}); } }
   for(const side of ['me','ai']){ const foe=(side==='ai');   // 진영 구분 = 본체 색(rimCol=플레이어색 · 적군은 적색 틴트)만 사용
@@ -457,29 +434,15 @@ const STK_SKILL_OFF={ recall:1, hallucination:1, nuke:1 };
 const STK_EN_REGEN=1/1.2;   // 원본 SC 마나 재생(1.2초당 1)
 function strikeSkillKeys(u){ if(typeof unitSkillKeys!=='function') return [];
   return unitSkillKeys({id:u.id, gmodel:u.gm||u.id}).filter(k=>!STK_SKILL_OFF[k] && (typeof SKILLS!=='undefined') && SKILLS[k]); }
-// ⏱ **캠프 전장은 스킬 비용이 쿨타임 하나다**(HUNT_R1 §3-4-3 · 2026-08-28 확정).
-//   ⭐ 캠프는 방치형 자동 전투라 누가 마나를 보고 있지 않다 — 마나·체력을 **무시**하고
-//     「쿨이 돌면 쓴다」로 판단한다. 오토배틀은 그대로 원본 SC 마나를 쓴다.
-//   ⛔ `SKILLS` 표를 캠프에서 덮어쓰는 방식으로 되돌리지 말 것 — 표는 관리자 탭·오토배틀과
-//     **공유**라, 캠프에 들어갔다 나오기 전에 오토배틀이 돌면 **마나 없이 난사**한다.
-//     여기서 `S.camp` 를 보는 것이 새는 길이 없는 유일한 방법이다(`strikeCheckOver` 와 같은 방식).
-const STK_SK_CD_DEF = 5;   // 🏕 캠프에서 쿨이 없는 스킬의 기본 쿨(초) — 없으면 판정 주기(0.4초)마다 계속 나간다
-function _stkCampSk(){ return !!(typeof STK !== 'undefined' && STK && STK.camp); }
 // 🐌 둔화 배수 — 둔화 중이면 이동이 느려진다. ⛔ 공격 속도에는 걸지 않는다(원본 SC 인스네어와 다름).
 const STK_SLOW_MUL = 0.5;
 function strikeSlowMul(u){ return (u && u.slowT > 0) ? STK_SLOW_MUL : 1; }
-function strikeSkillCost(sk){ if(_stkCampSk()) return 0;
+function strikeSkillCost(sk){
   return (sk && sk.enSc!=null) ? sk.enSc : ((sk&&sk.energy)||0); }   // 오토배틀 = 원본 SC 마나(enSc)
-function strikeSkillHpCost(sk){ return _stkCampSk() ? 0 : ((sk && sk.hpCost) || 0); }
-// ⏱ **캠프는 「지속이 끝난 뒤부터」 쿨을 센다**(사용자 확정 2026-08-28).
-//   ⭐ 스킬을 쓰면 `dur` 만큼 효과가 이어지고, **그것이 끝나야** 쿨이 돌기 시작한다.
-//     그래서 실제 주기는 `dur + cd` 다 — 광폭화면 6초 지속 + 10초 쿨 = 16초마다 한 번.
-//   ⛔ 쿨을 시전 순간부터 세지 말 것 — 지속이 쿨보다 길면 **효과가 끊기지 않고 겹친다.**
-//   ⚠ 오토배틀은 원본 그대로(시전 순간부터) 센다. 여기서 갈린다.
+function strikeSkillHpCost(sk){ return (sk && sk.hpCost) || 0; }
 function strikeSkillCd(sk, dflt){ const c = (sk && sk.cd) || 0;
-  if(!_stkCampSk()) return c > 0 ? c : (dflt || 0);
-  return (c > 0 ? c : STK_SK_CD_DEF) + ((sk && sk.dur) || 0); }
-function strikeSkillDrain(sk){ return _stkCampSk() ? 0 : ((sk && sk.drain) || 0); }
+  return c > 0 ? c : (dflt || 0); }
+function strikeSkillDrain(sk){ return (sk && sk.drain) || 0; }
 function strikeSkillAtkMul(u){ let m=1; const b=u.buff||{}, on=u.skillOn||{};
   if(b.stim>0) m*=(SKILLS.stim.atkMul||1); if(on.siege) m*=(SKILLS.siege.atkMul||1); return m; }
 function strikeRngMul(u){ return (u.skillOn&&u.skillOn.siege)?(SKILLS.siege.rngMul||1):1; }
@@ -549,28 +512,7 @@ function strikeIsAir(u){ if(!u) return false;
 // 💉 무공격 지원 유닛(HEALER=의무병) — 스스로 표적을 잡지 않고 부상 아군 바이오닉을 따라다니며 치유한다.
 //   치유 대상이 없으면 가장 가까운 전투 아군을 따라 전진해 본대에서 떨어지지 않는다.
 const STK_HEAL_HPS=22, STK_HEAL_RNG=110, STK_HEAL_SEEK=900, STK_HEAL_EN=0.5;   // 초당 회복 · 치유 사거리 · 탐색 반경 · 회복 1당 에너지
-// ⏱ **캠프의 치유는 「3초 치유 → 5초 쉬기」다**(사용자 확정 2026-08-28).
-//   ⭐ 원래는 **마나가 닳을 때까지** 이어지는 방식이었다. 캠프는 마나를 안 보므로
-//     그대로 두면 무한 치유가 된다 — 다른 스킬과 같은 규칙(지속 뒤 쿨)으로 맞춘다.
-//   ⚠ 이 경로는 **의무병 전용**이다(`SKILLS.heal` 은 `_stkApplyAlly` 에서 의무병을 빼고 있다).
-//     둘을 헷갈리지 말 것 — 화면에서 도는 치유는 이쪽이다.
-//   ⚠ 남은 시간을 `u.buff`/`u.skillCd` 에 두지 않는다 — 거기는 `strikeSkillTick` 이
-//     따로 깎아서 **두 번 깎인다**. 여기서만 쓰는 `_healDur`/`_healCd` 로 둔다.
-const STK_HEAL_DUR = 3;      // 🏕 한 번 시작하면 이어지는 시간(초)
-const STK_HEAL_CD  = 5;      // 🏕 지속이 끝난 뒤 쉬는 시간(초)
-// 💚 **회복은 고정 수치가 아니라 비율이다**(사용자 확정 2026-09-02).
-//   ⭐ 체력 강화(연구·트리)로 체력이 커지면 **회복량도 같이 커진다.** 고정 수치면
-//     후반에 회복이 반올림 오차가 된다 — 그것이 「난이도가 오르면 의무병이 무의미해진다」의 정체다.
-//   ⭐ **끊기듯 차지 않는다** — `dt` 만큼 매 프레임 조금씩 붙어 실제로 차오르듯 보인다.
-//     ⛔ 「1초마다 +15%」처럼 뭉텅이로 넣지 말 것. 눈에 계단으로 보이고, 죽기 직전 1초를 못 버틴다.
-//   지속 3초 × 초당 15% = **한 번에 최대 체력의 45%**.
-const STK_HEAL_PCT = 0.15;   // 🏕 초당 회복 = 최대 체력의 이만큼
 function strikeHealStep(u, me, dt){
-  const camp = _stkCampSk();
-  if(camp){                                  // ⏱ 마나가 아니라 쿨로 돈다
-    if((u._healCd||0) > 0) u._healCd = Math.max(0, u._healCd - dt);
-    else if((u._healDur||0) > 0){ u._healDur = Math.max(0, u._healDur - dt);
-      if(u._healDur <= 0) u._healCd = STK_HEAL_CD; } }   // ⛔ 지속이 끝나야 쿨이 돈다
   // ① 대상 = **가장 가까운 부상 아군**(가장 다친 아군이 아니다).
   //   🎯 **한 번 잡으면 붙잡는다** — 다 낫거나 죽거나 멀어질 때까지 바꾸지 않는다.
   //   ⛔ 매 프레임 다시 고르면 비슷한 거리의 둘 사이에서 **왔다갔다**한다(2026-08-28 사용자 지적).
@@ -586,13 +528,6 @@ function strikeHealStep(u, me, dt){
   if(t && td<=STK_HEAL_SEEK*STK_HEAL_SEEK){
     if(td>STK_HEAL_RNG*STK_HEAL_RNG){ strikeMoveToward(u, t.x, t.y, dt); return; }
     u.moving=false; u.face=Math.atan2(t.x-u.x, t.y-u.y);
-    if(camp){
-      if((u._healCd||0) > 0) return;                            // 쉬는 중 — 곁에 붙어만 있는다
-      if((u._healDur||0) <= 0) u._healDur = STK_HEAL_DUR;       // 새로 시작
-      // 💠 치유의 룬 — 회복 비율을 키운다(여기는 캠프 전용 갈래라 게이트가 이미 걸려 있다)
-      { const rm = (typeof campRuneMul === 'function') ? campRuneMul('heal') : 1;
-        t.hp = Math.min(t.maxHp, t.hp + (t.maxHp || 0)*STK_HEAL_PCT*rm*dt); }
-      return; }   // 💚 비율 · dt 만큼 연속으로
     let amt=STK_HEAL_HPS*dt;
     if(u.maxEn>0){ amt=Math.min(amt, (u.en||0)/STK_HEAL_EN); u.en=Math.max(0,(u.en||0)-amt*STK_HEAL_EN); }   // 에너지 소진 시 치유 중단
     t.hp=Math.min(t.maxHp, t.hp+amt); return; }
@@ -817,7 +752,7 @@ function _stkDotAdd(S, z){ (S._dots||(S._dots=[])).push(z); }
 // ══ 🕸 **원거리 무효 장판** — 교란 결계 · 암흑 장막 (HUNT_R1 §3-4-4 · 2026-08-28) ═══
 //   ⭐ 장판 안에 있는 유닛은 **원거리 공격에 안 맞는다.** 근접은 그대로 맞는다.
 //   ⭐ **원거리 = 사거리 3칸 이상**(사용자 확정). 유닛별 표를 두지 않는다 — 값 하나로 자른다.
-//   ⚠ 칸은 캠프 설계 단위다(`CAMP_STAT_TILE` ≈ 46.75px). 여기서는 픽셀로 환산해 둔다.
+//   ⚠ 칸 = 46.75px(옛 캠프 설계 단위). 여기서는 픽셀로 환산해 둔다.
 //   ⛔ 장판을 진영별로 두지 않는다 — **자리에 있는 모두**를 보호한다(원본 SC 암흑 장막과 같다).
 //     그래서 적이 깐 장막에 내 유닛이 들어가면 내 유닛도 원거리에 안 맞는다.
 const STK_RANGED_TILES = 3;                       // 이 칸 수 이상이면 '원거리'
@@ -911,11 +846,6 @@ function _stkApplyAlly(u, t, sk, key, dt){
   if(key==='restoration') return strikeCleanse(t);   // ✨ 정화 — 걸린 디버프를 지운다
   if(sk.absorb){ if((t.sh||0)>0) return false;       // 🛡 보호막 — 실드로 얹는다(strikeHit 이 실드를 먼저 깎는다)
     t.sh=sk.absorb; t.maxSh=Math.max(t.maxSh||0, sk.absorb); return true; }
-  // 🔋 쉴드 충전 — 🏕 **캠프에서는 체력 회복**이다(HUNT_R1 §3-4-4).
-  //   ⛔ 캠프는 실드를 체력에 합쳐 `sh=0` 이라(에테리얼도 그렇다) 실드 충전이 아무 일도 안 한다.
-  //     그래서 캠프에서만 최대 체력의 `healPct` 만큼 회복으로 읽는다. 캠프 밖은 원본(실드) 그대로.
-  if(sk.healPct && _stkCampSk()){ const mx=t.maxHp||0; if(mx<=0 || (t.hp||0)>=mx) return false;
-    t.hp=Math.min(mx, (t.hp||0)+mx*sk.healPct); return true; }
   if(sk.rate){ if((t.sh||0)>=(t.maxSh||0)) return false;   // 🔋 쉴드 충전 — 마나 1 → 실드 2
     const add=Math.min(sk.rate*10, (t.maxSh||0)-(t.sh||0)); if(add<=0) return false;
     t.sh=(t.sh||0)+add; return true; }
@@ -923,21 +853,6 @@ function _stkApplyAlly(u, t, sk, key, dt){
     if((u.en||0)>=(u.maxEn||0)*0.6) return false;    //   마나가 넉넉하면 아군을 죽이지 않는다
     t.dead=true; u.en=Math.min(u.maxEn||0,(u.en||0)+(sk.gain||50)); return true; }
   return false; }
-// 🧠 적 하나를 내 편으로 옮긴다 — 정신 지배의 실제 동작.
-//   ⚠ **배열을 옮기는 것이 전부가 아니다.** `side` 와 표적(`tgtUid`)을 함께 갈아야
-//     옛 진영을 계속 때린다. `_post` 가 없으면 자리 복귀가 캠프 어딘가로 끌고 간다.
-function strikeMindControl(t, by){
-  const S=STK; if(!S||!S.me||!S.ai) return false;
-  const from = (t.side==='me') ? S.me : S.ai, to = (t.side==='me') ? S.ai : S.me;
-  const i = from.units.indexOf(t); if(i<0) return false;
-  from.units.splice(i,1);
-  t.side = (to===S.me) ? 'me' : 'ai';
-  t.tgtUid = null; t._btgt = null; t._btT = 0;      // 표적은 새로 고른다(옛 편을 계속 때리지 않게)
-  t._mc = true;                                     // 🧠 소환수 표식 — 죽으면 부활하지 않는다
-  t._post = { x:t.x, y:t.y };                       // 🪧 자리 — 없으면 복귀가 엉뚱한 곳으로 끈다
-  t.wait = 0; t.rallied = true;
-  to.units.push(t);
-  void by; return true; }
 function _stkApplyFoe(u, t, sk, key){
   if(STK_SK_DEAD[key]) return false;
   if(key==='broodling'){ t.hp=0; t.sh=0; t.dead=true; return true; }        // 🐛 즉사(스웜링 2기 소환은 미구현)
@@ -945,13 +860,8 @@ function _stkApplyFoe(u, t, sk, key){
     t.en=0; strikeHit(t, en, u); if(t.hp<=0) t.dead=true; return true; }
   if(key==='lockdown'){ if((t.stunT||0)>0) return false;                   // ⛔ 봉쇄 — 이미 멎은 적에 겹치지 않는다
     t.stunT=sk.dur||5; return true; }
-  // 🧠 **정신 지배** — 적을 뺏어 **소환수처럼** 쓴다(사용자 확정 2026-08-28).
-  //   ⭐ 능력치는 **적일 때 그대로** 가져온다 — 설계 능력치를 다시 씌우지 않는다.
-  //   ⭐ **죽으면 즉시 사라진다** — 산 유닛이 아니라 캠프 명부에도 안 들어간다(표식이 `u._mc`).
-  //   ⛔ 계속 남겨 두지 말 것 — 인구·부활·정산에 전부 얽혀 문제가 된다.
-  //   ⚠ 캠프 밖에서는 뺏지 않는다(오토배틀 균형을 건드리지 않는다).
-  if(key==='mind_control'){ if(!_stkCampSk() || !t || t._mc) return false;
-    return strikeMindControl(t, u); }
+  // 🧠 정신 지배 — 캠프 전용이었다(2026-12-08 캠프와 함께 지움). 오토 배틀은 뺏지 않는다.
+  if(key==='mind_control') return false;
   if(sk.dps){ _stkDotAdd(STK, {tgt:t, dps:sk.dps, left:sk.dur||1, src:u}); return true; }   // ☢ 방사능
   if(sk.dmg){ strikeHit(t, sk.dmg, u); if(t.hp<=0) t.dead=true; return true; }               // 💥 집중포
   return false; }
@@ -969,11 +879,7 @@ function _stkApplySpot(u, c, sk, key, foe){
       const dx=e.x-c.x, dy=e.y-c.y; if(dx*dx+dy*dy>r2) continue;
       e.stunT=sk.dur||3; n++; }
     return n>0; }
-  // 💣 **매설** · ☢ **지연 폭격** — 캠프가 맡는다(js/19-camp.js).
-  //   ⛔ 여기서 직접 처리하지 말 것 — 지뢰는 「가서 심고 돌아온다」라 캠프 이동 스텝이 필요하고,
-  //     지뢰·핵 엔티티도 캠프 전장(CAMPB)에 산다. 캠프 밖에서는 false = 시전하지 않는다.
-  if(key==='spider_mine') return (typeof campMineOrder==='function') && !!campMineOrder(u, c, sk);
-  if(key==='nuke')        return (typeof campNukeOrder==='function') && !!campNukeOrder(u, c, sk);
+  if(key==='spider_mine' || key==='nuke') return false;   // 💣☢ 캠프 전용이었다(2026-12-08 캠프와 함께 지움) — 오토 배틀에서는 시전하지 않는다
   // 🕸 **원거리 무효 장판** — 교란 결계 · 암흑 장막. 지점에 깔고 지속 동안 유지된다.
   //   ⚠ 적이 없어도 깐다 — 「막는 것」이 목적이라 뭉친 적을 기다릴 이유가 없다.
   if(key==='disruption_web' || key==='dark_swarm'){
@@ -989,10 +895,6 @@ function _stkApplySpot(u, c, sk, key, foe){
   return true; }
 const STK_SD_AT=900, STK_SD_DPS=12, STK_SD_RAMP=0.02;   // 15분 후 시작 · 초당 피해(시간이 지날수록 가속)
 function strikeSuddenDeath(dt){ const S=STK; if(!S||S.over||S.stress) return;   // 🧪 관측 모드는 서든 데스 없음(끝나면 안 됨)
-  // 🏕 캠프 전장도 서든 데스 없음(strikeCheckOver 의 S.camp 가드와 같은 예외 · 2026-08-29).
-  //   캠프는 S.t 가 전장 수명 내내 누적되어(라운드마다 리셋되지 않는다) 15분이 넘으면
-  //   내 본부가 저절로 녹는다 — 실측(던전 2 R26)에서 「본부 HP 0」의 원인이 이것이었다.
-  if(S.camp) return;
   const t=(S.t||0)-STK_SD_AT; if(t<=0) return;
   if(!S._sdMsg){ S._sdMsg=true; if(typeof strikeToast==='function') strikeToast('☠ 서든 데스 — 양 진영 메인 신전이 무너지기 시작합니다'); }
   const d=(STK_SD_DPS+t*STK_SD_RAMP)*dt;
@@ -1003,12 +905,6 @@ const STK_TEMPLE_FADE=6;   // 신전 파괴 후 완전히 사라지기까지(초
 function strikeTempleAlpha(o){ if(!o||!o.dead) return 1;   // 1=멀쩡 … 0=사라짐
   return Math.max(0, 1 - (o.deadT||0)/STK_TEMPLE_FADE); }
 function strikeCheckOver(){ const S=STK; if(S.over) return;
-  // ⛔ **캠프 전장(S.camp)은 오토배틀 승패 처리를 타지 않는다.**
-  //    캠프는 strikeStepUnits 를 빌려 쓰는데, 그 안의 이 함수가 오토배틀의 게임오버를 돌린다:
-  //      결과 화면 → 10초 뒤 overlayToLobby → G=newGame()
-  //    실측에서 캠프 6분에 G 가 통째로 갈려 판이 사라졌다(BALANCE.md §3-2).
-  //    캠프의 승패는 campCombatStep 이 따로 본다(적 전멸 / 본부 관통).
-  if(S.camp) return;
   if(S.me.base.hp<=0) S.over='lose'; else if(S.ai.base.hp<=0) S.over='win';
   if(S.over){ if(typeof toast==='function') toast(S.over==='win'?'⚔️ 승리! 적 메인 신전 파괴':'💥 패배 — 메인 신전 붕괴');
     G.phase=(S.over==='win')?'won':'lost';   // 네모와 동일한 승패 오버레이 → 통계 화면 흐름 재사용

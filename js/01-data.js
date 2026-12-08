@@ -323,9 +323,10 @@ if(id==='buyTurret') return BEACON_ICON.tower; if(id==='buyPhoton') return BEACO
 function beaconBadge(id){ return ''; }
 // 고정 방어 구조물 자리(터렛=모서리, 포토캐논=변 중앙). 살 때마다 다음 빈 자리에 하나씩(잠금 해제).
 const FIXED_SLOTS={
-  // 터렛 = 보드 위/아래 우주 위에서 사격(5자리: TL·TR·BL + 상단중앙 + 하단중앙). 5시 자리는 포토캐논용으로 비움
-  turret:[{x:.11,y:.205},{x:.89,y:.205},{x:.11,y:.81},{x:.5,y:.205},{x:.5,y:.81}],
-  photon:[{x:.9,y:.81}],   // 포토캐논 = 5시(우하단 우주) 한 자리(무제한 겹치기)
+  // 터렛 = 보드 위/아래 암흑 속에서 사격(5자리: TL·TR·BL + 상단중앙 + 하단중앙). 5시 자리는 포토캐논용으로 비움
+  // 📐 아래 값은 **첫 그림 전의 대역**이다 — 네모 전장을 그리면 10-engine `nemoFitSlots` 가 바닥 작은 판(2×2칸) 가운데로 덮어쓴다(자리 계획 = `NEMO_SLOT_PLAN`).
+  turret:[{x:.11,y:.22},{x:.89,y:.22},{x:.11,y:.635},{x:.5,y:.22},{x:.5,y:.635}],
+  photon:[{x:.89,y:.635}],   // 포토캐논 = 5시(우하단) 한 자리(무제한 겹치기)
 };
 const FIXED_STACK={photon:true};  // true=한 자리에 무제한 겹쳐서 구매
 const FIXED_IDS=['turret','photon'];

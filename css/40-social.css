@@ -67,7 +67,6 @@
     background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015))}
   .pdSeg.stack .pdSegBtn.on{color:#fff;font-weight:700;
     background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03))}
-  .pdSeg.stack .rnTabI{display:block}
   /* 표시자는 **밑변 광원 한 줄**로 — 판을 덮지 않는다 */
   .pdSeg.stack .pdSegInd{top:auto;bottom:0;height:1px;border:none;border-radius:0;
     background:var(--edge-light)}
@@ -576,7 +575,6 @@
   .cpVsSt b{display:block;font-family:var(--font-num);font-size:17px;color:#fff;margin-top:2px}
   /* 🏕 캠프 보상은 성격이 다르다(판 안 배율 ↔ 판 밖에서 받는 것) — 색으로만 가른다.
      ⚠ 방은 여럿이 보는 자리라 **수치는 안 적는다**(사람마다 다르다). 기준(몇 시간치)만 적는다. */
-  .cpVsSt span.cmp b{color:#8fe3ff;font-size:15px}
   .cpVsNote{margin-top:10px;font-size:var(--fs-sm);color:#8a929c;text-align:center}
   .cpOptRows{display:flex;flex-direction:column;gap:9px}
   .cpOptRow{display:flex;align-items:center;gap:8px}
@@ -670,5 +668,5 @@
         font-weight에 져서 일부 제목만 가짜 볼드로 남는다(전에 font-size로 똑같이 당했다).
      ⚠ IBM Plex Sans KR은 700이 최대다 — 800/900을 남기면 브라우저가 가짜 볼드를 그려 획이 뭉갠다.
         그래서 700으로 되돌린다. 제목은 '같은 가족 + 굵기 700 + 큰 크기'로 선다. */
-  #ovTitle,.ovTtl,.ecTitle,.setTitle,.cpTitle,.lbTitle,.ptTitle,.shopHead,.curTitle,.mapName,#msSortLbl,.hbmHead,#campTree .ctTitle,#campRune .rnTitle,#campReb .crTitle{
+  #ovTitle,.ovTtl,.ecTitle,.setTitle,.cpTitle,.lbTitle,.ptTitle,.curTitle,.mapName,#msSortLbl{
     font-family:var(--font-ti);font-weight:700}

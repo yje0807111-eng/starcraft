@@ -18,18 +18,6 @@ const GACHA_TIERS = {   // 확률 합 = 1.000 (0.547+0.25+0.12+0.055+0.02+0.006+
   god:       { name:'갓',     prob:0.002, combine:false,    serverNotify:true  },
 };
 const GACHA_TIER_ORDER = ['common','rare','epic','unique','legend','transcend','god'];
-// 🎰 단계형 뽑기 곡선(공용) — 동료·펫이 '같은 형태'를 쓴다. 새 뽑기를 만들 때도 이 함수를 쓸 것.
-//   문턱 need(k) = needA·(needB^(k-1) − 1)   → 초반은 촘촘하고 위로 갈수록 간격이 벌어진다
-//   확률 p(t,k) ∝ w0[t]·wg[t]^(k-1)          → wg<1 이면 비중이 줄고, >1 이면 는다
-//   ⚠ tiers 에는 '실제로 뽑을 게 있는 등급'만 넣는다 — 없는 등급에 확률을 주면 그만큼 헛돈다.
-function buildGachaCurve(cfg){ const out=[];
-  for(let k=1;k<=cfg.max;k++){
-    const need=Math.round(cfg.needA*(Math.pow(cfg.needB,k-1)-1));
-    const w={}; let tot=0;
-    for(const t of cfg.tiers){ const v=cfg.w0[t]*Math.pow(cfg.wg[t],k-1); w[t]=v; tot+=v; }
-    const p={}; for(const t of cfg.tiers) p[t]=w[t]/tot;
-    out.push({need:need, p:p}); }
-  return out; }
 // 유닛 생성 헬퍼. race: union(유니온) / aetherial(에테리얼) / swarm(스웜)
 function _gUnit(id, displayName, tier, race, attackType, opt){ opt=opt||{};
   return { id, displayName, tier, race, attackType,

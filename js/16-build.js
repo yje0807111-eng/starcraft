@@ -19,19 +19,11 @@ function techUIInit(race){ if(!TECH_TREE[race]) race='union'; _techEnsureRoster(
   techFogInit(keep.fog); }   // 🌫️ 건설 안개(토글 상태는 종족 전환에도 유지)
 const TECH_MINE_START=1500, TECH_GAS_START=5000, TECH_GATHER_AMT=8, TECH_MINE_T=1.2, TECH_GAS_T=1.2;   // 채취 상수: 매장량 · 1회 채취량 · 채취 소요시간
 function _techGasRemain(){ if(!G.tech) return TECH_GAS_START; if(G.tech.gasAmt==null) G.tech.gasAmt=TECH_GAS_START; return G.tech.gasAmt; }   // ⛽ 가스 광산(지형) 잔량 = 지속값. 건물 파괴돼도 유지(캐고 남은 만큼 그대로)
-// ⚡ **생산 속도** — 환생 트리 「생산 속도」 계열(2026-09-02 배선 · HUNT_R1 §4-5-3).
-//   ⭐ 시간을 **나눈다**(배수가 오를수록 짧아진다). 세 곳이 함께 걸린다: 건물 건설 · 유닛 생산 · 업그레이드.
-//   ⛔ 캠프 밖에서는 걸지 않는다 — 유즈맵·오토배틀은 트리와 무관한 전장이라
-//     여기에 환생 값이 새면 대전 균형이 사람마다 달라진다.
-function _techProdSpd(){
-  if(typeof campIsOn !== 'function' || !campIsOn()) return 1;
-  return (typeof campRtMul === 'function') ? campRtMul('prod') : 1; }
 function _techBuildTime(race,k){ if(G.tech.nocool) return 0; if(techWallet()) return STK_TECH_BUILD_T;   // 오토배틀: 건물 종류와 무관하게 동일 시간
-  return ((techBldgSpec(race,k)||{}).t||20)*TECH_TIME_MUL/_techProdSpd(); }
-function _techProdTime(race,id){ if(G.tech.nocool) return 0; return ((techUnitSpec(race,id)||{}).t||15)*TECH_TIME_MUL/_techProdSpd(); }
+  return ((techBldgSpec(race,k)||{}).t||20)*TECH_TIME_MUL; }
+function _techProdTime(race,id){ if(G.tech.nocool) return 0; return ((techUnitSpec(race,id)||{}).t||15)*TECH_TIME_MUL; }
 function _techResearchTime(r){ if(G.tech.nocool) return 0;
-  if(typeof campResInstant==='function' && campResInstant()) return 0;   // 🏕 캠프는 즉시(2026-09-11 사용자 · 19-camp CAMP_RES_INSTANT)
-  return (r&&r.t?r.t:(r&&r.tier?24:30))*TECH_TIME_MUL/_techProdSpd(); }   // 업그레이드 소요(스펙 t 있으면 사용, 없으면 티어 24s·일회성 30s)
+  return (r&&r.t?r.t:(r&&r.tier?24:30))*TECH_TIME_MUL; }   // 업그레이드 소요(스펙 t 있으면 사용, 없으면 티어 24s·일회성 30s)
 const TECH_DEF_BLDG={ union:['bunker','turret'], swarm:['sunken','spore'], aetherial:['cannon'], feral:['thornburrow'], colossus:['bastion'] };   // 🛡 방어 건물(공격형)
 function _techIsDef(bk){ return (TECH_DEF_BLDG[G.tech.race]||[]).indexOf(bk)>=0; }
 function _techBldgKind(b){ if(!b) return '건물'; if(b.produces) return '생산'; if(_techResList(b).length) return '업그레이드'; if(b.gas) return '에너지 채취'; if(_techIsDef(b.k)) return '방어'; if(b.supply) return '인구 공급'; if(b.unlocks) return '해금'; return '건물'; }
@@ -119,15 +111,11 @@ function _techLarvaBox(h){ const cw=_techCW(), ch=_techCH(), fh=_techFoot('swarm
   return { x0:h.x-1.5*cw, x1:h.x+1.5*cw, y0:yb, y1:yb+ch*0.2 }; }
 // 🔬 연구 카드(단계형=다음 단계 배지 tr · 완료/MAX=비활성) — techBldgUpgModel·라바 건물 공용 단일 소스
 function _techResearchCard(b, r, e){ const race=G.tech.race, rj=e&&e._rj, key=race+'_'+r.k, isThis=!!(rj&&rj.rk===r.k); let meta,state,cr,en,tr='';
-  // 🏕 캠프는 **가스만** 받고 계열 업그레이드에 상한이 없다(값은 js/19-camp.js · null=캠프 밖)
-  const _lv=G.tech.research[key]|0, _cc=(typeof campResearchCost==='function')?campResearchCost(r,_lv):null;
-  if(r.tier){ const lv=_lv, isMax=!_cc&&lv>=r.tier.length, nx=_cc||r.tier[Math.min(lv,r.tier.length-1)]; meta=isMax?'MAX':((lv+1)+'단계'); tr=isMax?'MAX':''+(lv+1); cr=isMax?0:nx[0]; en=isMax?0:nx[1]; state=isThis?'busy':(isMax?'max':((rj||!_techAfford(cr,en))?'dim':'ok')); }
-  else { const done=G.tech.research[key], _c=_cc||[r.m,r.g]; meta=done?'완료':'연구'; cr=done?0:_c[0]; en=done?0:_c[1]; state=isThis?'busy':(done?'max':((rj||!_techAfford(cr,en))?'dim':'ok')); }
+  const _lv=G.tech.research[key]|0;
+  if(r.tier){ const lv=_lv, isMax=lv>=r.tier.length, nx=r.tier[Math.min(lv,r.tier.length-1)]; meta=isMax?'MAX':((lv+1)+'단계'); tr=isMax?'MAX':''+(lv+1); cr=isMax?0:nx[0]; en=isMax?0:nx[1]; state=isThis?'busy':(isMax?'max':((rj||!_techAfford(cr,en))?'dim':'ok')); }
+  else { const done=G.tech.research[key], _c=[r.m,r.g]; meta=done?'완료':'연구'; cr=done?0:_c[0]; en=done?0:_c[1]; state=isThis?'busy':(done?'max':((rj||!_techAfford(cr,en))?'dim':'ok')); }
   const _act=isThis?'onclick="techCancelResearch(event)"':(state==='max'?'':'onclick="techDoResearch(\''+b.k+'\',\''+r.k+'\')"');
-  // 🏕 캠프의 def 축은 **체력**이다(HUNT_R1 §3-4 · 표 이름은 「…방어력」) — 무장 칸(20-camp-research)과 같은 라벨로 덮는다.
-  //   안 덮으면 공학소에 「보병 방어력」이 둘(def·dr)로 보인다(2026-09-11 사용자 신고). ⛔ 표(15-tech-data)를 고치지 말 것 — 관리자 건설과 공유.
-  const _sn=((typeof campIsOn==='function')&&campIsOn()&&/_def$/.test(r.k))?r.name.replace('방어력','체력'):r.name;
-  return { pro:(SKILLS&&SKILLS[r.k]?skillIcoHTML(r.k):upgIcoHTML(r.k)), sn:_sn, cr, en, meta, metaCls:'lv', tr, state, sel:isThis, act:_act+_techTipAttr('r',r.k,b.k) }; }   // 길게 = 연구 설명
+  return { pro:(SKILLS&&SKILLS[r.k]?skillIcoHTML(r.k):upgIcoHTML(r.k)), sn:r.name, cr, en, meta, metaCls:'lv', tr, state, sel:isThis, act:_act+_techTipAttr('r',r.k,b.k) }; }   // 길게 = 연구 설명
 // 🧬 건물 진화 카드 — b.evolveTo(단일/배열)의 각 대상으로 진화. 진행 중(_evo)=busy(남은 초)
 function _techEvolveCards(b, e){ if(!b||!b.evolveTo) return []; const race=G.tech.race, evo=(e&&e._evo);
   const tos=Array.isArray(b.evolveTo)?b.evolveTo:[b.evolveTo];
@@ -652,11 +640,7 @@ function _techGatherTick(dt){ let dep=false, any=false;
         if(_ck==='mineral'){ const _sm=(G.tech.minerals||[]).find(m=>m.eid===_ce)||((w._gKind==='mineral')?res:null);
           const _inf=!!(_sm&&_sm.inf);
           const _got=(_sm&&!_inf) ? Math.min(TECH_GATHER_AMT, Math.max(0,_sm.amount||0)) : TECH_GATHER_AMT;
-          // ⛏💠 **캠프의 일꾼 채굴 치명** — 캠프 밖에서는 늘 1 이다(이 파일은 관리자 탭·오토배틀과 공유).
-          //   ⚠ **잔량은 _got 만큼만 줄인다.** 치명은 덤이지 더 캔 것이 아니다 —
-          //     잔량까지 배로 깎으면 치명이 뜰수록 광맥이 빨리 마른다.
-          const _gcr=(typeof campGatherCritRoll==='function') ? campGatherCritRoll() : 1;
-          if(!G.tech.inf) G.tech.credit+=_got*_gcr;
+          if(!G.tech.inf) G.tech.credit+=_got;
           if(_sm&&!_inf) _sm.amount=Math.max(0,(_sm.amount||0)-_got); }
         else { const _sg=G.tech.ents.find(x=>x.eid===_ce&&x.type==='bldg')||((w._gKind==='gas')?res:null);
           const _got=_sg ? Math.min(TECH_GATHER_AMT, Math.max(0,_techGasRemain())) : TECH_GATHER_AMT;
@@ -706,11 +690,6 @@ function techTick(dt){ if(!G.tech) return; let active=false, done=false;
     if(!_frozen) active=true; } }   // 얼어붙은 건물은 active 제외 → 영구 매프레임 재렌더(=클릭 먹힘 방지) 차단. 진행·일꾼대기만 재렌더
   const _gath=_techGatherTick(dt); if(_gath.any) active=true; if(_gath.dep) done=true;   // 💎⚡ 자원 채취 FSM(이동 목표 지정 → 아래 이동 루프가 수행)
   { G.tech._gaT=(G.tech._gaT||0)+dt; if(G.tech._gaT>=1.2){ G.tech._gaT=0; _techRebalanceMinerals(); } }   // 🔄 주기적 미네랄 균형(빈 덩어리 자동 채움)
-  // 💠 **일꾼만·캠프에서만** 빨라진다(신속의 룬 · 2026-09-02).
-  //   ⛔ 게이트를 빼지 말 것 — 이 파일은 관리자 건설 탭·오토배틀과 **공유**다.
-  //     캠프 밖에서도 걸리면 관리자 탭 일꾼까지 빨라진다(스모크가 잡는다).
-  const _techWkSpd = (e) => (e && e.type === 'worker' && typeof campRuneMulIn === 'function')
-    ? campRuneMulIn('wspd') : 1;
   // 🚶 유닛 이동 — 공용 stepUnitMove(관성·유닛회피·감속·정착·응시) + 🧭 경유점(waypoint) 추종. 건물 회피 조향 없음(경로가 이미 우회) → 벽 비비기/틱틱 걸림 제거
   const _clamp=(x,y)=>({x:Math.max(techBX0(),Math.min(techBX1(),x)), y:Math.max(techBY0(),Math.min(techBY1(),y))});   // 이동 한계 = 건설 가능 구역(매 프레임 위치 보정도 동일 기준)
   const _staticN=[]; for(const o of G.tech.ents){ if((o.type!=='unit'&&o.type!=='worker')||o.tx!=null||o._ghost) continue; const k=_techEntKey(o); _staticN.push({ref:o, x:o.x, y:o.y, sizeKey:k, airKey:k}); }   // 정지 유닛만(이동 중·채취 유령 제외 — 유령은 통과 가능)
@@ -721,7 +700,7 @@ function techTick(dt){ if(!G.tech) return; let active=false, done=false;
       if(_dw>0.018 && !_techSegClear(e, e.x, e.y, e._wp[1].x, e._wp[1].y)) break;   // 아직 코너 못 돌았고 다음 구간 막힘 → 유지(단 피벗 초근접(≤0.018)이면 강제 전환 — 감속 정지 방지)
       e._wp.shift(); const _n=e._wp[0]; e.tx=_n.x; e.ty=_n.y; e._mvStuck=0; e._mvPrevD=null; }   // 🏃 경유점 선행 전환: 모퉁이마다 멈췄다 가는 현상 제거 + 좁은 통로에선 지름길 금지
     e._pfx=e.x; e._pfy=e.y;   // 이번 프레임 이동 전 위치(쐐기 판정 시 되돌림용)
-    const r=stepUnitMove(e, {x:e.tx,y:e.ty}, key, key, dt, { GW:GW||390, GH:GH||390, clamp:_clamp, staticN:(e._ghost?[]:_staticN), avoidMul:0.22, noSlow:(e._wp&&e._wp.length>1), ay:(1/_techGA()), spdMul:((e.type==='worker')?TECH_SPD_MUL:TECH_SPD_MUL_U)*_techWkSpd(e) });   // 채취 유령=유닛 회피 없음(통과) / avoidMul 0.22=슬롯 간격 미만 최대
+    const r=stepUnitMove(e, {x:e.tx,y:e.ty}, key, key, dt, { GW:GW||390, GH:GH||390, clamp:_clamp, staticN:(e._ghost?[]:_staticN), avoidMul:0.22, noSlow:(e._wp&&e._wp.length>1), ay:(1/_techGA()), spdMul:((e.type==='worker')?TECH_SPD_MUL:TECH_SPD_MUL_U) });   // 채취 유령=유닛 회피 없음(통과) / avoidMul 0.22=슬롯 간격 미만 최대
     if(r.done){ const _far=Math.hypot(e.tx-e.x, e.ty-e.y)>0.035;   // 도착이 아니라 막혀서 멈춤(관성 정체)
       if(e._wp && e._wp.length>1){   // 경유점 남음 → 다음 경유점으로(막혔으면 현재 위치 기준 경로 재계산)
         if(_far && (e._rr||0)<4){ e._rr=(e._rr||0)+1; const _fin=e._wp[e._wp.length-1]; e._wp=_techFindPath(e,_fin.x,_fin.y); }
@@ -880,8 +859,7 @@ function techTick(dt){ if(!G.tech) return; let active=false, done=false;
     //   ⚠ _techHold 가 원래 막던 것은 **버튼 클릭**이다 — 맵을 innerHTML 로 다시 그리면 누르고 있던
     //     요소가 사라져 click 이 안 난다. 이동 명령을 끄는 중에는 누를 버튼이 없으므로 해당이 없다.
     const _dragMv = _vmoving
-      || !!(typeof _btCmd !== 'undefined' && _btCmd)                       // 기지: 지정 유닛 이동 끌기
-      || !!(typeof _campCmd !== 'undefined' && _campCmd);                  // 캠프 던전: 같은 것
+      || !!(typeof _btCmd !== 'undefined' && _btCmd);                      // 기지: 지정 유닛 이동 끌기
     if(active||_dragMv){ if(_techHold && !_dragMv) _techDirty=true; else techMapRender();
       const _selB=(G.tech.sel!=null)?G.tech.ents.find(x=>x.eid===G.tech.sel&&x.type==='bldg'):null;   // 선택된 건물(건설·생산·연구·장전 진행) = 프로필 실시간 갱신(스로틀 5/s)
       const _selU1=((G.tech.selU||[]).length===1)?G.tech.ents.find(x=>x.eid===G.tech.selU[0]):null;   // 단일 지정 유닛(캐리어·리버 장전)
@@ -1032,12 +1010,9 @@ function techBuildListModel(){ const race=G.tech.race, t=TECH_TREE[race];
   return { mode:'build', title:t.name+' · 건설', icon:pIco('👷'), sub:'건물 탭 → 맵을 탭해 배치', items, info:_techResInfo() }; }
 // 🔬 이 건물의 연구 목록. 오토배틀은 건물 연구(업그레이드) 자체를 쓰지 않는다 —
 //   강화는 업그레이드 탭(_stkSupplyModel)의 전역 항목으로만 하고, 건물은 병력 공급원 역할만 한다.
-// ⚔ 캠프 전용 연구(camp:true · 공격속도·방어력)는 **캠프에서만** 건물 카드에 선다.
-//   ⛔ 관리자 건설 탭에 새 연구가 튀어나오면 안 된다 — 그 탭은 캠프 규칙을 안 따른다.
 //   ⚠ 오토배틀은 원래 연구를 안 쓴다(techWallet() → 빈 목록).
 function _techResList(b){ if(techWallet() || !b) return [];
-  const onCamp = (typeof campIsOn === 'function') && campIsOn();
-  return (b.research || []).filter(r => onCamp || !r.camp); }
+  return b.research || []; }
 // 🏭 이 건물이 '생산' 프로필을 쓰는가. 관리자 = produces가 하나라도 있으면 생산 건물.
 //   오토배틀만 예외 — 전투 유닛은 건물이 웨이브마다 자동 배출(TECH_BLDG_UNIT)하므로 수동 생산은 일꾼뿐이다.
 function _techHasProd(b){ const ps=(b&&b.produces)||[];
@@ -1217,14 +1192,9 @@ function techMapRender(){ const map=document.getElementById('cstMain'); if(!map)
   const pcPanel=G.tech.pcheck?_techPCPanel():'';   // 🎨 플레이어 색 확인 패널(1P~8P 전환 + 전 건물 배치)
   // (플레이어 색 확인 패널은 _techPCPanel에서 생성)
   // 배치 고스트 + ✓/✕ 확정 버튼 (드래그로 위치 조정)
-  let ghost='', armBtns='', foot='', _armNoHeal=false;
+  let ghost='', armBtns='', foot='';
   if(G.tech.arm && G.tech.armXY){ const _ab=techGetBldg(race,G.tech.arm)||{}, _gs=_techW2S(G.tech.armXY.x,G.tech.armXY.y), _ok=techArmValid(G.tech.armXY.x,G.tech.armXY.y);
-    // 🟡 **회복 구역 밖 = 노란 격자**(2026-09-10 사용자 확정 · 캠프에서만).
-    //   지을 수는 있다 — 벙커·포탑을 앞에 세우라고 남겨 둔 자리다. 대가는 「맞아도 안 고쳐진다」.
-    //   ⚠ 판단은 `campBuildNoHeal` 하나가 한다(js/19-camp.js) — 회복이 실제로 쓰는 자와 같아야
-    //     「초록으로 지었는데 회복이 안 된다」가 안 생긴다.
-    const _nh=_ok && (typeof campBuildNoHeal==='function') && campBuildNoHeal(G.tech.armXY.y);
-    const _vk=_ok?(_nh?'warn':'ok'):'bad';
+    const _vk=_ok?'ok':'bad';
     const _gmk=(TECH_MODEL[race]||{})[G.tech.arm], _is3d=!!(window.M3D&&M3D.ready&&M3D.ready()&&!(G.opt&&G.opt.model3d===false)&&M3D.hasModel&&M3D.hasModel('cb_'+_gmk));
     const _off=0, _zm=techView().zoom;   // 건물 base가 이제 footprint 하단에 렌더되므로 지면 요소는 실제 셀 위치 그대로
     // 점유 셀 footprint 하이라이트(격자선 포함) — 배치 중에만
@@ -1236,13 +1206,12 @@ function techMapRender(){ const map=document.getElementById('cstMain'); if(!map)
       foot+='<div class="bfootBlk" style="left:'+(_btl.x*100).toFixed(2)+'%;top:calc('+(_btl.y*100).toFixed(2)+'% + '+_off+'px);width:'+((_bbr.x-_btl.x)*100).toFixed(2)+'%;height:'+((_bbr.y-_btl.y)*100).toFixed(2)+'%"></div>'; }
     if(!_is3d) ghost='<div class="bent bghost '+_vk+'" style="left:'+(_gs.x*100).toFixed(2)+'%;top:calc('+(_gs.y*100).toFixed(2)+'% + '+_off+'px);transform:translate(-50%,-50%) scale('+_zm.toFixed(2)+')"><span class="be-ico">'+(_ab.ico||'🏢')+'</span></div>';   // 3D 미가용 폴백(이모지)
     const _fbx=(_tl.x+_br.x)/2, _fby=_br.y;   // 발판 하단 중앙 → 배너 앵커
-    _armNoHeal=_nh;
     armBtns='<div class="bArmBtns" style="left:'+(_fbx*100).toFixed(2)+'%;top:calc('+(_fby*100).toFixed(2)+'% + '+_off+'px)" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()"><button class="bArmBtn ok'+(_ok?'':' dis')+'" onclick="techConfirmPlace(event)" title="확정"><svg viewBox="0 0 24 24" width="15" height="15" style="display:block"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button><button class="bArmBtn cancel" onclick="techCancelArm(event)" title="취소">✕</button></div>'; }   // ▶ 확정 + ✕ 취소 — 발판 하단 중앙
   let resumeBtn='';   // ▶ 재개 — 일시정지된 건물 선택 시 발판 하단에 뜸
   if(G.tech.sel!=null){ const _sb=G.tech.ents.find(e=>e.eid===G.tech.sel&&e.type==='bldg'); if(_sb&&_sb.bt>0&&_sb._bpause){ const _sbf=_techFoot(race,_sb.bk), _rs=_techW2S(_sb.x,_sb.y+(_sbf.h/2)*_techCH());   // 발판 하단 중앙
     resumeBtn='<div class="bArmBtns" style="left:'+(_rs.x*100).toFixed(2)+'%;top:'+(_rs.y*100).toFixed(2)+'%" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()"><button class="bArmBtn ok" onclick="techResumeBuild(event)" title="재개"><svg viewBox="0 0 24 24" width="15" height="15" style="display:block"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button><button class="bArmBtn cancel" onclick="techDemolishBuild(event)" title="철거">✕</button></div>'; } }   // 재개(▶) + 철거(✕) — 단순 아이콘
   // ⚠ 회복 구역 밖에 지으려는 순간에는 **그 경고가 안내 문구를 대신한다**(사용자: 「간단하게」).
-  const hint=_armNoHeal?'⚠ 이 구역은 회복되지 않습니다':G.tech.skillArm?(((typeof SKILLS!=='undefined'&&SKILLS[G.tech.skillArm.key])||{}).arm||'🪄 대상을 탭하세요'):(G.tech.arm?('📍 '+((techGetBldg(race,G.tech.arm)||{}).name)+(G.tech.armXY?' — 드래그로 위치 조정 후 ✓ 확정':' — 지을 곳을 탭하세요')):((G.tech.selU&&G.tech.selU.length)?('👥 '+G.tech.selU.length+'기 지정 — 탭/드래그로 이동 · 해제는 우상단 ✕'):(G.tech.sel==null?'일꾼 탭=건설 메뉴 · 드래그=유닛 지정 · 두 손가락=화면 이동':'건물을 탭하면 하단 시트에 생산·연구가 표시됩니다')));
+  const hint=G.tech.skillArm?(((typeof SKILLS!=='undefined'&&SKILLS[G.tech.skillArm.key])||{}).arm||'🪄 대상을 탭하세요'):(G.tech.arm?('📍 '+((techGetBldg(race,G.tech.arm)||{}).name)+(G.tech.armXY?' — 드래그로 위치 조정 후 ✓ 확정':' — 지을 곳을 탭하세요')):((G.tech.selU&&G.tech.selU.length)?('👥 '+G.tech.selU.length+'기 지정 — 탭/드래그로 이동 · 해제는 우상단 ✕'):(G.tech.sel==null?'일꾼 탭=건설 메뉴 · 드래그=유닛 지정 · 두 손가락=화면 이동':'건물을 탭하면 하단 시트에 생산·연구가 표시됩니다')));
   // 🔷 바닥 = 마름모 타일(2026-12-08) — 타일 한 장 = 배치 칸 여덟(CAMP_ISO_TILE) · 원점 = 마름모 격자의 원점(x 0 · y CAMP_ISO_TOP).
   //   ⛔ 크기·원점을 따로 정하지 말 것 — 칸과 무늬가 통째로 어긋난다(19-camp 「🔷 마름모 격자」). 그림은 CSS(.bmapFloor)가 정한다.
   //   ⚠ 캠프는 바닥을 ::before 에 따로 깐다(css/30-home.css) — 여기 값은 요소 배경(none)에 걸려 아무 일도 안 한다.
@@ -1267,43 +1236,18 @@ function techMapRender(){ const map=document.getElementById('cstMain'); if(!map)
   if(!_gasBuilt && !techWallet()){ const _gcw=_techCW(), _gch=_techCH();
     const _gtl=_techW2S(TECH_GRID.x0+TECH_GAS.c0*_gcw, techY0()+TECH_GAS.r0*_gch), _gbr=_techW2S(TECH_GRID.x0+(TECH_GAS.c0+TECH_GAS.w)*_gcw, techY0()+(TECH_GAS.r0+TECH_GAS.h)*_gch);
     const _gArm=!!(G.tech.arm && (techGetBldg(race,G.tech.arm)||{}).gas);
-    // 🏕 캠프는 **그림 스프라이트**로 그린다(미네랄과 같은 규칙 · 2026-08-31).
-    //   ⛔ 오른쪽 구역(#campGas2)을 따로 그리지 말 것 — 그쪽은 이 마크업을 **복제**한다(js/19-camp.js).
-    const _gspr=(typeof campGasSprite==='function') ? campGasSprite() : '';
-    // ⛽ 그림자는 **.bGasZone 안**에 넣는다 — 오른쪽 구역(#campGas2)이 이 innerHTML 을
-    //    통째로 복제하므로(campDrawGas2), 안에 있어야 오른쪽에도 저절로 생긴다.
-    //    ⛔ 바깥에 두면 왼쪽에만 그림자가 생겨 좌우가 달라 보인다(2026-08-31 에 그랬다).
-    //    자리는 부모 기준 % 라 절대 좌표 계산이 필요 없다(css/10-game.css .bGasZone .bGndShadow).
-    gasZone='<div class="bGasZone'+(_gArm?' hot':'')+(_res3d&&!_gspr?' d3':'')+(_gspr?' spr':'')+'" style="left:'+(_gtl.x*100).toFixed(2)+'%;top:'+(_gtl.y*100).toFixed(2)+'%;width:'+((_gbr.x-_gtl.x)*100).toFixed(2)+'%;height:'+((_gbr.y-_gtl.y)*100).toFixed(2)+'%">'
-      +(_gspr ? '<div class="bGndShadow"></div><img class="gzSpr" src="'+_gspr+'" alt="">'
-              : (_res3d?'':'<span class="gzIco">💨</span>'))
+    gasZone='<div class="bGasZone'+(_gArm?' hot':'')+(_res3d?' d3':'')+'" style="left:'+(_gtl.x*100).toFixed(2)+'%;top:'+(_gtl.y*100).toFixed(2)+'%;width:'+((_gbr.x-_gtl.x)*100).toFixed(2)+'%;height:'+((_gbr.y-_gtl.y)*100).toFixed(2)+'%">'
+      +(_res3d?'':'<span class="gzIco">💨</span>')
       +'<span class="gzLbl">에너지 광산</span></div>'; }   // 선택 표시는 3D 하단 링
   let hillZ='';   // ⛰ 고지대(언덕) — 좌하단 테스트 지형. 저지→고지 시야 차단 확인용
   { const H=TECH_HILL, tl=_techW2S(H.x0,H.y0), br=_techW2S(H.x1,H.y1);
     hillZ='<div class="bHill" style="left:'+(tl.x*100).toFixed(2)+'%;top:'+(tl.y*100).toFixed(2)+'%;width:'+((br.x-tl.x)*100).toFixed(2)+'%;height:'+((br.y-tl.y)*100).toFixed(2)+'%"><span class="hillLbl">⛰ 고지</span></div>'; }
   let mineZ='';   // 💎 미네랄 덩어리(1×1) 6개 클러스터 — 채취=크레딧
-  // 🏕 캠프는 **그림 스프라이트**로 그린다(2026-08-31). 3D 노드(res_cn)는 6칸이 전부 같은 모델·같은
-  //   각도(face:Math.PI)라 격자무늬로 보였다 — 칸마다 다른 그림을 쓰면 그 자리에서 풀린다.
-  //   ⛔ 관리자 건설 탭·오토배틀은 그대로 3D 다(mineSprite 가 캠프에서만 값을 준다).
   { const _mcw=_techCW(), _mch=_techCH(); let _mi=0; for(const m of (G.tech.minerals||[])){
-    const _spr=(typeof campMineSprite==='function') ? campMineSprite(m, _mi) : '';
-    // ⚠ 스프라이트는 칸보다 크다 — 결정이 칸 밖으로 자라는 것이 자연스럽다. 아래(발치)를 칸에 맞춘다.
-    // ⚠ 스프라이트 크기는 **캠프가 정한다**(CAMP_MINE_SCALE) — 여기 숫자를 박으면 두 벌이 된다.
-    const _k=_spr?((typeof CAMP_MINE_SCALE!=='undefined')?CAMP_MINE_SCALE:1.34):1.2, _dy=_spr?0.30:0;
+    const _k=1.2, _dy=0;
     const _mtl=_techW2S(m.x-_k/2*_mcw, m.y-(_k/2+_dy)*_mch), _mbr=_techW2S(m.x+_k/2*_mcw, m.y+(_k/2-_dy)*_mch);
-    // 💎 **스프라이트일 때만** 깐다 — 3D 노드(res_cn)는 제 원형 그림자를 갖는다(겹치면 두 겹).
-    //    ⚠ 그림자는 스프라이트의 **발치**에 물려야 한다. 아래로 더 내리면 결정과 떨어져
-    //      「따로 떠 있는」 것으로 보인다(2026-08-31 실측). 발치 = m.y + (_k/2 − _dy)·칸높이.
-    if(_spr){ const _mby=m.y+(_k/2-_dy)*_mch, _msh=_techW2S(m.x, _mby-0.16*_mch);
-      const _msw=Math.max(0.035,_k*0.80*_mcw*techView().zoom);
-      // ⚠ `mnShd` 는 **광맥 전용 표식**이다 — .bGndShadow 는 유닛·건물·가스가 함께 쓰므로
-      //   여기만 연하게 하려면 자리표가 필요하다(css/10-game.css .bGndShadow.mnShd).
-      mineZ+='<div class="bGndShadow mnShd" style="left:'+((_msh.x+_msw*SHD_DX)*100).toFixed(2)
-        +'%;top:'+((_msh.y+_msw*SHD_DY*0.40)*100).toFixed(2)
-        +'%;width:'+(_msw*100).toFixed(2)+'%;height:'+(_msw*0.40*100).toFixed(2)+'%"></div>'; }
-    mineZ+='<div class="bMineral'+(_res3d&&!_spr?' d3':'')+(_spr?' spr':'')+'" style="left:'+(_mtl.x*100).toFixed(2)+'%;top:'+(_mtl.y*100).toFixed(2)+'%;width:'+((_mbr.x-_mtl.x)*100).toFixed(2)+'%;height:'+((_mbr.y-_mtl.y)*100).toFixed(2)+'%">'
-      +(_spr ? '<img class="mnSpr" src="'+_spr+'" alt=""><img class="mnSpr shade" src="'+_spr+'" alt="">'
-             : (_res3d?'':'<span class="mnIco">💎</span>'))+'</div>';
+    mineZ+='<div class="bMineral'+(_res3d?' d3':'')+'" style="left:'+(_mtl.x*100).toFixed(2)+'%;top:'+(_mtl.y*100).toFixed(2)+'%;width:'+((_mbr.x-_mtl.x)*100).toFixed(2)+'%;height:'+((_mbr.y-_mtl.y)*100).toFixed(2)+'%">'
+      +(_res3d?'':'<span class="mnIco">💎</span>')+'</div>';
     _mi++; } }   // 수치 텍스트 제거 → 클릭 시 프로필에서만 잔량 표시 · 선택 표시는 3D 하단 링
   let rallyZ='';   // 🚩 랠리 포인트 — 선택된 건물의 랠리 위치 깃발 + 건물→랠리 점선(지정 모드=강조)
   { const _rb=(G.tech.sel!=null)?G.tech.ents.find(x=>x.eid===G.tech.sel&&x.type==='bldg'):null;
@@ -1340,6 +1284,6 @@ function techMapRender(){ const map=document.getElementById('cstMain'); if(!map)
       if(e._skOn&&e._skOn.psi_cloak&&typeof SKILLS!=='undefined'&&SKILLS.psi_cloak) skZ+=_circ(e.x,e.y,SKILLS.psi_cloak.radius||0.12,'border:1px solid rgba(150,210,255,.55);background:radial-gradient(circle,rgba(150,210,255,.13),transparent 70%)');
       if(e._skOn&&e._skOn.siege) skZ+=_circ(e.x,e.y,0.024,'border:2px solid rgba(255,180,80,.7);background:radial-gradient(circle,rgba(255,180,80,.14),transparent 70%)');
       if(e._healF!=null){ const t=G.tech.ents.find(x=>x.eid===e._healF); if(t){ const p2=_techW2S(t.x,t.y); skZ+='<div class="tkHeal" style="left:'+(p2.x*100).toFixed(2)+'%;top:'+(p2.y*100).toFixed(2)+'%">'+((typeof SKILL_ICON!=='undefined'&&SKILL_ICON.heal)||'✚')+'</div>'; } } } }
-  map.innerHTML='<div class="bmap'+(techWallet()?' stk':'')+(G.tech.arm?' arming':'')+(G.tech.rallySet!=null?' rally':'')+'" onpointerdown="techPtrDown(event)" style="touch-action:none">'+_floor+hillZ+creepZ+psi+gasZone+mineZ+rallyZ+skZ+oobZ+'<div class="bmapTop">'+_side+(res?'<div class="bres" onpointerdown="event.stopPropagation()">'+res+'</div>':'')+'</div>'+pcPanel+ents+foot+ghost+'<div class="bhint'+(_armNoHeal?' warn':(G.tech.arm||(G.tech.selU&&G.tech.selU.length))?' on':'')+'">'+hint+'</div></div>';
+  map.innerHTML='<div class="bmap'+(techWallet()?' stk':'')+(G.tech.arm?' arming':'')+(G.tech.rallySet!=null?' rally':'')+'" onpointerdown="techPtrDown(event)" style="touch-action:none">'+_floor+hillZ+creepZ+psi+gasZone+mineZ+rallyZ+skZ+oobZ+'<div class="bmapTop">'+_side+(res?'<div class="bres" onpointerdown="event.stopPropagation()">'+res+'</div>':'')+'</div>'+pcPanel+ents+foot+ghost+'<div class="bhint'+((G.tech.arm||(G.tech.selU&&G.tech.selU.length))?' on':'')+'">'+hint+'</div></div>';
   const _lblLayer=document.getElementById('cstLabels'); if(_lblLayer) _lblLayer.innerHTML=labels+armBtns+resumeBtn;   // 남은시간 라벨 + 배치 ✓/✕ + ▶재개 버튼을 전용 오버레이(z8)에 → 3D 유닛·건물 위(리파이너리 등 큰 건물에 안 가림)
   techFogDraw(); }   // 🌫️ 건설 안개 오버레이 재그림(맵 재렌더마다)

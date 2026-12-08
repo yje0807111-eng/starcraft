@@ -363,21 +363,8 @@
      ⚠ 시간은 **머리줄이 갖는다** — 아래 세 줄로 늘어놓으면 캠프가 세 번째 재화처럼 보인다.
      ⛔ 수량만 크게 두지 말 것: 캠프 경제는 지수라 절대값이 며칠 뒤엔 뜻을 잃는다
         (DESIGN §「같은 자로 재기」) — 시간이 그 자다. */
-  .sdRw{display:flex;flex-direction:column;gap:7px}
-  .sdRwHd{display:flex;align-items:baseline;gap:8px}
-  .sdRwHd .lab{font-size:var(--fs-lg);font-weight:700;letter-spacing:.02em;color:#b3bdc9}
-  .sdRwHd .fill{flex:1;height:1px;background:rgba(255,255,255,.10);transform:translateY(-4px)}
   /* ⚠ 「캠프」와 「시간치」를 값과 다른 크기로 쪼개지 말 것 — 「캠프1」만 커 보여 어색했다.
      묶음은 둘이다: **한정어(캠프)는 작게 · 값(1시간치)은 한 크기로.** */
-  .sdRwHd .t{font-family:var(--font-num);font-size:16px;font-weight:700;color:#8fe3ff;white-space:nowrap}
-  /* ⚠ font-family 를 박지 말 것(스모크가 막는다) — --font-num 이 이미 한글 폴백을 갖고 있다 */
-  .sdRwHd .t small{font-size:var(--fs-sm);font-weight:700;color:#7f96a6;margin-right:4px}
-  .sdRwList{display:flex;flex-direction:column;padding:1px 2px}
-  .sdRwRow{display:flex;align-items:center;gap:9px;height:34px}
-  .sdRwRow+.sdRwRow{border-top:1px solid rgba(255,255,255,.06)}
-  .sdRwRow .ric{width:20px;height:20px;flex:none;display:block;object-fit:contain}
-  .sdRwRow .nm{font-size:var(--fs-md);color:#a8b3c0}
-  .sdRwRow .v{margin-left:auto;font-family:var(--font-num);font-size:19px;font-weight:700;color:#eef2f6}
   .sdStats{display:flex;justify-content:center;gap:22px}
   .sdStat{text-align:center}
   .sdStat i{display:block;font-style:normal;font-size:var(--fs-xs);color:#828b96}
@@ -640,7 +627,7 @@
      scale(1) 로 끝낸다. 그래서 1.25배로 꽉 찬 카드가 떴다가 애니가 끝나며 툭 줄었다
      (2026-08-31 실측). 설정은 제 애니(setCardIn · css/10-game.css)가 따로 있고 그쪽은
      --setScale 을 지킨다. */
-  .hbModal:not(.hide) .hbmCard,#exitConfirm:not(.hide) .setCard,#modeSheet:not(.hide) .msPanel{animation:fxPopOn var(--fxPopT) cubic-bezier(.22,.9,.28,1)}
+  #exitConfirm:not(.hide) .setCard,#modeSheet:not(.hide) .msPanel{animation:fxPopOn var(--fxPopT) cubic-bezier(.22,.9,.28,1)}
   /* ⛔ 제외 — 방 만들기(#createPanel)·난이도 선택(#soloDiffPanel)은 즉시 뜬다(요청) */
   #createPanel .cpCard, #soloDiffPanel .cpCard, #soloDiffPanel .msPanel{animation:none!important}
   @keyframes fxPopOn{0%{opacity:0;transform:translateY(7px) scale(.965)}100%{opacity:1;transform:translateY(0) scale(1)}}
@@ -845,24 +832,12 @@
         ⛔ 키 아트 쪽을 `bottom:var(--navH)` 로 잘라 봤지만 **8px 이 남았다** — 호흡
            애니메이션(titleBreath)이 scale 을 걸어 레이아웃보다 크게 그려지기 때문이다.
         ⭐ 그래서 자르지 않고 **네비를 올린다.** 그림은 온전히 남고 네비는 제 배경으로 덮인다. */
-  #phone.artLift #titleBg{z-index:119;
-    /* 🎬 **배경이 UI 보다 먼저 선다**(2026-08-31 사용자 신고: 「번쩍 하고 이동이 된다」).
-       ⛔ 그림과 환생 화면이 **같은 시간에** 0→1 로 오르면 둘 다 반투명인 구간이 길어져
-         그 아래 캠프 전장이 내내 비친다 — 실측 프레임에서 뒤 화면 글자가 그대로 읽혔다.
-       ⭐ 배경만 먼저 채우면 그 뒤로는 아래가 완전히 가려지고, 위에서 UI 만 떠오른다.
-         값이 0 이면 「갑자기 어두워진다」로 돌아가므로 **짧게 겹치되 먼저**가 정답이다. */
-    transition-duration:calc(var(--t-screen) * .4)}
-  #phone.artLift .navBar{z-index:121}
   /* 💠 캠프의 세 구역(환생·업그레이드·룬) 위에서도 **재화와 설정이 보인다**(2026-09-03 사용자 확정).
      ⭐ 새 바를 만들지 않는다 — 공용 재화 바(#curBar)를 그대로 올린다(단일 소스).
      ⚠ .artLift 는 그 셋이 열렸을 때만 붙는다(campRebArtOn) — 딱 필요한 화면에만 걸린다.
      ⛔ 던전 칩(.curTitle)은 함께 올리지 말 것 — 그건 **캠프 맵의 것**이라 구역 안에서는 뜻이 없다. */
-  #phone.artLift .curBar{z-index:121}
   /* ⚙ 구역에서는 **톱니**다(유즈맵 선택과 같은 얼굴) — 캠프 맵의 ☰(더보기)와 얼굴을 가른다.
      ⚠ #phone.campMode 규칙과 특이도를 다투므로 클래스 둘(.campMode.artLift)로 이긴다. */
-  #phone.campMode.artLift .curBar .hudSet .icoBars{display:block}
-  #phone.campMode.artLift .curBar .hudSet .icoMenu{display:none}
-  #phone.campMode.artLift .curBar .hudSet.on .icoBars{display:none}
   /* 🎬 화면 전환 — 로딩(#opening)만 흐려지며 들고 난다.
      ⚠ .appScreen.hide 가 display:none 이라 그냥 두면 전환이 뚝 끊긴다. 로딩을
         var(--t-screen) 동안 남겨 두고 겹쳐 넘긴다.
@@ -1111,11 +1086,11 @@
   /* 유즈맵 선택 */
   #mapSelect{z-index:47;padding:12px 13px}
   /* 유즈맵 선택 로비 배경(전체 cover, 9:16 기준, UI는 위 레이어) */
-  #mapSelect::before,#rooms::before,#createPanel::before,#shopScreen::before,#gearScreen::before,#upgScreen::before{content:'';position:absolute;inset:0;z-index:-2;pointer-events:none;transform-origin:center center;
+  #mapSelect::before,#rooms::before,#createPanel::before{content:'';position:absolute;inset:0;z-index:-2;pointer-events:none;transform-origin:center center;
     background:url('../assets/backgrounds/lobby_bg.webp') center center / cover no-repeat #04050b;
     animation:lobbyBreath 12s ease-in-out infinite}   /* 미세한 호흡(위아래 + 약한 확대) */
   @keyframes lobbyBreath{ 0%,100%{transform:scale(1.01) translateY(0)} 50%{transform:scale(1.05) translateY(-1%)} }
-  #mapSelect::after,#rooms::after,#createPanel::after,#shopScreen::after,#gearScreen::after,#upgScreen::after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg, rgba(2,3,8,.96) 0%, rgba(2,3,8,.66) 16%, rgba(2,3,8,.2) 38%, rgba(2,3,8,.2) 62%, rgba(2,3,8,.66) 84%, rgba(2,3,8,.97) 100%)}   /* 위·아래 빨강 더 톤다운(중앙 이미지 유지) */
+  #mapSelect::after,#rooms::after,#createPanel::after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg, rgba(2,3,8,.96) 0%, rgba(2,3,8,.66) 16%, rgba(2,3,8,.2) 38%, rgba(2,3,8,.2) 62%, rgba(2,3,8,.66) 84%, rgba(2,3,8,.97) 100%)}   /* 위·아래 빨강 더 톤다운(중앙 이미지 유지) */
   /* 방 찾기·방 만들기도 목록/칸이 카드를 잃고 **아트 위에 바로** 앉았다 — 유즈맵과 같은 값으로 한 겹 더 덮는다.
      ⛔ 위 공용 규칙을 고치지 말 것 — #shopScreen·#gearScreen·#upgScreen 은 아직 카드가 있다. */
   #rooms::after,#createPanel::after{background:linear-gradient(180deg, rgba(2,3,8,.94) 0%, rgba(2,3,8,.74) 13%,
@@ -1176,39 +1151,6 @@
      ⛔ `.appScreen` 가족으로 되돌리지 말 것 — 그때는 아이디가 `.appScreen.hide` 를 이겨
         화면이 영영 안 숨었다(게임 중 조작 버튼·☰ 를 통째로 먹었다 · 2026-09-10 실측).
      ⚠ 배경(.rnBg)은 공용 #campRebBg 위에 얹는 어둠뿐이다 — 제 그림을 두지 않는다. */
-  #mapUpgScreen,#rebUpgScreen{position:absolute;left:0;right:0;top:0;bottom:var(--navH);z-index:120;display:none}
-  #mapUpgScreen.on,#rebUpgScreen.on{display:flex;flex-direction:column;gap:8px;
-    padding:calc(var(--topPad) + var(--curH) + 10px) 13px 10px}
-  #mapUpgScreen.on.crIn,#rebUpgScreen.on.crIn{animation:crFadeIn var(--t-screen) ease}
-  #mapUpgScreen .rnBg,#rebUpgScreen .rnBg{position:absolute;inset:0;z-index:0;pointer-events:none;
-    background:linear-gradient(180deg,rgba(5,8,12,.20) 0%,rgba(5,8,12,.06) 24%,rgba(5,8,12,.62) 62%,rgba(5,8,12,.94) 100%)}
-  #mapUpgScreen .muHead,#mapUpgScreen .muSeg,#mapUpgScreen .ppList,
-  #rebUpgScreen .muHead,#rebUpgScreen .muSeg,#rebUpgScreen .ppList{position:relative;z-index:1}
-  .muHead{display:flex;align-items:center;gap:8px;min-height:22px}
-  .muBack{width:26px;height:26px;flex:none;border:none;background:none;cursor:pointer;
-    color:var(--txt-dim,#c3ccd8);font:400 20px/1 var(--font-num);padding:0}
-  .muBack.hide{display:none}
-  .muTtl{flex:1;min-width:0;font-size:var(--fs-md);color:#93a0b2;letter-spacing:.02em;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* 🪙 가진 포인트 — 상단 재화 바에 없는 재화라 이 화면이 직접 말한다(공학소 머리줄과 같은 어휘) */
-  .muBal{flex:none;font-size:var(--fs-sm);color:#8794a8;font-family:var(--font-num)}
-  .muBal b{font-size:var(--fs-xl);color:#e6eefc;font-weight:700;
-    font-variant-numeric:tabular-nums;margin-right:1px}
-  .muSeg:empty{display:none}
-  /* 맵 한 칸 — 목록 판(.msPanel)이 아니라 **줄**이다(강화 줄과 같은 결). */
-  .muMap{display:flex;align-items:center;gap:10px;width:100%;padding:10px 11px;margin-bottom:6px;
-    border:1px solid var(--metal-edge,rgba(150,170,200,.22));border-radius:var(--r-md);
-    background:rgba(255,255,255,.035);color:inherit;cursor:pointer;text-align:left;font:inherit}
-  .muMap:active{background:rgba(255,255,255,.07)}
-  .muMap .mapThumb{flex:none}
-  .muMi{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-  .muMi b{font-size:var(--fs-lg);color:#eaf1fb;font-weight:700}
-  .muMi i{font-style:normal;font-size:var(--fs-xs);color:#8794a8;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* 「몇 개 샀나」 — 목록에서 어디에 투자했는지가 바로 읽힌다 */
-  .muN{flex:none;font-family:var(--font-num);font-weight:700;font-size:15px;color:#e6eefc;
-    font-variant-numeric:tabular-nums}
-  .muN u{text-decoration:none;font-size:9.5px;color:#8794a8}
   /* 한 갈래뿐이면 탭 띠를 감춘다 — 고를 것이 없다 */
   .ptSeg.one{display:none}
   .ppList{flex:1;min-height:90px;overflow-y:auto;display:flex;flex-direction:column;padding-right:3px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
