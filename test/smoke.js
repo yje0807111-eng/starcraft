@@ -1229,6 +1229,37 @@ async function groupLobby(){
         const mk=(window.M3D&&M3D.nemoK)?M3D.nemoK('goliath'):null;
         return '탄 높이 46→'+(46*k).toFixed(1)+'(k '+k+') · 공중 피격 '+AIR_HIT_BASE+'→'+(NEMO_SIZE.airHit*nemoCell(380,746)).toFixed(1)+'px'+(mk&&mk!==1?' · 골리앗 실제 k '+mk.toFixed(2):'');
       } finally { for(const k in keep) G[k]=keep[k]; } });
+    // 🎯 **이펙트 부착점** (2026-12-08 사용자 「이펙트랑 실제 유닛에서 나와야 하는 위치가 아직 너무 다르다 — 붙이는 시스템을 다시」 → 「가」안)
+    //   발사 이펙트의 출발점 = 모델에 박아 둔 점(90-m3d FX_SOCK · 총구·포신·코어·어깨) — 엔진은 fxSock 으로 묻고, 점이 없을 때만 옛 고정 px 오프셋.
+    //   실측(줌 1 · 세 방향 · 고치기 전): 옛 출발점이 진짜 자리에서 1~12px 떨어져 있었다(유닛 키 5~28px) — 레인저 11.6 · 저격수 11.6 · 전투기 8.9 · 요격기 8.3
+    //   ⚠ 그리고 이펙트 캔버스만 화면 줌(G.view)을 안 탔다 — 2배 줌에서 화면 왼쪽 1/4 유닛의 이펙트가 95px 떨어져 나왔다
+    await step('이펙트 부착점: 발사 이펙트가 모델에 박힌 점(총구·포신·코어·어깨)에서 나간다 · 바라보는 쪽을 따라 돈다 · 이펙트 캔버스가 줌을 탄다', async()=>{
+      skipIf(!(window.M3D&&M3D.sockAt&&M3D.sockAll&&M3D.hasModel&&typeof fxSock==='function'),'부착점 없음');
+      const IDS=['marine','goliath','dragoon','tank','skyguard'].filter(M3D.hasModel); skipIf(IDS.length<3,'유닛 모델 없음');
+      const L=IDS.map((id,i)=>({uid:'zz_sk_'+id, id, x:0.15+i*0.17, y:0.5, face:Math.PI/2, moving:false, fireSeq:0}));
+      const run=n=>{ for(let i=0;i<n;i++) M3D.sync(L, 300, 300, 0.05, [], [], null, 1); };
+      const P=()=>{ const o={}; for(const p of M3D.sockAll()) if(String(p.uid).startsWith('zz_sk_')) o[p.uid+'.'+p.k]=p; return o; };
+      const keep={}; for(const k of ['sparks','impacts','muzzles','beams','shots','debris']){ keep[k]=G[k]; G[k]=[]; }
+      try{
+        run(40); const a=P();   // ⚠ 재는 동안 await 금지 — 진짜 루프가 끼어들어 sync 하면 이 유닛들이 사망 처리된다
+        for(const k in a){ const u=L.find(q=>k.startsWith(q.uid+'.')), d=Math.hypot(a[k].x-u.x*300, a[k].y-u.y*300);
+          assert(d<50, k+' 점이 유닛에서 '+d.toFixed(0)+'px — 다른 좌표 공간이 섞였다(옛 버그: 몸 위계에 단 뒤에 만들어 전투기 포신 2~4번이 네모 축척에서도 60~197px 밖)'); }   // 50 = 여기는 네모 축척이 아니라 제 크기 — 전투기 날개 끝 포신은 정상이어도 31px 이다
+        if(IDS.includes('skyguard')) assert(['brl','brl1','brl2','brl3'].every(k=>a['zz_sk_skyguard.'+k]),'전투기 포신 넷이 다 점이 안 됐다');
+        if(IDS.includes('goliath')) assert(a['zz_sk_goliath.podL']&&a['zz_sk_goliath.podR'],'골리앗 어깨 포드 점이 없다');
+        const mk='zz_sk_marine.gun', ux=L[0].x*300, uy=L[0].y*300;
+        assert(a[mk] && a[mk].x>ux+1, '마린 총구가 바라보는 쪽(오른쪽)에 없다: '+(a[mk]&&a[mk].x.toFixed(1))+' (유닛 '+ux+')');
+        for(const u of L) u.face=-Math.PI/2; run(60); const b=P();
+        assert(b[mk].x<ux-1, '마린 총구가 돌아선 쪽(왼쪽)을 안 따라간다: '+b[mk].x.toFixed(1));
+        // 엔진이 그 점에서 쏜다 — 마린 일반 사격(fireAttack 공용 갈래)
+        _fxSk.length=0; const tp={x:ux-60, y:uy};
+        fireAttack(L[0], U.marine, ux, uy, tp, null, 0);
+        const s0=G.shots[0]; assert(s0 && Math.hypot(s0.x-b[mk].x, s0.y-b[mk].y)<0.01, '마린 탄이 총구 부착점에서 안 나간다: 탄 '+(s0&&s0.x.toFixed(1)+','+s0.y.toFixed(1))+' · 점 '+b[mk].x.toFixed(1)+','+b[mk].y.toFixed(1));
+        assert(_fxSk.length>=1, '쓴 부착점이 fxShrink 기준점 목록에 안 들어갔다');
+        assert(M3D.sockAt(L[0].uid,'gun',ux+40,uy)===null, '남의 자리(40px 밖)를 물어도 점을 준다 — 관전 전환 직후 같은 uid 의 남의 모델에서 쏜다');
+        assert(fxSock({uid:'zz_none'},'gun',0,0)===null, '모델 없는 유닛에 점을 준다');
+        assert(/viewApply\(ctx,W,H\)/.test(String(drawFx)), '이펙트 캔버스(drawFx)가 화면 줌(viewApply)을 안 탄다 — 핀치 줌에서 이펙트가 유닛에서 떨어져 나온다');
+        return Object.keys(a).length+'점 · 마린 총구 오른쪽 '+(a[mk].x-ux).toFixed(1)+' → 왼쪽 '+(b[mk].x-ux).toFixed(1)+'px · 탄 = 총구';
+      } finally { _fxSk.length=0; for(const k in keep) G[k]=keep[k]; for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } });
     // ✨ **아군 소환 연출** (2026-12-08 사용자: 「유닛들 소환할 때 소환되는 이펙트를 넣고 싶어」 → 「다」안 · 유닛 구매·뽑기·조합·포탑 건설)
     //   바닥 고리 + 빛 기둥 + 3D 모델이 0 에서 자란다 · 등급색 · 한 입구 summonFx
     //   🌟 레전드+ 는 연출 자체가 세진다(충전 → 폭발 · 흔들림은 연달아 터지면 한 번) — ⛔ 문구·화면 물들이기 없음(사용자 「텍스트나 화면 붉어진 표시 말고」)

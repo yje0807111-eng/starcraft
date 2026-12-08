@@ -49,8 +49,8 @@ const RUN_SCALE_MUL=0.9;
 const RUN_SCALE_OVR={worker_swarm:0.85, dragoon:0.97, goliath:0.937, hydra:0.928, thornqueen:0.612, snapper:0.846, matron:0.864, reaver:0.73, larva:0.73, worker_light:0.55, ultralisk:0.93};   // 달리기 모델 크기 점프 보정(모델별 — 정지/이동 크기 일치, 픽셀 실측 기반). 달리기 포즈가 다리 펼쳐 커 보이는 만큼 축소
 // 🦶 **걸음 빠르기 = 바닥 위 실제 속도 ÷ 그 클립의 제자리 걸음 빠르기**(2026-12-08 사용자 「축지법처럼 모션은 천천히인데 너무 멀리 간다」)
 //   RUN_GAIT = 배속 1 에서 디딘 발이 골반에 대해 뒤로 가는 빠르기(뼈대 키/초 · Blender 로 클립마다 잼 — 디딤 구간 발끝 속도의 중앙값) · 표에 없는 클립은 배속 1 그대로
-//   (사람·스웜 일꾼·아칸·브루들링·울트라는 발 판정이 안 잡혀 뺐다 · 생산자·리버는 새 IK 클립으로 다시 넣었다 — 추정값을 넣지 말 것 · ⚠ 게임은 **정지 모델 키**(m.h)로 나눈다 — 생산자·리버는 걷기 모델이 정지 모델과 다른 메시라 클립 값(0.86·0.89)에 걷기 키 ÷ 정지 키(0.94·1.82 · M3D.poseSize)를 곱해 넣었다) · 배속은 GAIT_MIN~MAX 로 묶는다(그 밖이면 다리가 흐리거나 멈춘 듯 보인다)
-const RUN_GAIT={ marine:1.24, ghost:1.16, goliath:0.99, dragoon:0.75, hydra:1.80, thornqueen:1.26, snapper:2.29, matron:0.77, machinegun:2.30, reaver:1.62, larva:1.62, worker_light:0.81, citizen:1.55, blade:1.16, worker_human:1.00, medic:1.27, dark_templar:1.39, high_templar:1.10 };
+//   (사람·스웜 일꾼·아칸·브루들링·울트라는 발 판정이 안 잡혀 뺐다 · 생산자·리버는 새 IK 클립으로 다시 넣었다 — 추정값을 넣지 말 것 · ⚠ 게임은 **정지 모델 키**(m.h)로 나눈다 — 생산자·리버는 걷기 모델이 정지 모델과 다른 메시라 클립 값에 걷기 키 ÷ 정지 키(0.94·1.82 · M3D.poseSize)를 곱해 넣었다 · 생산자는 2026-12-08 큰 보폭 걷기로 다시 구웠다 — 디딘 발 속도 1.57 → 5.66 u/s 라 0.81 × 3.61 · 리버도 같은 날 큰 보폭으로 — 1.64 → 2.48 u/s 라 1.62 × 1.51) · 배속은 GAIT_MIN~MAX 로 묶는다(그 밖이면 다리가 흐리거나 멈춘 듯 보인다)
+const RUN_GAIT={ marine:1.24, ghost:1.16, goliath:0.99, dragoon:0.75, hydra:1.80, thornqueen:1.26, snapper:2.29, matron:0.77, machinegun:2.30, reaver:2.45, larva:2.45, worker_light:2.92, citizen:1.55, blade:1.16, worker_human:1.00, medic:1.27, dark_templar:1.39, high_templar:1.10 };
 const GAIT_MIN=0.5, GAIT_MAX=2.5;
 const GAIT_MAX_OVR={thornqueen:4, snapper:4, matron:3.5, reaver:4, larva:4, worker_light:4};   // 🕷 기는 벌레·작은 기계만 천장을 올린다 — 키의 8~15배/초로 달려(건설지의 리버·생산자는 10~12배) 2.5 에선 발이 2.6~5.5배 미끄러졌다 · 4 = 60fps 에서 한 걸음 주기 6~7.5프레임(그 위는 다리가 깜빡인다) · ⛔ 사람형(화력병 등)은 올리지 말 것 — 다리가 우스꽝스럽게 빨라진다(2026-12-08 실측 · ARCHITECTURE 📏)
 const CLIP_KEEP_POS={goliath:1, hydra:1, thornqueen:1, snapper:1, matron:1, machinegun:1, reaver:1, larva:1, worker_light:1};   // 🦿 우리가 IK 로 구운 클립은 위치 키까지 쓴다(골반이 쿵 내려앉고 디딘 다리 쪽으로 옮겨 간다 · 빼면 다리만 굽고 몸은 떠서 발이 들린다) · 받아 온 클립은 앞으로 걸어 나가는 이동이 섞여 있어 회전만
@@ -69,6 +69,21 @@ const GUN_CFG={
   marine:{ len:1.5, pos:{x:0.34, y:0.98, z:0.30}, rot:{x:0, y:Math.PI/2, z:0} },
   ghost: { len:1.65, pos:{x:-0.28, y:1.4, z:0.26}, rot:{x:0, y:Math.PI/2, z:0}, reload:true }, // 저격: 발사 텀에 장전(총 내렸다 올림)
 };
+/* 🎯 **이펙트 부착점** (2026-12-08 · 사용자 「이펙트가 실제 유닛에서 나와야 하는 자리와 너무 다르다 — 붙이는 시스템을 다시」)
+ *   발사 이펙트가 나오는 자리를 **모델 안에 박아 둔 점**으로 준다 — 점은 몸(anim)·총(pivot)·포신 노드에 달려 있어
+ *   모델의 회전·크기(네모 축척)·자세(대기·공격·부유)·반동을 저절로 따라간다. 엔진은 `M3D.sockAt(uid, 이름)` 으로 묻는다(10-engine `fxSock`).
+ *   값 = [앞, 옆, 위] — **정지 모델 키(h)의 배수** · 앞 = 유닛이 바라보는 쪽 · 옆 = 바라보는 쪽에서 왼쪽이 + (_partsOf 의 lat) · 위 = 발밑 0
+ *   'gun' = 손에 단 총(GUN_CFG)의 앞 끝 · 'brl' = 이름이 barrel* 인 노드의 앞 끝(여럿이면 brl, brl1, brl2 …) — 둘 다 모델에서 저절로 잰다.
+ *   ⛔ 엔진 쪽에 px 오프셋을 새로 만들지 말 것 — 모델이 바뀌면 이 표 한 줄만 고친다. 🎬 눈으로 맞출 땐 `window.__sockDbg=1`(점을 이펙트 캔버스에 찍는다). */
+const FX_SOCK={
+  marine:{ gun:'gun' }, ghost:{ gun:'gun' }, racer:{ brl:'brl' }, tank:{ brl:'brl' }, skyguard:{ brl:'brl' },
+  goliath:{ podL:[0.10,0.30,0.85], podR:[0.10,-0.30,0.85] },
+  machinegun:{ gunL:[0.45,0.25,0.50], gunR:[0.45,-0.25,0.50] },
+  dragoon:{ core:[0.05,0,0.55] }, archon:{ core:[0,0,0.55] }, blade:{ core:[0.05,0,0.50] }, matron:{ core:[0.15,0,0.60] },
+  hydra:{ mouth:[0.30,0,0.85], torso:[0.10,0,0.55] }, snapper:{ claw:[0.60,0,0.35] }, thornqueen:{ back:[-0.20,0,0.85] },
+  skydancer:{ nose:[1.15,0,0.20] }, turret:{ pod:[0.20,0,0.85] }, photon:{ orb:[0,0,0.80] },
+};
+const SOCK_TOL=8;   // 모델 자리와 유닛 자리가 이만큼(px) 넘게 다르면 남의 모델이다(관전 전환 직후 같은 uid) — 점을 안 준다
 const GUN_RECOIL=0.22;    // 발사 시 총 뒤로 킥(모델 단위)
  // 고정 구조물(터렛/포토) 발사 시 뒤로 반동(모델 단위)
 const RELOAD_DIP=0.5;     // 장전 시 총 내리는 양(모델 단위)
@@ -804,6 +819,20 @@ function _partsOf(inner, id){
     else if(n==='dish') dish=o; });
   return { brls, engs, dish, lat };
 }
+// 🎯 부착점 만들기 — anim 이 아직 어디에도 안 달린 때에 부른다: 월드 = anim 공간이라 상자·자리를 그대로 잰다(makeModel)
+function _sockMake(id, base, anim, gun, parts){
+  const T=FX_SOCK[id]; if(!T) return null;
+  const off=(MODEL_YAW_OFF[id]||0)+ROT_OFFSET, fw=new THREE.Vector3(-Math.sin(off),0,Math.cos(off)), lat=new THREE.Vector3(Math.cos(off),0,Math.sin(off));
+  anim.updateMatrixWorld(true);
+  const S={};
+  const tip=o=>{ const b=new THREE.Box3().setFromObject(o), c=b.getCenter(new THREE.Vector3()), e=b.getSize(new THREE.Vector3());   // 상자의 앞쪽 끝 가운데
+    return c.addScaledVector(fw, 0.5*(Math.abs(fw.x)*e.x+Math.abs(fw.z)*e.z)); };
+  const hang=(k, p, host)=>{ const o=new THREE.Object3D(); o.position.copy(p); anim.add(o); if(host) host.attach(o); S[k]=o; };   // attach = 자리는 그대로 두고 부모만 바꾼다
+  for(const k in T){ const v=T[k];
+    if(v==='gun'){ if(gun) hang(k, tip(gun), gun); }
+    else if(v==='brl') parts.brls.forEach((b,i)=>hang(i?k+i:k, tip(b.o), b.o));
+    else hang(k, new THREE.Vector3().addScaledVector(fw, v[0]*base.h).addScaledVector(lat, v[1]*base.h).setY(v[2]*base.h), null); }
+  return S; }
 function _partsStep(m, mv, dt){
   if(m.brls.length){ m.brlK*=Math.max(0, 1-dt*BARREL_RET); for(const b of m.brls) b.o.position.copy(b.p0).addScaledVector(b.d, m.brlK); }   // 쏜 순간 1 → 줄어든다
   if(m.engs.length){ m.engA+=((mv?ENG_TILT:0)-m.engA)*Math.min(1, dt*ENG_SPD); _pq.setFromAxisAngle(m.lat, m.engA);   // + = 앞이 숙는다(옆축 기준 · _feelStep 과 같은 약속)
@@ -842,6 +871,7 @@ function reviveModel(m, id){
   if(m.anim){ m.anim.rotation.x=0; m.anim.position.y=0; }
   m.holder.scale.setScalar((SCALE[id]||MODEL_SCALE)*(m.bossScale||1));   // 적 사망은 축소로 표현 → 스케일 복구
 }
+let _syncH=0; const _sockV=new THREE.Vector3();   // 🎯 부착점: 마지막 sync 의 판 높이 · 재사용 벡터
 function makeModel(id){
   const base=bases[id]; if(!base) return null;
   const inner=cloneSkinned(base.scene);
@@ -915,6 +945,7 @@ function makeModel(id){
     else if(id==='worker_human' && inner){   // 유니온 엔지니어 공격(펀치) GLB는 베이스 텍스처(webp)가 손상돼 디코드 실패 → 맵이 없어 흰색으로 렌더됨(공격모션에서만 하얗게 뜨는 원인). 정상인 정지(idle) 워커 머티리얼을 펀치 모델 메시에 그대로 입혀 색·텍스처를 통일(같은 캐릭터 재익스포트라 UV 동일)
       let _im=null; inner.traverse(o=>{ if(!_im && o.isMesh && o.material) _im=Array.isArray(o.material)?o.material[0]:o.material; });
       if(_im) atkInner.traverse(o=>{ if(o.isMesh) o.material=_im; }); } }   // 워든 공격: 림 + 쌍검(손 본)
+  const parts=_partsOf(inner, id), sock=_sockMake(id, base, anim, gun, parts);   // 🔩 부품(노드 이름으로 저절로 — 통짜 모델은 빈 목록) + 🎯 이펙트 부착점 — ⚠ anim 을 몸 위계에 달기 **전에**(그래야 월드 = anim 공간 · 뒤에서 부르면 두 번째 점부터 홀더 배율·부감이 섞인다)
   const feel=new THREE.Group(); feel.add(anim);              // 🎢 몸 전체 손맛(스프링) — 자세 갈래(anim)와 따로 받는다
   const yaw=new THREE.Group(); yaw.add(feel);                // 적 방향으로 제자리 회전(세운 채 yaw)
   const view=new THREE.Group(); view.add(yaw); view.rotation.x=VIEW_TILT;  // 카메라 부감(소량, 발끝 기준)
@@ -932,9 +963,9 @@ function makeModel(id){
   for(const r of [inner, runInner, stayInner, workInner, atkInner]) hideBoneRoots(r);   // 본 서브트리를 렌더 순회에서 제외(검·프롭 부착 모델은 자동 제외)
   scene.add(holder);
   let muzzlePt=null; if(id==='tank'){ muzzlePt=new THREE.Object3D(); muzzlePt.position.set(-base.h*1.08, base.h*0.84, 0); yaw.add(muzzlePt); }   // 탱크 포구 기준점(yaw=조준방향 따라 회전) — 포신 끝(높이 포함) 화면 캘리브레이션 값
-  const tur=inner.getObjectByName('turret'), parts=_partsOf(inner, id);   // 🔩 부품(노드 이름으로 저절로 — 통짜 모델은 빈 목록)
+  const tur=inner.getObjectByName('turret');
   if(muzzlePt && tur){ holder.updateMatrixWorld(true); ((parts.brls[0]&&parts.brls[0].o)||tur).attach(muzzlePt); }   // 포구 기준점은 포신을 따라 돈다(자리는 그대로 옮겨 단다)
-  const m={ holder, view, yaw, feel, tur, ...parts, brlK:0, engA:0, turYaw:0, anim, rim, gun, muzzlePt, aura, shadow, auraT:Math.random()*6.28, gunBase:(GUN_CFG[id]?{...GUN_CFG[id].pos}:{x:0,y:0,z:0}), reload:!!(GUN_CFG[id]&&GUN_CFG[id].reload), inner, runInner, runMixer, stayInner, stayMixer, workInner, workMixer, atkInner, atkMixer, atkAction, atkDur, atkT:0, id, h:base.h, face:undefined, breathe:Math.random()*6.28, lean:0, seenSeq:0, dying:false, deadT:0 };
+  const m={ holder, view, yaw, feel, tur, ...parts, sock, brlK:0, engA:0, turYaw:0, anim, rim, gun, muzzlePt, aura, shadow, auraT:Math.random()*6.28, gunBase:(GUN_CFG[id]?{...GUN_CFG[id].pos}:{x:0,y:0,z:0}), reload:!!(GUN_CFG[id]&&GUN_CFG[id].reload), inner, runInner, runMixer, stayInner, stayMixer, workInner, workMixer, atkInner, atkMixer, atkAction, atkDur, atkT:0, id, h:base.h, face:undefined, breathe:Math.random()*6.28, lean:0, seenSeq:0, dying:false, deadT:0 };
   _feelReset(m); return m;
 }
 
@@ -1255,7 +1286,16 @@ window.M3D={
   mapModelKeys:(mapId)=>mapModelKeys(mapId),
   portrait:(id)=>unitPortrait(id),   // 3D 모델 → 2D 흑백 포트레잇 dataURL(없으면 null)
   unitSprite:(id,dir)=>unitSprite(id,dir),   // 3D 모델 → 원래 재질 그대로 구운 8방향 전장 스프라이트 dataURL(없으면 null · 던전 적)
-  muzzleAt:(uid)=>{ const m=models.get(uid); return (m&&m.muzzleN)?m.muzzleN:null; },   // 총구(3D 총 위치) 2D 정규화 좌표 — 각도 무관 머즐 FX
+  muzzleAt:(uid)=>{ const m=models.get(uid); return (m&&m.muzzleN)?m.muzzleN:null; },
+  /* 🎯 이펙트 부착점(FX_SOCK)의 지금 자리 — 이펙트 좌표(게임 px · 줌 전)로. 마지막으로 그린 자세 그대로다.
+   *   ux,uy 를 주면 모델이 그 자리에 있는지 본다(SOCK_TOL) — 관전을 오가며 같은 uid 의 남의 모델이 남아 있으면 null. */
+  sockAt:(uid, k, ux, uy)=>{ const m=models.get(uid), o=m&&m.sock&&m.sock[k]; if(!o||m.dying||!m.holder.visible||!_syncH) return null;
+    if(ux!=null && Math.abs(m.holder.position.x-ux)+Math.abs(_syncH-m.holder.position.y-uy)>SOCK_TOL) return null;
+    o.getWorldPosition(_sockV); return { x:_sockV.x, y:_syncH-_sockV.y }; },
+  sockAll:()=>{ const r=[]; if(!_syncH) return r;   // 전부(__sockDbg 점 찍기 · 스모크)
+    for(const [uid,m] of models){ if(!m.sock||m.dying||!m.holder.visible) continue;
+      for(const k in m.sock){ m.sock[k].getWorldPosition(_sockV); r.push({ uid, id:m.id, k, x:_sockV.x, y:_syncH-_sockV.y }); } }
+    return r; },   // 총구(3D 총 위치) 2D 정규화 좌표 — 각도 무관 머즐 FX
   airFloat:(id)=>!!AIR_FLOAT[id],   // 이 모델이 공중(고정 부양) 유닛인지 — 랩 att.y 판정용(모듈 스코프 AIR_FLOAT 노출)
   airLiftPx:()=>((typeof AIR_LIFT_PX!=='undefined'?AIR_LIFT_PX:0)*Math.cos(typeof VIEW_TILT!=='undefined'?VIEW_TILT:0)),   // 공중유닛 부양 화면 px(잡기 히트박스 보정)
   scaleOf:(id)=>(typeof SCALE!=='undefined'?(SCALE[id]||MODEL_SCALE):13),   // 모델 시각 크기(관성 크기비례용)
@@ -1271,6 +1311,7 @@ window.M3D={
       const _pr=m3dPR(_ss);   // 배율은 m3dPR 한 곳이 정한다(고화질 = 기기 배율 그대로 · 절전 = 2배 상한 × 전장 배율)
       if(Math.abs(renderer.getPixelRatio()-_pr)>0.001){ renderer.setPixelRatio(_pr); renderer._w=0; } }
     if(renderer._w!==W||renderer._h!==H){ renderer.setSize(W,H,false); renderer._w=W;renderer._h=H; }
+    _syncH=H;   // 🎯 부착점 → 이펙트 좌표(y 뒤집기)
     { const vz=(view&&view.zoom)||1, vx=(view&&view.x!=null)?view.x:0.5, vy=(view&&view.y!=null)?view.y:0.5;   // 화면 줌/팬 → 직교 카메라 프러스텀(전체 3D가 한 번에 줌/팬). 기본=항등
       const cxw=vx*W, cyw=H-vy*H, hw=(W/2)/vz, hh=(H/2)/vz;
       camera.left=cxw-hw; camera.right=cxw+hw; camera.top=cyw+hh; camera.bottom=cyw-hh; camera.updateProjectionMatrix(); }

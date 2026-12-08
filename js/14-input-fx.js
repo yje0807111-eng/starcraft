@@ -624,8 +624,9 @@ function stepMoveTrails(dt){ if(typeof FX==='undefined'||typeof emitMoveTrail!==
     else if(typeof u.face==='number'){ emitMoveTrail(G._mvFx, gm, u, Math.sin(u.face), Math.cos(u.face), 1, dt); } }   // 속도 없으면 바라보는 방향 기준
   FX.advance(G._mvFx, dt);
   const cv=document.getElementById('cvFx'); if(!cv) return; const ctx=cv.getContext('2d');
-  FX.drawShots(ctx, G._mvFx, (x,y)=>({x:x*GW, y:y*GH}), 1.0); }
+  const _va=viewApply(ctx,GW,GH); FX.drawShots(ctx, G._mvFx, (x,y)=>({x:x*GW, y:y*GH}), 1.0); viewRestore(ctx,_va); }   // 🔍 줌/팬(drawFx 와 같이)
 function drawFx(){ const {ctx,W,H}=setup('cvFx');  // setup이 캔버스 크기 재설정=자동 클리어
+  const _va=viewApply(ctx,W,H);   // 🔍 화면 줌/팬 — 바닥(drawMain)·3D 와 같은 G.view (2026-12-08 · 전엔 이펙트만 줌을 안 타서 핀치 줌을 하면 이펙트가 유닛에서 떨어져 나왔다)
   ctx.save(); ctx.globalCompositeOperation='lighter';
   if(!fxOff()) for(const s of G.shots){ if(s.wait>0) continue; ctx.fillStyle=s.color; ctx.strokeStyle=s.color;   // 이펙트 끔: 발사체도 생략 (유닛 축소에 맞춰 ~0.82 작게) · wait = 아직 안 쏜 탄(히드라 3연타)
     const _fk=s.fk||1; if(_fk!==1){ ctx.save(); ctx.translate(s.x,s.y); ctx.scale(_fk,_fk); ctx.translate(-s.x,-s.y); }   // 🔷 네모: 쏜 유닛이 줄어든 만큼 탄도(10-engine fxShrink)
@@ -703,7 +704,7 @@ function drawFx(){ const {ctx,W,H}=setup('cvFx');  // setup이 캔버스 크기 
   }
   for(const key in _phGrp){ const grp=_phGrp[key], u=grp.u, boost=Math.min(1.5, 1+0.07*(grp.cnt-1));   // 쌓일수록 살짝만 밝게(상한 1.5×)
     const fk=nemoFxK(u);   // 🔷 네모: 줄어든 포토 캐논의 수정 높이·크기에 맞춘다(발사 구슬과 같은 배율)
-    const ux=u.x*W, uy=u.y*H, vis=u._cv, ch=Math.max(0,Math.min(1, 1-u.cd/u.cdMax)), mx=ux, my=uy-PHOTON_ORB_UP*fk;
+    const ux=u.x*W, uy=u.y*H, vis=u._cv, ch=Math.max(0,Math.min(1, 1-u.cd/u.cdMax)), S=(nemoFxOn()&&window.M3D&&M3D.sockAt)?M3D.sockAt(u.uid,'orb',ux,uy):null, mx=S?S.x:ux, my=S?S.y:uy-PHOTON_ORB_UP*fk;   // 🎯 수정 부착점
     const cv2=0.35+0.65*ch, e2=Math.pow(cv2,1.5), R=(5+e2*13)*(1+0.12*(boost-1))*fk, a=cv2*vis*boost;  // 부드러운 그라데이션 구슬
     const g=ctx.createRadialGradient(mx,my,0, mx,my,R);
     g.addColorStop(0,   hexA('#dffbff', 0.5*a));   // 코어(연한 흰빛)
@@ -716,7 +717,11 @@ function drawFx(){ const {ctx,W,H}=setup('cvFx');  // setup이 캔버스 크기 
   }
   } // /fxLite — 총구/충전 생략
   ctx.restore();
-  drawSummonOver(ctx,W,H);   // ✨ 아군 소환 — 빛 기둥·섬광·레전드+ 문구(모델 위 · 10-engine)
+  if(window.__sockDbg && window.M3D && M3D.sockAll){ ctx.save(); ctx.globalAlpha=1;   // 🎯 부착점 눈으로 맞추기(90-m3d FX_SOCK) — 개발용 · 켜는 곳은 콘솔·찍기 스크립트뿐
+    for(const p of M3D.sockAll()){ ctx.fillStyle='#ff2bd6'; ctx.beginPath(); ctx.arc(p.x,p.y,1.4,0,6.28); ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=0.4; ctx.stroke(); }
+    ctx.restore(); }
+  viewRestore(ctx,_va);
+  drawSummonOver(ctx,W,H);   // ✨ 아군 소환 — 빛 기둥·섬광·레전드+ 문구(모델 위 · 10-engine) — 줌은 제 안에서 따로 건다
 }
 // ── 루프 ──
 // ===== [admin 샌드박스] 게임 진행 없이 평지에 유닛 진열 — 기본값 편집 작업대 =====
