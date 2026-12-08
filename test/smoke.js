@@ -2903,6 +2903,86 @@ async function groupGame(){
     const a=find(); assert(a && a.dying===false, '복귀했는데 사망 모션이 안 풀림');
     for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1);    // 정리
     return 'ok'; });
+  // 🎢 **움직임 손맛** (2026-12-08 사용자: 「기계나 각 요소들 움직임을 더 직접 · 자연스럽게 · 공격 모션까지」 → 리깅이 없어 「다」안 + 탱크 시범)
+  //   모든 유닛 = 스프링 하나(feel 그룹 · 쏘면 반동 · 돌면 기운다 · 출발·정지 때 숙였다 선다) · 탱크 = 모델을 포탑·포신으로 잘라 포탑이 겨누고 포신이 튄다
+  //   ⛔ tank.glb 를 통짜로 되돌리면 ① 에서 걸린다(자른 방법은 ARCHITECTURE 「포탑 유닛」)
+  await step('움직임 손맛: 쏘면 반동 · 돌면 기운다 · 출발하면 숙였다 선다 · 탱크는 포탑만 돌아 겨누고 포신이 튄다', async()=>{
+    skipIf(!(window.M3D&&M3D.sync&&M3D.dbg&&M3D.hasModel),'M3D 없음');
+    skipIf(!M3D.hasModel('tank')||!M3D.hasModel('marine'),'tank·marine 모델 미로드');
+    const T={uid:'zz_feel_t', id:'tank', x:0.3, y:0.5, face:0, moving:false, fireSeq:0},
+          M={uid:'zz_feel_m', id:'marine', x:0.6, y:0.5, face:0, moving:false, fireSeq:0},
+          S={uid:'zz_feel_s', id:'marine', x:0.8, y:0.5, face:0, moving:false, fireSeq:0, fixed:true};
+    const U=[T,M,S], run=n=>{ for(let i=0;i<n;i++) M3D.sync(U, 300, 300, 0.016, [], [], null, 1); },
+          A=uid=>M3D.dbg().anims.find(a=>a.uid===uid), wr=a=>Math.atan2(Math.sin(a),Math.cos(a)), f=uid=>A(uid).feel;
+    try{
+      run(2); const t0=A(T.uid); skipIf(!t0,'모델 생성 실패');
+      // ① 탱크: 포탑·포신 마디가 있다 · 서 있으면 차체는 그대로 포탑만 돈다
+      assert(t0.tur!=null && t0.brl!=null,'탱크 모델에 포탑·포신 마디(turret·barrel)가 없다 — tank.glb 가 통짜로 돌아갔다');
+      const C=t0.hull; T.face=Math.PI/2; run(40);
+      assert(Math.abs(A(T.uid).hull-C)<1e-6,'서 있는 탱크의 차체가 돌았다 — 포탑만 돌아야 한다');
+      assert(Math.abs(wr(A(T.uid).tur-Math.PI/2))<0.03,'포탑이 겨눈 쪽을 안 본다: '+A(T.uid).tur.toFixed(2));
+      // ② 쏘면: 포신이 밀리고 몸이 들린다 · 구조물(fixed)은 안 흔든다 · 다시 가라앉는다
+      for(const u of U) u.fireSeq++; run(1);
+      const kt=A(T.uid), km=f(M.uid), ks=f(S.uid);
+      assert(kt.brl>0.05 && kt.feel.q<0,'탱크가 쏴도 포신이 안 밀리거나 앞이 안 들린다: brl '+kt.brl.toFixed(3)+' · q '+kt.feel.q.toFixed(3));
+      assert(km.q<0 && km.s<0,'마린이 쏴도 반동이 없다');
+      assert(!ks.p && !ks.q && !ks.r && !ks.s,'구조물(fixed)이 반동한다 — 옛 결정 「구조물 움찔 없음」');
+      run(90); { const e=f(M.uid), b=A(T.uid).brl;
+        assert(Math.abs(e.q)<1e-3 && Math.abs(e.s)<1e-3 && b<0.005,'반동이 가라앉지 않는다: q '+e.q.toFixed(4)+' · 포신 '+b.toFixed(4)); }
+      // ③ 출발 = 걷는 것은 앞으로 숙인다 · 돌면 도는 쪽으로 기운다 · 서면 뒤로 젖혔다 선다
+      M.moving=true; run(1); assert(f(M.uid).p>0,'마린이 출발할 때 앞으로 안 숙인다');
+      M.face=Math.PI/2; run(3); assert(f(M.uid).r<0,'돌 때 안쪽으로 안 기운다: r '+f(M.uid).r.toFixed(3));
+      run(90); M.moving=false; run(2); assert(f(M.uid).p<0,'마린이 설 때 뒤로 안 젖힌다');
+      // ④ 움직이는 탱크: 차체가 따라 돌고, 도는 동안에도 포탑은 겨눈 쪽을 놓지 않는다
+      T.moving=true; T.face=Math.PI; run(30); const tm=A(T.uid);
+      assert(Math.abs(tm.hull-C)>0.3,'움직이는 탱크의 차체가 안 돈다');
+      assert(Math.abs(wr(tm.hull+tm.tur-(C+Math.PI)))<0.05,'차체가 도는 동안 포탑이 겨눈 쪽을 놓쳤다');
+      return '포탑 '+(t0.tur!=null?'있음':'없음')+' · 쏨 → 포신 '+kt.brl.toFixed(2)+' · 들림 '+(kt.feel.q*57.3).toFixed(1)+'° · 마린 기울기 '+(f(M.uid).r*57.3).toFixed(1)+'°';
+    } finally { for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } });
+  // 🔩 **기계 부품**(2026-12-08 사용자 「다른 차량도 해봐줘」) — Blender 로 잘라 이름 붙인 마디가 이름대로 움직인다(_partsOf · 자른 순서는 ARCHITECTURE 「포탑 유닛」)
+  //   ⛔ 모델을 통짜로 되돌리면 「부품 수」에서 걸린다 · 미사일 포탑(구조물)은 바닥이 안 돌고 머리만 돈다(옛: 건물째 돌았다)
+  await step('기계 부품: 레이서·스카이가드·드레드노트 포신 · 펠리컨 엔진 · 이지스 접시 · 미사일 포탑 머리 — 이름대로 움직인다', async()=>{
+    skipIf(!(window.M3D&&M3D.sync&&M3D.dbg&&M3D.hasModel),'M3D 없음');
+    const WANT={ racer:{brl:1}, skyguard:{brl:4}, dreadnought:{brl:1}, pelican:{eng:2}, aegis:{dish:true}, turret:{tur:true} };
+    const ids=Object.keys(WANT).filter(id=>M3D.hasModel(id)); skipIf(!ids.length,'부품 모델이 하나도 안 로드됨');
+    const U=ids.map((id,i)=>({uid:'zz_part_'+id, id, x:0.2+i*0.15, y:0.5, face:0, moving:false, fireSeq:0, fixed:id==='turret'}));
+    const run=n=>{ for(let i=0;i<n;i++) M3D.sync(U, 300, 300, 0.016, [], [], null, 1); }, A=id=>M3D.dbg().anims.find(a=>a.uid==='zz_part_'+id), wr=a=>Math.atan2(Math.sin(a),Math.cos(a));
+    try{
+      run(2); const got=[];
+      for(const id of ids){ const a=A(id), w=WANT[id]; assert(a,id+' 모델 생성 실패');
+        if(w.brl) assert(a.parts.brl===w.brl,id+' 포신 마디 수가 '+a.parts.brl+' (기대 '+w.brl+') — 통짜로 돌아갔다');
+        if(w.eng) assert(a.parts.eng===w.eng,id+' 엔진 마디 수가 '+a.parts.eng+' (기대 '+w.eng+')');
+        if(w.dish) assert(a.parts.dish,id+' 접시 마디가 없다');
+        if(w.tur) assert(a.tur!=null,id+' 포탑 머리 마디가 없다');
+        got.push(id); }
+      const has=id=>ids.includes(id);
+      if(has('turret')){ const h0=A('turret').hull; U.find(u=>u.id==='turret').face=Math.PI/2; run(40); const t=A('turret');
+        assert(Math.abs(t.hull-h0)<1e-6,'미사일 포탑 바닥이 돌았다 — 머리만 돌아야 한다');
+        assert(Math.abs(wr(t.tur-Math.PI/2))<0.03,'미사일 포탑 머리가 겨눈 쪽을 안 본다: '+t.tur.toFixed(2)); }
+      for(const id of ['racer','skyguard','dreadnought']) if(has(id)){ U.find(u=>u.id===id).fireSeq++; }
+      run(1); for(const id of ['racer','skyguard','dreadnought']) if(has(id)) assert(A(id).brl>0.02,id+' 포신이 쏴도 안 밀린다: '+A(id).brl.toFixed(3));
+      if(has('pelican')){ const P=U.find(u=>u.id==='pelican'); P.moving=true; run(90); const e1=A('pelican').engA;
+        P.moving=false; run(90); const e0=A('pelican').engA;
+        assert(e1>0.3 && e0<0.02,'펠리컨 엔진이 날 때 숙고 멈추면 서야 한다: '+e1.toFixed(2)+' → '+e0.toFixed(2)); }
+      if(has('aegis')){ const d0=A('aegis').dishY; run(30); assert(A('aegis').dishY>d0+0.3,'이지스 접시가 안 돈다'); }
+      return '부품 확인: '+got.join('·')+(ids.length<Object.keys(WANT).length?' (미로드: '+Object.keys(WANT).filter(id=>!ids.includes(id)).join('·')+')':'');
+    } finally { for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } });
+  // 🕷 센티넬(dragoon) = 8다리 리그(2026-12-08 · 발끝을 IK 로 땅에 붙여 구운 걷기·대기 클립). 옛 4다리 클립은 몸과 안 맞아 크기 보정을 1.08 로 억지로 맞췄었다.
+  await step('센티넬·골리앗 걷기·대기: 서면 대기 클립 · 걸으면 걷기 클립 · 두 모델 크기가 정지 모델과 같다', async()=>{
+    skipIf(!(window.M3D&&M3D.sync&&M3D.dbg&&M3D.poseSize&&M3D.hasModel&&M3D.hasModel('dragoon')&&M3D.hasModel('goliath')),'M3D·센티넬·골리앗 없음');
+    const out=[];
+    for(const id of ['dragoon','goliath']){
+      const uid='zz_walk_'+id, U=[{uid, id, x:0.5, y:0.5, face:0, moving:false, fireSeq:0}];
+      const run=n=>{ for(let i=0;i<n;i++) M3D.sync(U, 300, 300, 0.016, [], [], null, 1); }, A=()=>M3D.dbg().anims.find(a=>a.uid===uid);
+      try{
+        run(2); assert(A(),id+' 모델 생성 실패'); assert(A().pose==='stay',id+': 서 있는데 대기 클립이 아니다: '+A().pose);
+        U[0].moving=true; run(2); assert(A().pose==='run',id+': 걷는데 걷기 클립이 아니다: '+A().pose);
+        const z=M3D.poseSize(uid); assert(z&&z.static&&z.run&&z.stay,id+': 자세별 모델이 다 없다: '+JSON.stringify(z));
+        // 폭으로 잰다 — 골리앗 걷기는 무릎을 굽혀 키가 일부러 낮다(골반 내려앉기)
+        for(const k of ['run','stay']){ const r=z[k].w/z.static.w; assert(Math.abs(r-1)<0.03, id+' '+k+' 모델 폭이 정지 모델의 '+r.toFixed(3)+'배 — RUN_SCALE_OVR.'+id+' 를 다시 잴 것(M3D.poseSize)'); }
+        out.push(id+' 걷기 '+(z.run.w/z.static.w).toFixed(3)+' · 대기 '+(z.stay.w/z.static.w).toFixed(3));
+      } finally { for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } }
+    return '대기→걷기 전환 · 폭 비율 '+out.join(' / '); });
   // 건물 = 전장 병력 공급원(오토배틀 전용). 표의 건물 키·유닛 id가 실재해야 웨이브에서 실제로 배출된다.
   // 또한 이 규칙은 관리자 건설에 새어 나가면 안 된다(건물 프로필 설명 오염 선례).
   await step('건물→전장 배출표: 키 실재 + 관리자 미오염', ()=>{

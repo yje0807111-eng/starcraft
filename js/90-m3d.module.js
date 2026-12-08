@@ -43,10 +43,11 @@ const RUN_FOR={ marine:'marine_run.glb', ghost:'ghost_run.glb', goliath:'goliath
   archon:'archon_run.glb', medic:'mender_run.glb', broodling:'broodling_run.glb', larva:'aetherial_reaver_run.glb', reaver:'aetherial_reaver_run.glb', ultralisk:'ultralisk_run.glb', dark_templar:'dark_templar_run.glb', high_templar:'high_templar_run.glb' };  // 이동 시 재생할 달리기 모델(리깅+클립) · larva·reaver=리버 달리기 · swarm_larva는 이동 안 함(달리기 없음)
 const RUN_CLIP='Rifle_Charge_inplace';      // 이동 클립 이름(없으면 첫 클립 사용)
 const ATTACK_FOR={ blade:'blade_attect.glb', snapper:'snapper_attack.glb', worker_human:'worker_human_punch.glb', archon:'archon_attack.glb', dark_templar:'dark_templar_attack.glb', medic:'mender_healling.glb' };   // dragoon 공격 모션 제거(이펙트만 — 요청). 메딕=치유 모션
-const STAY_FOR={ marine:'marine_stay.glb', ghost:'ghost_stay.glb', goliath:'goliath_stay.glb', hydra:'hydralisk_stay.glb', worker_human:'worker_human_stay.glb', worker_light:'worker_light_stay.glb', archon:'archon_stay.glb', medic:'mender_stay.glb', high_templar:'high_templar_stay.glb' };   // 정지(대기) 애니
+const STAY_FOR={ marine:'marine_stay.glb', ghost:'ghost_stay.glb', goliath:'goliath_stay.glb', hydra:'hydralisk_stay.glb', dragoon:'dragoon_stay.glb', worker_human:'worker_human_stay.glb', worker_light:'worker_light_stay.glb', archon:'archon_stay.glb', medic:'mender_stay.glb', high_templar:'high_templar_stay.glb' };   // 정지(대기) 애니
 const WORK_FOR={ worker_human:'worker_human_work.glb', worker_light:'worker_light_work.glb' };   // 건설(작업) 애니 — 일꾼이 건물 지을 때 재생(스웜 일꾼은 미보유 → 절차적 폴백)
 const RUN_SCALE_MUL=0.9;
-const RUN_SCALE_OVR={worker_swarm:0.85, dragoon:1.08, thornqueen:0.81, ultralisk:0.93};   // 달리기 모델 크기 점프 보정(모델별 — 정지/이동 크기 일치, 픽셀 실측 기반). 달리기 포즈가 다리 펼쳐 커 보이는 만큼 축소
+const RUN_SCALE_OVR={worker_swarm:0.85, dragoon:0.97, goliath:0.937, thornqueen:0.81, ultralisk:0.93};   // 달리기 모델 크기 점프 보정(모델별 — 정지/이동 크기 일치, 픽셀 실측 기반). 달리기 포즈가 다리 펼쳐 커 보이는 만큼 축소
+const CLIP_KEEP_POS={goliath:1};   // 🦿 우리가 IK 로 구운 클립은 위치 키까지 쓴다(골반이 쿵 내려앉고 디딘 다리 쪽으로 옮겨 간다 · 빼면 다리만 굽고 몸은 떠서 발이 들린다) · 받아 온 클립은 앞으로 걸어 나가는 이동이 섞여 있어 회전만
 const IDLE_SCALE_OVR={larva:1.4, worker_swarm:0.87};   // 대기(inner) 모델만 크기 보정 — 이동 모델과 대기 크기 불일치 교정(larva=대기가 작아 확대 / worker_swarm=대기가 커서 축소). run은 base.h 정규화라 무관 · 논리 크기·충돌엔 영향 없음
 const INNER_YAW_OFF={larva:Math.PI*1.5};   // 대기(inner) 모델 내장 정면 보정 — 이동 GLB와 정면이 다른 유닛(공성체=270°). 정지 시 이동 방향과 다른 곳 보는 것 교정
 // metalness=1 어두운 금속 재질이라 발광맵 없이 렌더되면 몸체가 검게 뜨는 유닛들 → 자기 베이스맵을 발광맵으로 부여해 색을 살림.
@@ -152,7 +153,6 @@ const RIM_RO_MUL={ racer:0.6, res_en:0.5 };  // 모델별 선택링 반경 배�
 const BREATHE_AMP=0;      // idle 숨쉬기 진폭(모델높이 비율) — 바닥 고정(제자리 모션은 별도 추가 예정)
 const BREATHE_SPD=2.2;    // 숨쉬기 속도
 const LEAN_DECAY=7;       // 발사 펄스(반동/섬광/떨림) 복귀 속도
-const TREMBLE=0.045;      // 발사 시 미세 떨림 진폭(모델높이 비율) — 상체 숙임 대신
 // 걷기 모션(이동 중) — 정적 메시라 상하 통통 + 좌우 흔들 + 전방 기울기로 표현
 const WALK_SPD=11;        // 발걸음 빈도
 const WALK_BOB=0.05;      // 상하 통통 진폭(모델높이 비율)
@@ -162,6 +162,27 @@ const DEATH_DUR=0.6;      // death 뒤로 쓰러지는 시간(초)
 const DEATH_ANG=Math.PI*0.5; // 쓰러진 각도(≈90°, 등으로 눕기)
 const DEAD_HOLD=2.0;      // 쓰러진 뒤 유지 후 제거(초)
 const ROT_SPD=12;         // 적 방향 회전(yaw) 보간 속도
+// 🎢 **몸 전체 손맛 — 스프링**(2026-12-08 사용자: 「기계·각 요소 움직임을 직접, 자연스럽게 · 공격 모션까지」 → 「다」안)
+//   유닛 모델 41종이 전부 뼈 없는 통짜다(동작 파일은 달리기 19 · 공격 6뿐). 그래서 몸 전체를 **스프링(감쇠 진동)** 으로 흔든다 —
+//   곡선을 손으로 그리지 않아도 넘침·되돌아옴이 생긴다:
+//     ① 쏘면 겨눈 반대쪽으로 밀리며 앞이 들린다(반동)   ② 돌면 도는 안쪽으로 기운다(공중은 크게 · 땅은 움직일 때만)
+//     ③ 출발·정지 때 숙였다 선다 — 걷는 것·공중은 앞으로 숙여 나아가고 서면 뒤로 젖힌다 · 차량은 반대(출발 = 뒤로 앉고 · 정지 = 앞이 처진다)
+//   그룹 하나(`feel` · yaw 와 anim 사이)가 전부 받는다 → 자세 갈래(anim)가 매 프레임 덮어써도 서로 안 섞인다.
+//   ⭐ 화면 자리로 빠르기를 재지 않는다 — 오토 배틀은 카메라를 옮기면 화면 자리가 다 같이 움직인다. 출발·정지는 `u.moving` 이 바뀌는 순간, 기울기는 몸의 방향(yaw)이 도는 빠르기로 정한다.
+//   ⛔ 구조물(u.fixed)은 안 흔든다(옛 결정 「구조물 발사 반동 제거 · 움찔 없음」) · 제 공격 동작 파일이 있는 유닛(atkInner)은 반동을 안 준다(두 번 움직인다)
+//   k = 단단함(진동 빠르기) · c = 감쇠(넘침 크기) · kickV/kickP = 쏠 때 밀림(몸 높이/초)·들림(라디안/초) 충격 · go/stop = 출발·정지 때 숙임 충격(+ = 앞으로)
+//   bank = 도는 빠르기(라디안/초)당 기울기 · bankMax = 상한
+const FEEL={ k:260, c:15, maxDt:1/30,
+  gnd:{ kickV:0.9, kickP:1.4, go:1.6, stop:-1.3, bank:0.012, bankMax:0.12 },
+  veh:{ kickV:0.5, kickP:1.9, go:-1.6, stop:2.2, bank:0.010, bankMax:0.08 },
+  air:{ kickV:0.8, kickP:0.6, go:1.2, stop:-1.2, bank:0.035, bankMax:0.3 } };   // 0.42 는 급회전에서 24° — 위에서 보면 뒤집히는 것처럼 보였다
+const FEEL_VEH={ tank:1, racer:1 };   // 바퀴·궤도 차량(무겁게 · 덜 기운다)
+// 🔫 **포탑 유닛**(시범: 탱크 · 2026-12-08 「가」안) — 모델 안에 `turret`(·`barrel`) 노드가 있으면 저절로 켜진다(블렌더로 잘라 둔 것 · 자른 법은 ARCHITECTURE 「포탑 유닛」).
+//   차체는 **움직일 때만** 진행 방향으로 천천히 돌고, 포탑은 늘 겨눈 쪽(u.face)으로 빠르게 돈다 · 쏘면 포신만 뒤로 들어갔다 나온다.
+const HULL_ROT_SPD=4, TUR_ROT_SPD=14;   // 차체(궤도라 느리게) / 포탑 회전 보간 속도
+const BARREL_KICK=0.16, BARREL_KICK_LEN=0.6, BARREL_RET=7;   // 포신이 뒤로 들어가는 길이(모델 단위 · 모델 긴 변 2 · 짧은 포신은 제 길이의 60% 까지만) / 돌아오는 빠르기(1/초)
+const ENG_TILT=0.35, ENG_SPD=3;   // 🛸 엔진(engine*): 날아가면 앞으로 숙여 민다(라디안) · 멈추면 모델 그대로 · 바뀌는 빠르기
+const DISH_SPIN=1.2;              // 📡 접시(dish): 도는 빠르기(라디안/초)
 
 let renderer, scene, camera, ready=false;
 const bases={};           // id -> {scene, off:{x,y,z}, h}
@@ -763,8 +784,52 @@ function auraTexture(){ if(_auraTex) return _auraTex;
 const Z_AIR=2200, Z_AIR_K=0.2, Z_GND_K=2.5;
 function _zOf(u, id, worldY, H){ const ny=(H-worldY)/Math.max(1,H);   // 0=화면 위 … 1=화면 아래
   return AIR_FLOAT[id] ? (Z_AIR + ny*H*Z_AIR_K) : (ny*H*Z_GND_K); }
+const _fr=new THREE.Vector3(), _pv=new THREE.Vector3(), _pq=new THREE.Quaternion();
+// 🔩 **부품 = Blender 로 잘라 이름 붙인 마디**(ARCHITECTURE 「포탑 유닛」 · 자르는 순서도 거기) — 이름이 곧 동작이다:
+//   turret = 겨눈 쪽을 본다(sync 회전 갈래) · barrel* = 쏘면 뒤로 들어갔다 나온다 · engine* = 날아가면 앞으로 숙인다 · dish = 늘 돈다
+//   뒤쪽·옆쪽 축은 모델 정면 보정(MODEL_YAW_OFF)에서 낸다 → 모델마다 손으로 축을 적지 않는다.
+function _partsOf(inner, id){
+  const off=(MODEL_YAW_OFF[id]||0)+ROT_OFFSET, back=new THREE.Vector3(Math.sin(off),0,-Math.cos(off)), lat=new THREE.Vector3(Math.cos(off),0,Math.sin(off));
+  const brls=[], engs=[]; let dish=null;
+  inner.traverse(o=>{ const n=o.name||'', pn=(o.parent&&o.parent.name)||'';
+    if(/^barrel/.test(n) && !/^barrel/.test(pn)){ const g=o.geometry; let len=1;
+      if(g){ if(!g.boundingBox) g.computeBoundingBox(); const sz=g.boundingBox.getSize(_pv); len=Math.abs(sz.x*back.x)+Math.abs(sz.z*back.z); }
+      brls.push({ o, p0:o.position.clone(), d:back.clone().multiplyScalar(Math.min(BARREL_KICK, BARREL_KICK_LEN*len)) }); }
+    else if(/^engine/.test(n) && !/^engine/.test(pn)) engs.push({ o, q0:o.quaternion.clone() });
+    else if(n==='dish') dish=o; });
+  return { brls, engs, dish, lat };
+}
+function _partsStep(m, mv, dt){
+  if(m.brls.length){ m.brlK*=Math.max(0, 1-dt*BARREL_RET); for(const b of m.brls) b.o.position.copy(b.p0).addScaledVector(b.d, m.brlK); }   // 쏜 순간 1 → 줄어든다
+  if(m.engs.length){ m.engA+=((mv?ENG_TILT:0)-m.engA)*Math.min(1, dt*ENG_SPD); _pq.setFromAxisAngle(m.lat, m.engA);   // + = 앞이 숙는다(옆축 기준 · _feelStep 과 같은 약속)
+    for(const e of m.engs) e.o.quaternion.copy(e.q0).multiply(_pq); }
+  if(m.dish) m.dish.rotation.y+=dt*DISH_SPIN;
+}
+function _wrapA(a){ return Math.atan2(Math.sin(a),Math.cos(a)); }
+function _feelCls(id){ return AIR_FLOAT[id]?FEEL.air:(FEEL_VEH[id]?FEEL.veh:FEEL.gnd); }
+function _feelReset(m){ m.fs={p:0,pv:0,q:0,qv:0,r:0,rv:0,s:0,sv:0,yaw:null,mv:null,hs:false}; if(m.feel){ m.feel.position.set(0,0,0); m.feel.quaternion.identity(); } }   // hs = 포탑 유닛의 차체 첫 방향을 잡았나
+function _feelFire(m, u){ if(!m.fs || (u&&u.fixed) || m.atkInner) return; const c=_feelCls(m.id), g=m.gun?0.5:1;   // 총을 따로 든 유닛(총이 반동한다)은 몸은 반만
+  m.fs.sv-=c.kickV*g; m.fs.qv-=c.kickP*g; }
+// 스프링 넷: p = 차체 앞뒤 숙임(출발·정지) · q = 겨눈 쪽 숙임(쏠 때 들림) · r = 옆 기울기(돌 때) · s = 겨눈 쪽 밀림(쏠 때 −)
+function _feelStep(m, u, id, dt){ const f=m.fs; if(!f || !m.feel) return;
+  if(u && u.fixed){ if(f.p||f.q||f.r||f.s) _feelReset(m); return; }
+  dt=Math.min(dt, FEEL.maxDt); if(!(dt>0)) return;
+  const c=_feelCls(id), yaw=m.yaw.rotation.y, mv=u?!!u.moving:true;
+  if(u && f.mv!=null && mv!==f.mv) f.pv+=mv?c.go:c.stop;   // 출발·정지 충격
+  let rT=0; if(f.yaw!=null && (mv || c===FEEL.air)) rT=Math.max(-c.bankMax, Math.min(c.bankMax, -_wrapA(yaw-f.yaw)/dt*c.bank));   // 도는 안쪽이 내려간다(yaw 가 늘면 몸의 왼쪽 = +X 쪽으로 돈다)
+  f.yaw=yaw; f.mv=mv;
+  const k=FEEL.k, cd=FEEL.c;
+  f.pv+=(-k*f.p-cd*f.pv)*dt; f.p+=f.pv*dt;
+  f.qv+=(-k*f.q-cd*f.qv)*dt; f.q+=f.qv*dt;
+  f.rv+=(-k*(f.r-rT)-cd*f.rv)*dt; f.r+=f.rv*dt;
+  f.sv+=(-k*f.s-cd*f.sv)*dt; f.s+=f.sv*dt;
+  // 축(yaw 그룹 안): 차체 앞 = Ry(−off)·(0,0,1) · 겨눈 앞 = Ry(포탑각−off)·(0,0,1) — off = 모델 정면 보정(MODEL_YAW_OFF). 오른손 축 = Ry(θ)·(1,0,0)
+  const off=(MODEL_YAW_OFF[id]||0)+ROT_OFFSET, th=-off, ta=(m.turYaw||0)-off;
+  _fr.set(f.p*Math.cos(th)+f.q*Math.cos(ta)+f.r*Math.sin(th), 0, -f.p*Math.sin(th)-f.q*Math.sin(ta)+f.r*Math.cos(th));   // 회전 벡터(각이 작아 합쳐도 된다)
+  const ang=_fr.length(); if(ang>1e-5) m.feel.quaternion.setFromAxisAngle(_fr.multiplyScalar(1/ang), ang); else m.feel.quaternion.identity();
+  m.feel.position.set(Math.sin(ta)*f.s*m.h, 0, Math.cos(ta)*f.s*m.h); }
 function reviveModel(m, id){
-  m.dying=false; m.deadT=0; m.lean=0;
+  m.dying=false; m.deadT=0; m.lean=0; _feelReset(m);
   if(m.anim){ m.anim.rotation.x=0; m.anim.position.y=0; }
   m.holder.scale.setScalar((SCALE[id]||MODEL_SCALE)*(m.bossScale||1));   // 적 사망은 축소로 표현 → 스케일 복구
 }
@@ -805,7 +870,7 @@ function makeModel(id){
     runInner.position.set(-rb.off.x*s, -rb.off.y*s, -rb.off.z*s); runInner.visible=false; anim.add(runInner);
     runMixer=new THREE.AnimationMixer(runInner);
     let clip=THREE.AnimationClip.findByName(rb.clips, RUN_CLIP)||rb.clips[0];
-    if(clip){ clip=clip.clone(); clip.tracks=clip.tracks.filter(t=>t.name.endsWith('.quaternion')); // 회전만(이동·크기 변동 제거)
+    if(clip){ clip=clip.clone(); clip.tracks=clip.tracks.filter(t=>t.name.endsWith('.quaternion')||(CLIP_KEEP_POS[id]&&t.name.endsWith('.position'))); // 회전만(이동·크기 변동 제거)
       runMixer.clipAction(clip).play(); }
     if(id==='blade'){ rimModel(runInner, unitRim(id)); attachSwords(runInner, base.h); }
     else if(id==='worker_human'||id==='worker_light'||id==='worker_swarm'){ rimModel(runInner, unitRim(id)); }   // 일꾼 달리기 모델도 림 유지
@@ -816,7 +881,7 @@ function makeModel(id){
     stayInner=cloneSkinned(sb.scene); stayInner.scale.setScalar(ss);
     stayInner.position.set(-sb.off.x*ss, -sb.off.y*ss, -sb.off.z*ss); stayInner.visible=false; anim.add(stayInner);
     stayMixer=new THREE.AnimationMixer(stayInner);
-    let sclip=sb.clips[0]; if(sclip){ sclip=sclip.clone(); sclip.tracks=sclip.tracks.filter(t=>t.name.endsWith('.quaternion')); stayMixer.clipAction(sclip).play(); }
+    let sclip=sb.clips[0]; if(sclip){ sclip=sclip.clone(); sclip.tracks=sclip.tracks.filter(t=>t.name.endsWith('.quaternion')||(CLIP_KEEP_POS[id]&&t.name.endsWith('.position'))); stayMixer.clipAction(sclip).play(); }
     if(id==='worker_human'||id==='worker_light'||id==='worker_swarm'){ rimModel(stayInner, unitRim(id)); }
   }
   // 건설(작업) 애니 모델 — 일꾼이 건물 지을 때 반복 재생(정지 모델과 동일 구성)
@@ -841,7 +906,8 @@ function makeModel(id){
     else if(id==='worker_human' && inner){   // 유니온 엔지니어 공격(펀치) GLB는 베이스 텍스처(webp)가 손상돼 디코드 실패 → 맵이 없어 흰색으로 렌더됨(공격모션에서만 하얗게 뜨는 원인). 정상인 정지(idle) 워커 머티리얼을 펀치 모델 메시에 그대로 입혀 색·텍스처를 통일(같은 캐릭터 재익스포트라 UV 동일)
       let _im=null; inner.traverse(o=>{ if(!_im && o.isMesh && o.material) _im=Array.isArray(o.material)?o.material[0]:o.material; });
       if(_im) atkInner.traverse(o=>{ if(o.isMesh) o.material=_im; }); } }   // 워든 공격: 림 + 쌍검(손 본)
-  const yaw=new THREE.Group(); yaw.add(anim);                // 적 방향으로 제자리 회전(세운 채 yaw)
+  const feel=new THREE.Group(); feel.add(anim);              // 🎢 몸 전체 손맛(스프링) — 자세 갈래(anim)와 따로 받는다
+  const yaw=new THREE.Group(); yaw.add(feel);                // 적 방향으로 제자리 회전(세운 채 yaw)
   const view=new THREE.Group(); view.add(yaw); view.rotation.x=VIEW_TILT;  // 카메라 부감(소량, 발끝 기준)
   // 발밑 선택 링(스타식 셀렉션 써클) — 선택(드래그) 시에만 표시. 링 폭은 모든 유닛 동일(시각적 두께 균일), 반지름만 유닛 크기 비례
   const ro=0.5*base.w*1.15*(RIM_RO_MUL[id]||1);
@@ -857,7 +923,10 @@ function makeModel(id){
   for(const r of [inner, runInner, stayInner, workInner, atkInner]) hideBoneRoots(r);   // 본 서브트리를 렌더 순회에서 제외(검·프롭 부착 모델은 자동 제외)
   scene.add(holder);
   let muzzlePt=null; if(id==='tank'){ muzzlePt=new THREE.Object3D(); muzzlePt.position.set(-base.h*1.08, base.h*0.84, 0); yaw.add(muzzlePt); }   // 탱크 포구 기준점(yaw=조준방향 따라 회전) — 포신 끝(높이 포함) 화면 캘리브레이션 값
-  return { holder, view, yaw, anim, rim, gun, muzzlePt, aura, shadow, auraT:Math.random()*6.28, gunBase:(GUN_CFG[id]?{...GUN_CFG[id].pos}:{x:0,y:0,z:0}), reload:!!(GUN_CFG[id]&&GUN_CFG[id].reload), inner, runInner, runMixer, stayInner, stayMixer, workInner, workMixer, atkInner, atkMixer, atkAction, atkDur, atkT:0, id, h:base.h, face:undefined, breathe:Math.random()*6.28, lean:0, seenSeq:0, dying:false, deadT:0 };
+  const tur=inner.getObjectByName('turret'), parts=_partsOf(inner, id);   // 🔩 부품(노드 이름으로 저절로 — 통짜 모델은 빈 목록)
+  if(muzzlePt && tur){ holder.updateMatrixWorld(true); ((parts.brls[0]&&parts.brls[0].o)||tur).attach(muzzlePt); }   // 포구 기준점은 포신을 따라 돈다(자리는 그대로 옮겨 단다)
+  const m={ holder, view, yaw, feel, tur, ...parts, brlK:0, engA:0, turYaw:0, anim, rim, gun, muzzlePt, aura, shadow, auraT:Math.random()*6.28, gunBase:(GUN_CFG[id]?{...GUN_CFG[id].pos}:{x:0,y:0,z:0}), reload:!!(GUN_CFG[id]&&GUN_CFG[id].reload), inner, runInner, runMixer, stayInner, stayMixer, workInner, workMixer, atkInner, atkMixer, atkAction, atkDur, atkT:0, id, h:base.h, face:undefined, breathe:Math.random()*6.28, lean:0, seenSeq:0, dying:false, deadT:0 };
+  _feelReset(m); return m;
 }
 
 // 비콘 톤다운 — 채도/밝기/발광을 낮춰 유닛이 비콘 위에서 돋보이게(쨍한 색 완화). 로드 시 1회.
@@ -1259,14 +1328,20 @@ window.M3D={
         m.heroRing.visible=true; m.heroT=(m.heroT||0)+dt;
         m.heroRing.material.opacity=0.13+Math.abs(Math.sin(m.heroT*2.1))*0.15;   // 천천히 반짝(은은)
       } else if(m.heroRing){ m.heroRing.visible=false; }
-      if((u.fireSeq||0)>(m.seenSeq||0)){ m.seenSeq=u.fireSeq; m.lean=1; m.swing=1;   // m.swing=워든 검 휘두름 트리거
+      if((u.fireSeq||0)>(m.seenSeq||0)){ m.seenSeq=u.fireSeq; m.lean=1; m.swing=1; m.brlK=1; _feelFire(m, u);   // m.swing=워든 검 휘두름 트리거 · brlK=포신 반동 · _feelFire=몸 반동
         if(m.atkAction){ if(typeof ATK_LOOP!=='undefined'&&ATK_LOOP[m.id]){ m.atkAction.time=0; if(!m.atkAction.isRunning()) m.atkAction.play(); } else { m.atkAction.reset(); m.atkAction.play(); } m.atkT=m.atkDur; } }   // 루프 유닛(보이드)=발사마다 위상 0 재동기(시작=끝 포즈, 무단절) → 모션·이펙트 고정 결합
       m.lean=(m.lean||0)*Math.max(0, 1-dt*LEAN_DECAY);
       // 공격 모션 타이머: 이동 중이면 즉시 취소, 아니면 매 프레임 감소(공격 끊기면 모션도 종료 — 허공 베기 방지)
       if(u.moving) m.atkT=0; else if(m.atkT>0) m.atkT-=dt;
       if(typeof u.face==='number' && !NO_TURN[_id] && (!TURN_MOVE_ONLY[_id] || u.moving)){ const tgt=u.face+ROT_OFFSET+(MODEL_YAW_OFF[_id]||0);  // TURN_MOVE_ONLY(센티넬)=이동 중에만 회전
-        let d=tgt-m.yaw.rotation.y; d=Math.atan2(Math.sin(d),Math.cos(d));
-        m.yaw.rotation.y += d*Math.min(1, dt*ROT_SPD); }
+        if(m.tur){ if(!m.fs.hs){ m.yaw.rotation.y=tgt; m.turYaw=0; m.fs.hs=true; }   // 🔫 처음 보이는 프레임엔 차체가 바로 그쪽(서서 태어난 탱크가 엉뚱한 쪽을 보지 않게 · 구조물은 그 뒤로 바닥이 안 돈다)
+          else { const aim=m.yaw.rotation.y+m.turYaw;   // 포탑이 겨눈 쪽(세상 기준) — 차체가 돌아도 포탑은 그 쪽을 붙든다(차체에 끌려가면 도는 동안 0.1 rad 넘게 놓쳤다 · 스모크 「움직임 손맛」 ④)
+            if(u.moving!==false) m.yaw.rotation.y += _wrapA(tgt-m.yaw.rotation.y)*Math.min(1, dt*HULL_ROT_SPD);   // 차체: 움직일 때만(moving 을 안 주는 화면은 옛처럼 늘)
+            m.turYaw=_wrapA(aim+_wrapA(tgt-aim)*Math.min(1, dt*TUR_ROT_SPD)-m.yaw.rotation.y); }   // 포탑: 겨눈 쪽으로 빨리 — 값은 차체에 대한 각
+          m.tur.rotation.y=m.turYaw; }
+        else { let d=tgt-m.yaw.rotation.y; d=Math.atan2(Math.sin(d),Math.cos(d));
+          m.yaw.rotation.y += d*Math.min(1, dt*ROT_SPD); } }
+      _partsStep(m, u.moving!==false, dt);   // 🔩 포신 반동 · 엔진 기울기 · 접시
       if(m._skels||_mixStride>1) _mixHold(m,false);   // 스켈레톤 홀드 해제(이번 프레임 갱신 대상이면 _mixStep이 다시 건다)
       const _pose=poseOf(m, _id, !!u.moving, m.atkT||0);   // 어느 내장 모델을 보여줄지 = 단일 소스
       poseShow(m, _pose);
@@ -1292,10 +1367,9 @@ window.M3D={
         _mixStep(m, m.stayMixer, dt);
       } else {                              // 정지: 정적 모델 + 숨쉬기/발사 떨림
         m.breathe += dt*BREATHE_SPD;
-        const tr = u.fixed ? 0 : m.lean*TREMBLE*m.h;                    // 구조물(터렛/포토)은 떨림 없음(움찔 제거)
         const bob = u.fixed ? 0 : Math.sin(m.breathe)*m.h*BREATHE_AMP;  // 구조물은 숨쉬기 없음
-        m.anim.position.x = (Math.random()-0.5)*tr;
-        m.anim.position.y = bob + (Math.random()-0.5)*tr;
+        m.anim.position.x = 0;                                          // 발사 떨림(무작위 흔들)은 지웠다 — 반동은 몸 전체 스프링(_feelFire)이 준다
+        m.anim.position.y = bob;
         m.anim.position.z = 0;                                          // 구조물 발사 반동 제거(움찔 없음)
         m.anim.rotation.x = 0;
         m.anim.rotation.z += (0-m.anim.rotation.z)*Math.min(1, dt*8);
@@ -1325,6 +1399,7 @@ window.M3D={
           const t=1-Math.min(1, Math.abs(p-0.5)/RELOAD_WIN); rl=t*t*(3-2*t); }  // 중앙에서만 잠깐 내림 → 나머지는 들고 조준
         m.gun.position.set(m.gunBase.x, m.gunBase.y - rl*RELOAD_DIP, m.gunBase.z - m.lean*GUN_RECOIL);
         m.gun.rotation.x = rl*RELOAD_TILT; }
+      _feelStep(m, u, _id, dt);   // 🎢 반동·기울기·출렁임
       m.holder.position.set(px, worldY - Y_DROP, _zOf(u, _id, worldY, H));
       if(u.dead&&u.fixed){ if(!m._deadDim){ m._deadDim=true; if(m.rim) m.rim.visible=false; m._deadMats=cloneMats(m.inner); for(const mt of m._deadMats) dimDeadMat(mt); }   // 파괴된 신전: 무채색 반투명(1회 적용)
         if(u.fade!=null && m._deadMats) for(const mt of m._deadMats){ mt.transparent=true; mt.depthWrite=false; mt.opacity=(mt._dimOp==null?(mt._dimOp=mt.opacity):mt._dimOp)*u.fade; } }   // 그 뒤 서서히 사라짐(파괴 잔해가 전장에 계속 남지 않게)
@@ -1341,6 +1416,8 @@ window.M3D={
       m.rim.visible = (selEnemy!=null && selEnemy===e.eid); // 선택 시에만 링
       const fa=Math.atan2(p2.x-p.x, p2.y-p.y)+(MODEL_YAW_OFF[m.id]||0);  // 시계방향 이동 방향 바라봄(+모델보정)
       let d=fa-m.yaw.rotation.y; d=Math.atan2(Math.sin(d),Math.cos(d)); m.yaw.rotation.y += d*Math.min(1, dt*ROT_SPD);
+      _feelStep(m, null, m.id, dt);   // 🎢 길 모퉁이에서 기운다
+      _partsStep(m, true, dt);        // 🔩 엔진은 늘 날아가는 자세 · 접시는 돈다
       m.breathe += dt*HOVER_SPD;                            // 공중 부유(둥실둥실)
       m.anim.position.y = Math.sin(m.breathe)*m.h*HOVER_AMP;            // 상하 부유
       m.anim.position.x = Math.sin(m.breathe*0.8+1.7)*m.h*HOVER_AMP*0.45; // 좌우 살짝 표류
@@ -1604,7 +1681,10 @@ window.M3D={
 init();
 window.M3D.matDbg=(uid)=>{ const m=models.get(uid); if(!m) return null; const dump=(root)=>{ const out=[]; if(!root) return out; root.traverse(o=>{ if(!o.isMesh) return; const ms=Array.isArray(o.material)?o.material:[o.material]; ms.forEach(mt=>{ if(!mt) return; out.push({nm:mt.name||"", type:mt.type, color:mt.color?"#"+mt.color.getHexString():null, emis:mt.emissive?"#"+mt.emissive.getHexString():null, emisInt:mt.emissiveIntensity, emisMap:!!mt.emissiveMap, map:!!mt.map, metal:mt.metalness, rough:mt.roughness, envInt:mt.envMapIntensity, tinted:!!mt._tinted}); }); }); return out; };
   return {inner:dump(m.inner), run:dump(m.runInner), stay:dump(m.stayInner), atk:dump(m.atkInner)}; };   // 재질 디버그(정지/이동 룩 차이 진단용)
-window.M3D.dbg=()=>({ n:models.size, ready, loaded:Object.keys(bases), rings:(ringInst?ringInst.count:0), anims:[...models].map(([uid,m])=>({uid,id:m.id,dying:m.dying,yaw:+m.yaw.rotation.y.toFixed(2),px:Math.round(m.h*m.holder.scale.x),pos:[Math.round(m.holder.position.x),Math.round(m.holder.position.y)], z:Math.round(m.holder.position.z)})) });   // px = 화면상 모델 높이
+window.M3D.poseSize=(uid)=>{ const m=models.get(uid); if(!m) return null; m.holder.updateMatrixWorld(true); const k=m.holder.scale.x, o={};   // 📏 자세별(정지·달리기·대기) 모델 크기 — 스킨까지 반영한 정밀 상자 · RUN_SCALE_OVR 를 맞출 때 잰다
+  for(const [n,r] of [['static',m.inner],['run',m.runInner],['stay',m.stayInner]]){ if(!r) continue; const sz=new THREE.Box3().setFromObject(r, true).getSize(new THREE.Vector3()); o[n]={w:+(sz.x/k).toFixed(3), h:+(sz.y/k).toFixed(3), d:+(sz.z/k).toFixed(3)}; }
+  return o; };
+window.M3D.dbg=()=>({ n:models.size, ready, loaded:Object.keys(bases), rings:(ringInst?ringInst.count:0), anims:[...models].map(([uid,m])=>({uid,id:m.id,dying:m.dying,pose:(m.runInner&&m.runInner.visible)?'run':(m.stayInner&&m.stayInner.visible)?'stay':(m.atkInner&&m.atkInner.visible)?'atk':'static',yaw:+m.yaw.rotation.y.toFixed(2),px:Math.round(m.h*m.holder.scale.x),pos:[Math.round(m.holder.position.x),Math.round(m.holder.position.y)], z:Math.round(m.holder.position.z), feel:m.fs?{p:m.fs.p,q:m.fs.q,r:m.fs.r,s:m.fs.s}:null, hull:m.yaw.rotation.y, tur:m.tur?m.turYaw:null, brl:m.brls.length?m.brls[0].o.position.distanceTo(m.brls[0].p0):null, parts:{brl:m.brls.length, eng:m.engs.length, dish:!!m.dish}, engA:m.engA, dishY:m.dish?m.dish.rotation.y:null})) });   // px = 화면상 모델 높이 · feel = 🎢 반동·기울기 스프링 · tur/brl = 포탑 각·포신 밀림 · parts = 찾은 부품 수
 window.M3D.prof=(on)=>{ if(on!==undefined) _prof=on?(_prof||{}):null; return _prof; };   // 렌더 프로파일 on/off — {loop, render} 최근 프레임 ms(벤치 전용)
 window.M3D.mixForce=(n)=>{ _mixForce=n|0; return _mixForce; };   // 애니 분산값 강제(0=자동) — 벤치 A/B 전용
 window.M3D.boneVis=(on)=>{ let n=0; for(const [,m] of models) for(const r of [m.inner,m.runInner,m.stayInner,m.workInner,m.atkInner]){ if(!r) continue;
