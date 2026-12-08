@@ -1261,6 +1261,42 @@ async function groupLobby(){
         assert(/'summons'/.test(String(clearMyField)),'탈락 때 소환 연출이 안 지워진다');
         return '구매·포탑 청록 · 에픽 등급색 · 조합 수렴 3줄 · 레전드 충전 '+SUMMON.charge+'초→폭발 · 흔들림 1회/'+SUMMON.shakeGap+'초 · 자람 '+cur.map(v=>v.toFixed(2)).join('→');
       } finally { Object.assign(G, keep); summonShake(); if(typeof renderUnits==='function') renderUnits(); } });
+    // 🖐 **네모 터치 조작** (2026-12-08 사용자: 「유닛 이동·화면 이동·터치·범위 지정이 안 헷갈리게」 → 조사 뒤 「가」안)
+    //   한 손가락 = 유닛 · 두 손가락 = 화면. 지정 중에도 빈 바닥 끌기 = 새 범위 지정 · 누르기 = 이동 — 뗄 때 정한다(_gnd)
+    //   ⛔ 옛 방식(지정 중 빈 바닥을 누르는 순간 이동)으로 되돌리면 ① 에서 걸린다
+    await step('네모 터치 조작: 지정 중에도 빈 바닥 끌기 = 범위 지정 · 누르기 = 이동 · 두 손가락은 한 손가락 동작을 취소', async()=>{
+      skipIf(typeof _gndArm!=='function','뗄 때 정하는 누름 없음');
+      const r=$('vMain').getBoundingClientRect(); skipIf(!(r.width>50&&r.height>50),'전장이 안 보인다');
+      const keep={units:G.units, enemies:G.enemies, summons:G.summons, sel:G.sel, selEnemy:G.selEnemy, tab:G.tab, phase:G.phase, bossOpen:G.bossOpen, mineral:G.mineral, view:G.view, viewT:G.viewT};
+      G.units=[]; G.enemies=[]; G.summons=[]; G.sel=[]; G.selEnemy=null; G.tab='Main'; G.phase='playing'; G.bossOpen=false; G.mineral=1e9;
+      G.view={x:0.5,y:0.5,zoom:1}; G.viewT={x:0.5,y:0.5,zoom:1};
+      let n=0; const ev=(id,x,y)=>({pointerId:id, clientX:r.left+x*r.width, clientY:r.top+y*r.height, timeStamp:performance.now()+(n++), cancelable:false, preventDefault(){}});
+      try{
+        buyUnit('marine'); buyUnit('marine'); const [a,b]=G.units.filter(u=>!u.fixed);
+        assert(a&&b,'마린을 못 샀다');
+        a.x=0.25; a.y=0.5; b.x=0.7; b.y=0.5; a.moveTo=b.moveTo=null;
+        selectOne(a.uid);
+        // ① 지정 중 빈 바닥 끌기 → 새 범위 지정(이동 명령은 안 나간다)
+        onDown(ev(1,0.55,0.4)); onMove(ev(1,0.6,0.45)); onMove(ev(1,0.85,0.6)); onUp(ev(1,0.85,0.6));
+        assert(G.sel.length===1 && G.sel[0]===b.uid,'지정 중 빈 바닥 끌기가 범위 지정이 아니다: sel='+JSON.stringify(G.sel));
+        assert(!a.moveTo && !b.moveTo,'끌었는데 이동 명령이 나갔다');
+        // ② 빈 바닥 누르기(문턱 안 손떨림) → 그 자리로 이동
+        const j=(TAP_SLOP*0.4)/r.width;
+        onDown(ev(1,0.5,0.3)); onMove(ev(1,0.5+j,0.3)); onUp(ev(1,0.5+j,0.3));
+        assert(b.moveTo,'지정 중 빈 바닥 누르기가 이동 명령이 아니다');
+        b.moveTo=null; cmdMove=null;
+        // ③ 두 번째 손가락 = 화면 — 한 손가락 동작(누름·상자)은 취소
+        onDown(ev(1,0.5,0.3)); onDown(ev(2,0.6,0.35)); onMove(ev(2,0.7,0.45)); onUp(ev(2,0.7,0.45)); onUp(ev(1,0.5,0.3));
+        assert(!b.moveTo && !box && !_gnd,'두 손가락을 댔는데 이동·범위 지정이 남았다');
+        // ⑤ 화물 실은 수송기 지정 중: 가만히 누르면 이동을 먼저 내보낸다(롱프레스 하차가 누른 채 도착을 기다린다)
+        _gnd={x:0.5, y:0.3, sx:0, sy:0, t:0, tp:true}; _tpHoldTick(TP_PRESS_HOLD+0.01);
+        assert(!_gnd && cmdMove && b.moveTo,'수송기 지정 중 가만히 눌렀는데 이동이 안 나갔다 — 롱프레스 하차가 죽는다');
+        b.moveTo=null; cmdMove=null; _tpHold=null;
+        // ④ 아무것도 안 고른 채 끌기 = 범위 지정(옛 동작 그대로)
+        deselectUnit(); onDown(ev(1,0.1,0.4)); onMove(ev(1,0.4,0.6)); onUp(ev(1,0.4,0.6));
+        assert(G.sel.length===1 && G.sel[0]===a.uid,'고른 게 없을 때 범위 지정이 깨졌다: sel='+JSON.stringify(G.sel));
+        return '지정 중 끌기 = 범위 지정 · 누르기(문턱 안 떨림) = 이동 · 두 손가락 = 취소 · 수송기 꾹 '+TP_PRESS_HOLD+'초 = 이동 먼저 · 문턱 '+TAP_SLOP+'px';
+      } finally { cmdMove=null; box=null; _gnd=null; clearBox(); _nptrs.clear(); _nemoPinch=null; Object.assign(G, keep); if(typeof renderUnits==='function') renderUnits(); } });
     // 🔄 2026-12-08 개편 — 홈(캠프·환생·룬·상점)을 지우고 **유즈맵 목록이 곧 메인**이다.
   //   하단 탭은 유즈맵 · 소셜 두 칸뿐. ⛔ 지운 화면이 되살아나면 여기서 걸린다.
   await step('메인 = 유즈맵 목록 · 하단 탭은 유즈맵 · 소셜 두 칸', async()=>{

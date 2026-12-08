@@ -49,6 +49,12 @@ let box=null;        // 박스선택 {x0,y0,x1,y1}
 let cmdMove=null;    // 이동 명령 목표 {x,y} — 선택 유닛들이 이쪽으로 걸어감
 let _tpHold=null;   // 롱프레스 하차 감시: {pt(하차지점), ids(수송기), px/py(누른지점), aT(수송기별 도착 후 경과)}
 const TP_ARRIVE_HOLD=0.3, TP_DROP_R=18;   // 도착·정지 후 계속 눌러야 하차하는 시간(초) / 도착 판정 반경(px)
+// 🖐 **빈 바닥 끌기는 언제나 범위 지정**(2026-12-08 사용자 「가」안 · 조사: 손가락 수로 나눈다 — 한 손가락 = 유닛 · 두 손가락 = 화면)
+//   유닛을 지정해 둔 채 빈 바닥(또는 다중 지정 중 다른 유닛)을 누르면 **뗄 때** 정한다: TAP_SLOP 안에서 뗐다 = 그 자리로 이동 · 넘게 끌었다 = 새 범위 지정.
+//   ⛔ 누르는 순간 이동을 내보내던 옛 방식으로 되돌리지 말 것 — 지정 중엔 새 무리를 고르려면 ⊘ 로 먼저 풀어야 했다(끌기의 뜻이 「지금 뭘 골랐나」에 따라 바뀌었다).
+//   ⚠ 예외 하나 — 화물 실은 수송기를 지정 중이면 TP_PRESS_HOLD 만큼 **가만히** 누를 때 이동을 먼저 내보낸다(롱프레스 하차가 누른 채로 도착을 기다려야 해서).
+let _gnd=null;   // {x,y(월드) · sx,sy(화면) · t(누른 시간) · tp(화물 실은 수송기 지정 중)}
+const TAP_SLOP=10, TP_PRESS_HOLD=0.25;   // 누르기↔끌기 문턱(화면 px · 안드로이드 터치 슬롭 8dp 언저리) / 수송기 하차용 「가만히 누름」 시간(초)
 const MOVE_MUL=3.0;  // 이동속도 배율(유닛 def.moveSpd × 이 값/초). 느리게/빠르게 조절
 const AIR_ACCEL=5.0;   // 공중유닛 관성 가속(낮을수록 더 굼뜨고 반동 큼)
 const AIR_ARRIVE=0.05; // 공중유닛 목표 근처 감속 시작 거리(정규화)
@@ -96,7 +102,7 @@ function gameIntroTick(dt){ const g=_gIntro; if(!g) return;
   _gIntro=null; const ph=document.getElementById('phone'); if(ph) ph.classList.remove('gIntroRun');
   if(typeof g.done==='function') g.done(); }
 function _nptScreen(e){ const v=document.getElementById('vMain').getBoundingClientRect(); return {x:e.clientX-v.left, y:e.clientY-v.top}; }
-function _nemoPinchStart(){ const p=[..._nptrs.values()]; box=null; drag=null; cmdMove=null; dragSet=[]; clearBox();   // 단일 제스처 취소
+function _nemoPinchStart(){ const p=[..._nptrs.values()]; box=null; drag=null; cmdMove=null; dragSet=[]; _gnd=null; clearBox();   // 단일 제스처 취소
   const v=G.viewT||(G.viewT={x:0.5,y:0.5,zoom:1});
   _nemoPinch={ d:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)||1, zoom:v.zoom, cx:(p[0].x+p[1].x)/2, cy:(p[0].y+p[1].y)/2, vx:v.x, vy:v.y }; }
 function _nemoPinchMove(){ const p=[..._nptrs.values()]; if(p.length<2||!_nemoPinch) return; const v=G.viewT, r=document.getElementById('vMain').getBoundingClientRect();
@@ -106,7 +112,7 @@ function _nemoPinchMove(){ const p=[..._nptrs.values()]; if(p.length<2||!_nemoPi
 function onDown(e){ if(G.strike){ strikeOnDown(e); return; } if((G.tab!=='Main'&&G.tab!=='Battle')||G.phase!=='playing'||G.bossOpen) return;
   _nptrs.set(e.pointerId, _nptScreen(e));
   if(_nptrs.size>=2){ _nemoPinchStart(); if(e.cancelable)e.preventDefault(); return; }   // 두 손가락 = 줌/팬(단일 제스처 취소)
-  const p=evPos(e); moved=false; _downTime=(e&&e.timeStamp)||0;
+  const p=evPos(e); moved=false; _downTime=(e&&e.timeStamp)||0; _gnd=null;
   if(G.bossPickArm){   // 보스 지정 파견: 유닛 클릭 → 그 유닛 1기 파견 후 모드 해제(한 번 누름=한 기)
     const up=hitUnitPrecise(p.x,p.y);
     if(up && !up.fixed) deployUnitToBoss(up);
@@ -139,15 +145,15 @@ function onDown(e){ if(G.strike){ strikeOnDown(e); return; } if((G.tab!=='Main'&
     if(_mem.length){ startRvBoard(u,_mem); box=null; drag=null; dragSet=[]; cmdMove=null; if(e.cancelable)e.preventDefault(); return; } }
   const grabSelf=u && G.sel.includes(u.uid);   // 잡은 게 이미 선택된 유닛(그룹 이동용)
   const multi=G.sel.length>1;                  // 다중 선택 상태
-  if(u && multi && !grabSelf){ // 다중 선택 중 다른 유닛 위 클릭 → 그 유닛 무시하고 그 지점으로 이동
-    cmdMove={x:p.x,y:p.y,issued:false}; assignFormation(p.x,p.y); box=null; drag=null; dragSet=[]; _tpHoldArm(p.x,p.y);
+  if(u && multi && !grabSelf){ // 다중 선택 중 다른 유닛 위 → 빈 바닥과 같다(뗄 때 정한다: 누르기 = 그 지점으로 이동 · 끌기 = 범위 지정)
+    _gndArm(p,e);
   } else if(u){ // 단일 선택(다른 유닛 클릭=재선택) 또는 그룹 내 유닛 잡기 → 선택 + 떼지 않고 드래그하면 이동
     if(!grabSelf) selectOne(u.uid);   // 이미 선택된 그룹의 한 명을 잡으면 그룹 전체 유지(다중 이동)
     drag=u.fixed?null:u; lastP=p; cmdMove=null; dragSet=[]; box=null;
   } else { const en=hitEnemyPrecise(p.x,p.y);
     if(en){ selectEnemy(en.eid); drag=null; dragSet=[]; box=null; cmdMove=null; }  // 적 직접 클릭 → 그 적 1마리 선택
-    else if(G.sel.length>0){ // 아군 선택됨 + 빈 곳 → 이동 명령
-      cmdMove={x:p.x,y:p.y,issued:false}; assignFormation(p.x,p.y); box=null; drag=null; dragSet=[]; _tpHoldArm(p.x,p.y);
+    else if(G.sel.length>0){ // 아군 선택됨 + 빈 곳 → 뗄 때 정한다(누르기 = 이동 명령 · 끌기 = 범위 지정)
+      _gndArm(p,e);
     } else { // 선택 없음 + 빈 곳 → 박스 선택
       box={x0:p.x,y0:p.y,x1:p.x,y1:p.y}; drag=null; dragSet=[]; cmdMove=null;
     }
@@ -157,9 +163,10 @@ function onDown(e){ if(G.strike){ strikeOnDown(e); return; } if((G.tab!=='Main'&
 function onMove(e){ if(G.strike){ strikeOnMove(e); return; } if(G.tab!=='Main'&&G.tab!=='Battle') return;
   if(_nptrs.has(e.pointerId)) _nptrs.set(e.pointerId, _nptScreen(e));
   if(_nemoPinch && _nptrs.size>=2){ _nemoPinchMove(); if(e.cancelable)e.preventDefault(); return; }   // 두 손가락 = 줌/팬
-  if((drag||cmdMove||box) && e.cancelable) e.preventDefault();   // 활성 제스처면 즉시 팬 가로채기 차단(미세 이동에서도) → 모바일 슬라이드 이동 끊김 방지
+  if((drag||cmdMove||box||_gnd) && e.cancelable) e.preventDefault();   // 활성 제스처면 즉시 팬 가로채기 차단(미세 이동에서도) → 모바일 슬라이드 이동 끊김 방지
   const p=evPos(e); moved=true;
   if(_tpHold){ const _hdx=(p.x-_tpHold.px)*GW, _hdy=(p.y-_tpHold.py)*GH; if(Math.hypot(_hdx,_hdy)>12) _tpHold=null; }   // 롱프레스 하차: 12px 이상 드래그하면 취소(=일반 이동)
+  if(_gnd){ if(Math.hypot(e.clientX-_gnd.sx, e.clientY-_gnd.sy)>TAP_SLOP){ box={x0:_gnd.x,y0:_gnd.y,x1:p.x,y1:p.y}; _gnd=null; drawBox(); } return; }   // 문턱을 넘었다 = 범위 지정(누른 자리부터)
   if(box){ box.x1=p.x; box.y1=p.y; drawBox(); return; }
   // 유닛을 누른 채 움직이면 → 직접 끌기 대신 '이동 명령' 시작(이동속도대로 따라옴)
   if(drag && !cmdMove){ if(lastP && Math.hypot((p.x-lastP.x)*GW,(p.y-lastP.y)*GH)<8) return;   // 미세 떨림 무시(탭=선택만)
@@ -184,6 +191,7 @@ function onUp(e){
   _tpHold=null;   // 롱프레스 하차: 손 떼면 취소(도착 후 0.3초 유지 전에 떼면 하차 안 함)
   if(e) _nptrs.delete(e.pointerId);
   if(_nemoPinch){ if(_nptrs.size<2){ _nemoPinch=null; } box=null; drag=null; cmdMove=null; dragSet=[]; return; }   // 줌/팬 중이었으면 단일 제스처 마무리 생략
+  if(_gnd) _gndGo();   // 끌지 않고 뗐다 = 그 자리로 이동 명령(아래 cmdMove 갈래가 마무리)
   if(cmdMove){ // 이동 명령: 손 떼도 목표 유지 → 도착까지 계속 이동(스타식). 클리어 안 함.
     cmdMove.issued=true; drag=null; dragSet=[]; lastP=null; return;
   }
@@ -262,12 +270,16 @@ function startRvBoard(t, members){ if(!t||!members||!members.length) return;
   else if(typeof deselectUnit==='function') deselectUnit();
   else { G.sel=(leftover.length?leftover.map(m=>m.uid):[]); if(typeof refreshSelCard==='function') refreshSelCard(); } }
 // 롱프레스 하차: 화물 실은 수송기(들) 선택 후 목적지를 꾹 누른 채 유지 → 그 지점 이동·정지 후에도 계속(TP_ARRIVE_HOLD초 이상) 누르고 있으면 그때 하차. 도착 전/후 0.3초 전에 떼면 이동만.
+function _gndArm(p,e){ _gnd={ x:p.x, y:p.y, sx:e.clientX, sy:e.clientY, t:0, tp:_tpLoadedSel().length>0 }; box=null; drag=null; dragSet=[]; cmdMove=null; }
+function _gndGo(){ const g=_gnd; _gnd=null; cmdMove={x:g.x,y:g.y,issued:false}; assignFormation(g.x,g.y); return g; }
+function _tpLoadedSel(){ return ((typeof G!=='undefined'&&G.sel)||[]).filter(id=>{ const u=G.units.find(v=>v.uid===id); return u&&isTransport(u)&&u.cargo&&u.cargo.length; }); }   // 지정 중인 「화물 실은 수송기」
 function _tpHoldArm(x,y){ _tpHold=null; if(!(typeof G!=='undefined'&&G.sel&&G.sel.length)) return;
-  const ids=G.sel.filter(id=>{ const u=G.units.find(v=>v.uid===id); return u&&isTransport(u)&&u.cargo&&u.cargo.length; });
+  const ids=_tpLoadedSel();
   if(!ids.length) return;   // 화물 실은 선택 수송기 없으면 감시 안 함(일반 이동만)
   const cl=(typeof clampInner==='function')?clampInner(x,y):{x:x,y:y};
   _tpHold={ pt:cl, ids:ids, px:x, py:y, aT:{} }; }
-function _tpHoldTick(dt){ if(!_tpHold||typeof G==='undefined'||!G.units) return;
+function _tpHoldTick(dt){ if(_gnd && _gnd.tp && (_gnd.t+=dt)>=TP_PRESS_HOLD){ const g=_gndGo(); _tpHoldArm(g.x,g.y); }   // 수송기: 가만히 눌렀다 = 이동을 먼저 내보내고 하차 감시
+  if(!_tpHold||typeof G==='undefined'||!G.units) return;
   const pt=_tpHold.pt;
   for(let i=_tpHold.ids.length-1;i>=0;i--){ const uid=_tpHold.ids[i], t=G.units.find(v=>v.uid===uid);
     if(!t||!isTransport(t)||!(t.cargo&&t.cargo.length)){ _tpHold.ids.splice(i,1); delete _tpHold.aT[uid]; continue; }
