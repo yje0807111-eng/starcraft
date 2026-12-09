@@ -3027,7 +3027,7 @@ async function groupGame(){
         const gaitAt=pxs=>{ for(let i=0;i<40;i++){ U[0].x+=pxs*0.016/300; run(1); } return A().gait; };   // 배속은 부드럽게 따라가므로(초당 6) 느림 → 중간 → 빠름 차례로 잰다
         const cap=A().gmax; const g0=gaitAt(0.5); let gm=null, vm=0; for(const v of [20,40,60,100,150,220,320]){ const g=gaitAt(v); if(g>0.55&&g<cap-0.05){ gm=g; vm=v; break; } } const g1=gaitAt(4000);
         assert(g0===0.5 && g1===cap && gm!=null, id+': 걸음 배속이 속도를 안 따른다 — 느림 '+g0+' · 빠름 '+g1+'(천장 '+cap+') · 중간 '+gm);
-        assert(cap===1.5, '걸음 천장 '+cap+' — 1.5 하나여야 한다(2026-12-09 사용자 「발이 너무 빨라지지 않게」)');
+        assert(cap===(id==='dragoon'?2.5:1.5), id+' 걸음 천장 '+cap+' — 센티넬 2.5 · 나머지 1.5(2026-12-09 사용자 「발이 너무 빨라지지 않게」 · 「센티넬만 따로 올려줘」)');
         // 위로 가도 발이 빨라지지 않는다 — 같은 화면 빠르기면 가로·세로 같은 배속(옛: 세로를 바닥으로 되펴 2배) · 앞의 아주 빠른 측정이 부드럽게 빠지도록 세 번 재서 가라앉힌다
         gaitAt(vm); gaitAt(vm); const gH=gaitAt(vm), gaitV=pxs=>{ for(let i=0;i<40;i++){ U[0].y+=pxs*0.016/300; run(1); } return A().gait; }, gV=gaitV(vm);
         assert(Math.abs(gV-gH)<=0.06*gH, id+': 세로 걸음 배속 '+gV+' ≠ 가로 '+gH+' — 세로를 바닥 속도로 되폈다');
