@@ -384,8 +384,6 @@
   .ubox.hero{border-width:2px;box-shadow:0 0 11px currentColor,inset 0 0 8px rgba(255,210,74,.25);
     background:radial-gradient(circle at 50% 35%,rgba(255,225,150,.18),rgba(20,14,4,.92))}
   .ubox.hero.model3d{border-color:transparent!important;box-shadow:none!important;background:none!important}  /* 3D 영웅: 네모 칸 제거(별★·금색 라벨로만 구분) */
-  .ulbl{font-size:8px;color:#9fc4dc;font-weight:600;letter-spacing:.3px;text-shadow:0 0 6px #000,0 1px 1px #000;white-space:nowrap}
-  .ulbl.hero{color:#ffc040}
   /* 선택 유닛 위 얇은 체력/실드 바(스타크래프트식) */
   /* 쉴드(하늘색)+HP=한 칸(딱 붙음) · 마나(보라)=한 줄 띄워 별도 칸(에테리얼 쉴드=위, HP=중간, 마나=아래) */
   .uhp{display:flex;flex-direction:column;gap:0;margin:2px 0 1px}

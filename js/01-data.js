@@ -247,7 +247,12 @@ function citizenSVG(){ return '<svg viewBox="0 0 24 24" width="100%" height="100
   +'<path d="M9.2 18.5v2.5M14.8 18.5v2.5" stroke="#8a6b16" stroke-width="1" opacity=".7"/>'
   +'<path d="M12 14v3.2" stroke="#8a6b16" stroke-width="1" opacity=".6"/></svg>'; }
 // 충돌(분리) 판정용 반경 — 그림보다 작게 잡아 유닛끼리 더 촘촘히 붙게.
-function collideR(u){ const s=U[u.id]; return (s?s.size:14) * 0.62; }   // 스펙 없는 표시용 유닛(색확인 swarm_larva 등)도 루프가 안 죽게 기본 14
+// 📏 네모 본편(2026-12-09 · 사용자 「유닛이 차지하는 공간이 너무 넓다 — 스타처럼 딱 붙을 수 있게」): 반경 = **모델 폭의 절반**.
+//   네모의 3D 모델 폭은 원작(BW) 유닛 폭 비율 그대로다(10-engine `nemoFitPx` · NEMO_SC_W) → 원작처럼 몸이 닿을 때까지 뭉친다.
+//   옛 값(size×0.62)은 줄이기 전 크기라 모델 폭의 1.6~2배였다(실측: 이웃 몸 사이 빈틈 중앙값 9.6px · 모델 폭 10.6px).
+function nemoUnitW(u){ return (typeof nemoFxOn==='function' && nemoFxOn() && typeof nemoFitPx==='function') ? nemoFitPx(u.id) : 0; }   // 네모 전장에서 이 유닛 모델의 화면 폭(px) · 아니면 0 — 3D 가 모델을 줄이는 조건(__nemoView)과 같은 판단(샌드박스·오토 배틀이 아니다)
+function collideR(u){ const w=nemoUnitW(u); if(w) return w/2;
+  const s=U[u.id]; return (s?s.size:14) * 0.62; }   // 스펙 없는 표시용 유닛(색확인 swarm_larva 등)도 루프가 안 죽게 기본 14
 // 합성 사다리(가격 오름차순) — 같은 유닛 3개 → 다음 등급 영웅
 
 // 유닛뽑기: 유닛을 시계처럼 원형 배치. 중앙 시민(셀렉터)이 이동→통과 시 구매.

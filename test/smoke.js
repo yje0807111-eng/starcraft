@@ -1277,6 +1277,31 @@ async function groupLobby(){
           hit=em+' 맞는 점 = 옛 자리에서 '+(h.y-l.y).toFixed(1)+'px(이 크기) · 유도탄 = 그 점'; }
         return Object.keys(a).length+'점 · 마린 총구 오른쪽 '+(a[mk].x-ux).toFixed(1)+' → 왼쪽 '+(b[mk].x-ux).toFixed(1)+'px · 탄 = 총구 · '+hit;
       } finally { _fxSk.length=0; for(const k in keep) G[k]=keep[k]; GW=keepGW[0]; GH=keepGW[1]; for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } });
+    // 📏 **네모 유닛 자리 = 모델 폭** (2026-12-09 사용자 「유닛이 차지하는 공간이 너무 넓다 — 스타처럼 딱 붙게 · HP 바가 옆 유닛과 겹친다 · 이름표는 원작에도 없다」)
+    //   실측(14기 전부 지정): 이웃 몸 사이 빈틈 중앙값 9.6 → 0px · HP 바 34 → 11px(모델 폭 10.6)
+    // ❤ **HP 바 = 스타식 칸 바**(같은 날 · 원작 화면을 보여 주며 「유닛이 바에 가려지게 · 폭도 두께도 칸으로 · 쉴드·마나 따로」)
+    //   바닥 캔버스(drawMain · 3D 아래)에 그린다 — DOM 바(.uhp)는 3D 위라 뒤 유닛의 몸을 덮었다.
+    await step('네모 유닛 자리·HP 바: 충돌 반경 = 모델 폭 절반 · HP 바는 3D 아래 바닥 캔버스에 칸 바(쉴드·HP 한 틀 · 마나는 띄운 틀) · 유닛 위 DOM 바·이름표 없음', async()=>{
+      skipIf(typeof nemoUnitW!=='function' || typeof drawSegBar!=='function' || !$('vMain'),'없음');
+      const keep={GW, GH, sandbox:G.sandbox, strike:G.strike, units:G.units, sel:G.sel};
+      try{ GW=380; GH=746; G.sandbox=false; G.strike=false;
+        const w=nemoFitPx('marine'); assert(w>0 && Math.abs(collideR({id:'marine'})-w/2)<1e-9, '네모 충돌 반경이 모델 폭 절반이 아니다: '+collideR({id:'marine'})+' (모델 폭 '+w+')');
+        G.sandbox=true; assert(collideR({id:'marine'})===U.marine.size*0.62, '샌드박스 충돌 반경까지 바뀌었다'); G.sandbox=false;
+        const u=initUnitStats({uid:'zz_pack', id:'marine', x:0.5, y:0.5}); G.units=[u]; G.sel=[u.uid]; renderUnits();
+        const el=document.querySelector('#vMain .unit[data-uid="'+u.uid+'"]');
+        assert(el && !el.querySelector('.uhp'), 'HP 바가 DOM(3D 위)에 남아 있다 — 뒤 유닛의 몸을 덮는다');
+        assert(!el.querySelector('.ulbl') && !/ulbl/.test(String(renderUnits)), '유닛 아래 이름표가 되살아났다(원작에도 없다 · 이름은 하단 정보 판에만)');
+        assert(/drawUnitBars\(ctx,W,H\)/.test(String(drawMain)), 'HP 바를 바닥 캔버스(drawMain · 3D 아래)에서 안 그린다');
+        // 칸 바를 실제로 그려 픽셀로 본다 — 폭 18 · 칸 3 → 6칸(2px 채움 + 1px 선) · HP 50% = 3칸 · 마나 틀은 한 칸 띄워 아래
+        const cv=document.createElement('canvas'); cv.width=100; cv.height=40; const cx=cv.getContext('2d');
+        drawSegBar(cx, 50, 10, 18, 3, [[{r:0.5, col:'#00ff00'}],[{r:1, col:'#ff00ff'}]]);
+        const px=(x,y)=>[...cx.getImageData(x,y,1,1).data].slice(0,3).join(',');
+        const hp=[0,1,2,3,4,5].map(i=>px(42+3*i,11));
+        assert(hp.slice(0,3).every(c=>c==='0,255,0') && hp.slice(3).every(c=>c!=='0,255,0'), 'HP 칸이 남은 양만큼 안 찬다: '+hp.join(' | '));
+        assert(px(44,11)==='0,0,0', '칸 사이 검은 선이 없다(칸으로 안 나뉜다): '+px(44,11));
+        assert(px(42,18)==='255,0,255' && cx.getImageData(42,15,1,1).data[3]===0, '마나 줄이 HP 틀 아래 한 칸 띄운 따로 틀로 안 나온다: '+px(42,18));
+        return '마린 모델 폭 '+w.toFixed(1)+'px = 충돌 지름 = HP 바 · 6칸 중 3칸 · 마나 틀 따로';
+      } finally { GW=keep.GW; GH=keep.GH; G.sandbox=keep.sandbox; G.strike=keep.strike; G.units=keep.units; G.sel=keep.sel; renderUnits(); } });
     // ✨ **아군 소환 연출** (2026-12-08 사용자: 「유닛들 소환할 때 소환되는 이펙트를 넣고 싶어」 → 「다」안 · 유닛 구매·뽑기·조합·포탑 건설)
     //   바닥 고리 + 빛 기둥 + 3D 모델이 0 에서 자란다 · 등급색 · 한 입구 summonFx
     //   🌟 레전드+ 는 연출 자체가 세진다(충전 → 폭발 · 흔들림은 연달아 터지면 한 번) — ⛔ 문구·화면 물들이기 없음(사용자 「텍스트나 화면 붉어진 표시 말고」)

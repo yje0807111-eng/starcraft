@@ -691,20 +691,47 @@ function drawMain(cvId){ const {ctx,W,H}=setup(cvId||'cvMain');
       if(e.flash>0){ ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=e.flash/4*0.7;
         ctx.fillStyle='#fff'; ctx.beginPath();ctx.arc(p.x,p.y,r*0.9,0,6.28);ctx.fill(); ctx.restore(); }
     }
-    // 체력/실드 바: 평소 숨김 → 선택된 적만 표시
-    if(G.selEnemy===e.eid){
-      const bw=base*2.6; const hpR=Math.max(0,e.hp/e.maxHp), shR=e.maxSh>0?Math.max(0,e.sh/e.maxSh):0;
-      const by=p.y-(e.model3d?46:base+8); ctx.globalAlpha=1;
-      ctx.fillStyle='#222a36';ctx.fillRect(p.x-bw/2,by,bw,3);
-      ctx.fillStyle=hpR>.4?'#46f06a':'#ff5c5c';ctx.fillRect(p.x-bw/2,by,bw*hpR,3);
-      if(e.maxSh>0){ ctx.fillStyle='#13314a';ctx.fillRect(p.x-bw/2,by-4,bw,2.5);
-        ctx.fillStyle='#5ad1ff';ctx.fillRect(p.x-bw/2,by-4,bw*shR,2.5); }
+    // 체력/실드 바: 평소 숨김 → 선택된 적만 표시(스타식 칸 바 · 3D 아래라 몸에 가린다)
+    if(G.selEnemy===e.eid){ ctx.globalAlpha=1;
+      const ew=(e.model3d&&nemoFitPx(e.model3d,true))||base*2.6, hov=(e.model3d&&nemoFxOn())?nemoCell(W,H)*NEMO_SIZE.hover:0;   // 폭 = 모델 폭 · 공중 적은 떠 있는 고리 아래
+      const row=[]; if(e.maxSh>0) row.push({r:e.sh/e.maxSh, col:SEG_BAR.sh}); row.push({r:e.hp/e.maxHp, col:hpBarColor(e.hp/e.maxHp)});
+      drawSegBar(ctx, p.x, p.y-hov+ew*SEG_BAR.below+1, ew, segBarPitch(W,H), [row]);
     }
   }
+  drawUnitBars(ctx,W,H);   // ❤ 지정한 유닛의 HP 바(스타식 칸 바) — 바닥 캔버스라 3D 유닛이 위를 덮는다
   if(G.opt&&G.opt.model3d===false) drawUnits2D(ctx,W,H);   // 3D 끈 경우(저화질/절전) 2D 마커로 유닛 표시
   if(fogEnabled()) drawFog(ctx,W,H);   // 🌫️ 전장의 안개 오버레이(지형·2D 이펙트 위, 유닛/줌 변환 안쪽)
   viewRestore(ctx,_vapply);   // 화면 줌/팬 변환 종료
 }
+// ❤ **HP 바 = 스타식 칸 바**(2026-12-09 사용자: 원작 화면을 보여 주며 「유닛이 HP 바에 가려지지 않게 — 바가 유닛에게 가려지고 ·
+//   폭과 두께도 각각 나눠서(마나·쉴드가 있다면)」 · 「두께가 다른 것들도」).
+//   · 바닥 캔버스(drawMain · 3D 아래)에 그린다 → 유닛 모델이 바를 덮는다. 옛 DOM 바(.uhp)는 3D 위라 뒤 유닛의 몸을 가렸다.
+//   · 폭 = 충돌 지름(collideR×2 · 네모 = 모델 폭) → 붙어 선 옆 유닛 바와 안 겹친다. 칸 하나 = 원작 3px(BW)를 그 전장 배율로(segBarPitch).
+//   · 두께도 칸으로 — 줄 하나 = 칸 하나 높이(정사각 칸) · 쉴드 줄은 HP 줄 바로 위(한 틀) · 마나는 한 칸 띄운 아래 틀. 줄마다 두께가 같다.
+//   · 칸 사이·테두리 = 칸의 1/3 검은 선(원작: 2px 채움 + 1px 선). 남은 양은 칸 단위로 올림(조금이라도 남으면 한 칸).
+//   · 바 위치 = 발밑 고리 바로 아래(고리 세로 반지름 ≈ 폭 × 0.29 — 부감 30°).
+const SEG_BAR={ bwPx:3, gapK:1/3, below:0.3, empty:'#2b3038', frame:'rgba(0,0,0,.92)', sh:'#5ad1ff', en:'#b06bff' };
+function segBarPitch(W,H){ return (nemoFxOn() && W) ? SEG_BAR.bwPx/32*nemoCell(W,H)*NEMO_SIZE.mag : SEG_BAR.bwPx; }   // 칸 하나(px)
+function drawSegBar(ctx, cx, top, w, P, groups){   // groups = [[{r,col}, …](한 틀의 줄들), …]
+  const n=Math.max(3, Math.round(w/P)), T=ctx.getTransform(), sx=T.a||1, sy=T.d||1;   // 칸·선을 화면 픽셀에 맞춘다(1.5px 칸이 번지지 않게)
+  const pD=Math.max(3, Math.round(w/n*sx)), gD=Math.max(1, Math.round(pD*SEG_BAR.gapK)), p=pD/sx, g=gD/sx, fw=n*p+g;
+  const x0=(Math.round((cx-fw/2)*sx+T.e)-T.e)/sx;
+  let y=(Math.round(top*sy+T.f)-T.f)/sy;
+  for(const rows of groups){ const k=rows.length;
+    ctx.fillStyle=SEG_BAR.frame; ctx.fillRect(x0, y, fw, k*p+g);
+    rows.forEach((row,j)=>{ const f=Math.ceil(Math.max(0,Math.min(1,row.r))*n-1e-9);
+      for(let i=0;i<n;i++){ ctx.fillStyle=i<f?row.col:SEG_BAR.empty; ctx.fillRect(x0+g+i*p, y+g+j*p, p-g, p-g); } });
+    y+=k*p+g+p; }   // 다음 틀은 한 칸 띄워
+}
+function drawUnitBars(ctx,W,H){ if(!G.units||!G.units.length) return;
+  const P=segBarPitch(W,H), all=(G.tab==='Battle'&&G.sandbox);   // 전투실험: 양팀 HP 상시 표시
+  ctx.globalAlpha=1;
+  for(const u of G.units){ if(u.atBoss || !(all || (G.sel&&G.sel.indexOf(u.uid)>=0))) continue;
+    const w=collideR(u)*2, hpR=(u.hp!=null?u.hp:u.maxHp)/(u.maxHp||1), row=[];
+    if(u.maxSh>0) row.push({r:(u.sh!=null?u.sh:u.maxSh)/u.maxSh, col:SEG_BAR.sh});
+    row.push({r:hpR, col:u.team==='foe'?'#ff5a5a':hpBarColor(hpR)});
+    const gs=[row]; if(u.maxEn>0) gs.push([{r:(u.en!=null?u.en:u.maxEn)/u.maxEn, col:SEG_BAR.en}]);   // ⚡ 마나
+    drawSegBar(ctx, u.x*W, u.y*H+w*SEG_BAR.below+1, w, P, gs); } }
 // 3D 오버레이 OFF일 때 캔버스에 직접 그리는 유닛/적 2D 마커(저사양·절전용)
 function drawUnits2D(ctx,W,H){ ctx.save();
   const pcol=PLAYER_VIEW_COLORS[(((G.tab==='Players'?G.curPlayer:(G.myPlayer||1))-1))%PLAYER_VIEW_COLORS.length];   // 플레이어 색(테두리)
@@ -2395,7 +2422,7 @@ function renderUnits(){ const v=document.getElementById('vMain'); if(!v) return;
   const live=new Set();
   for(const u of G.units){ if(u.atBoss) continue;   // 보스방 파견 유닛은 트랙에 표시 안 함
     live.add(u.uid);
-    const def=U[u.id]; const r=unitRadius(u), box=Math.round(r*2), seld=G.sel.includes(u.uid);
+    const def=U[u.id]; const nw=nemoUnitW(u), box=nw?Math.max(6,Math.round(nw)):Math.round(unitRadius(u)*2), seld=G.sel.includes(u.uid);   // 📏 네모: 상자·HP 바 = 모델 폭(옆 유닛과 안 겹친다 · 옛 값은 3배 넓었다)
     let rec=_uEls.get(u.uid);
     if(!rec || !rec.el.isConnected){ const el=document.createElement('div'); el.dataset.uid=u.uid; v.appendChild(el); rec={el:el, sig:null}; _uEls.set(u.uid, rec); }
     const el=rec.el;
@@ -2403,25 +2430,18 @@ function renderUnits(){ const v=document.getElementById('vMain'); if(!v) return;
       if(rec.lx!==_sx){ el.style.left=(_sx*100)+'%'; rec.lx=_sx; }   // 위치는 변한 프레임에만 기록(정지 유닛 대량일 때 스타일 무효화 방지)
       if(rec.ly!==_sy){ el.style.top=(_sy*100)+'%'; rec.ly=_sy; }
       if(rec.lz!==_vz){ el.style.transform='translate(-50%,-50%)'+(_vz!==1?(' scale('+_vz.toFixed(4)+')'):''); rec.lz=_vz; } }   // 크기도 줌에 맞춰(라벨·HP바 포함)
-    const maxHp=u.maxHp||1, hpR=Math.max(0,Math.min(1,(u.hp!=null?u.hp:maxHp)/maxHp));
-    const maxSh=u.maxSh||0, shR=maxSh>0?Math.max(0,Math.min(1,(u.sh!=null?u.sh:maxSh)/maxSh)):0;
-    const maxEn=u.maxEn||0, enR=maxEn>0?Math.max(0,Math.min(1,(u.en!=null?u.en:maxEn)/maxEn)):0;   // ⚡ 마나(에너지)
-    const _foe=(u.team==='foe'), _showBar=seld||(G.tab==='Battle'&&G.sandbox);   // 전투실험: 양팀 HP 상시 표시
-    const sig=u.id+'|'+box+'|'+(seld?1:0)+'|'+(_foe?'F':'A')+'|'+(u.hero?(u.lv||1):0)+'|'+(_showBar?(Math.round(hpR*40)+','+Math.round(shR*40)+','+Math.round(enR*40)):'')+'|c'+(u.cargo?u.cargo.length:0);
+    const _foe=(u.team==='foe');   // ❤ HP 바는 여기(DOM · 3D 위)가 아니라 바닥 캔버스에 그린다(drawUnitBars · 유닛이 바를 가린다)
+    const sig=u.id+'|'+box+'|'+(seld?1:0)+'|'+(_foe?'F':'A')+'|'+(u.hero?(u.lv||1):0)+'|c'+(u.cargo?u.cargo.length:0);
     if(sig===rec.sig) continue;   // 모양 그대로 → DOM 재구성 생략(리플로우 방지)
     rec.sig=sig;
     el.className='unit'+(seld?' sel':'')+(_foe?' foe':'');
-    const star=u.hero?(' '+'★'.repeat(Math.min(u.lv||1,3))):'';
-    const pad=Math.round(r*0.42);
-    let barH='';
-    if(_showBar){ const hpCol=_foe?'#ff5a5a':hpBarColor(hpR);
-      barH=_barsHTML({ w:box, hpR, hpCol, shR:maxSh>0?shR:null, enR:maxEn>0?enR:null }); }
+    const pad=Math.round(box*0.21);
     const _m3k=u.gmodel||def.model3d;   // 이 유닛이 쓸 3D 모델 키(가챠 전용 우선)
     const has3d=!!_m3k && !(G.opt&&G.opt.model3d===false) && window.M3D && window.M3D.hasModel && window.M3D.hasModel(_m3k);  // 모델이 실제 로드됐을 때만 투명(WebGL이 그림). 로드 전엔 SVG 폴백
     const iconHTML=has3d?'':unitSVG(u.id);
-    const lblHTML = seld ? '<div class="ulbl'+(u.hero?' hero':'')+'">'+gNameStar(u,def)+star+'</div>' : '';   // 이름은 선택(지정) 시에만 표시
+    // 🏷 유닛 아래 이름표는 없앴다(2026-12-09 사용자 「실제 스타크래프트에도 안 나온다」) — 이름은 하단 정보 판(cmdcard)에만
     const cargoH = (isTransport(u) && !seld) ? ('<div style="text-align:center;font-size:8px;font-weight:600;color:#9fd6ff;opacity:.8;text-shadow:0 1px 1px #000;line-height:1;margin-top:0">▲'+(u.cargo?u.cargo.length:0)+'/'+transportCap(u)+'</div>') : '';   // 수송 탑승수 뱃지(작게·선택 시 숨김 — 하단 패널 표시)
-    el.innerHTML='<div class="ubox'+(u.hero?' hero':'')+(has3d?' model3d':'')+'" style="width:'+box+'px;height:'+box+'px;color:'+def.color+';padding:'+pad+'px">'+iconHTML+'</div>'+barH+lblHTML+cargoH;
+    el.innerHTML='<div class="ubox'+(u.hero?' hero':'')+(has3d?' model3d':'')+'" style="width:'+box+'px;height:'+box+'px;color:'+def.color+';padding:'+pad+'px">'+iconHTML+'</div>'+cargoH;
   }
   for(const [uid,rec] of _uEls){ if(!live.has(uid)){ rec.el.remove(); _uEls.delete(uid); } }   // 죽은/파견된 유닛 정리
 }
