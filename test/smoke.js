@@ -3023,10 +3023,14 @@ async function groupGame(){
           out.push(id+' 걷기 '+(z.run.w/z.static.w).toFixed(3)+' · 대기 '+(z.stay.w/z.static.w).toFixed(3)); }
         // 같은 새 리그로 구운 공격(척후병 낫)·작업(생산자 집게) 모델도 같은 크기여야 한다 — 크기 보정(ATK_SCALE_OVR·RUN_SCALE_OVR)이 리그와 어긋나면 공격·작업할 때만 커지거나 작아진다
         for(const [k,ref] of [['atk','stay'],['work','run']]){ if(!z[k]) continue; const r=z[k].w/z[ref].w; assert(Math.abs(r-1)<0.05, id+' '+k+' 모델 폭이 '+ref+' 의 '+r.toFixed(3)+'배'); out.push(id+' '+k+' '+r.toFixed(3)); }
-        // 🦶 걸음 배속: 거의 안 움직이면 바닥(0.5) · 아주 빠르면 천장(2.5 · 벌레류는 GAIT_MAX_OVR) · 그 사이면 사이 — 바닥 속도를 읽고 있다는 증거
+        // 🦶 걸음 배속: 거의 안 움직이면 바닥(0.5) · 아주 빠르면 천장(1.5 · 모두 같다) · 그 사이면 사이 — 속도를 읽고 있다는 증거
         const gaitAt=pxs=>{ for(let i=0;i<40;i++){ U[0].x+=pxs*0.016/300; run(1); } return A().gait; };   // 배속은 부드럽게 따라가므로(초당 6) 느림 → 중간 → 빠름 차례로 잰다
-        const cap=A().gmax; const g0=gaitAt(0.5); let gm=null; for(const v of [20,40,60,100,150,220,320]){ const g=gaitAt(v); if(g>0.55&&g<cap-0.05){ gm=g; break; } } const g1=gaitAt(4000);
-        assert(g0===0.5 && g1===cap && gm!=null, id+': 걸음 배속이 바닥 속도를 안 따른다 — 느림 '+g0+' · 빠름 '+g1+'(천장 '+cap+') · 중간 '+gm);
+        const cap=A().gmax; const g0=gaitAt(0.5); let gm=null, vm=0; for(const v of [20,40,60,100,150,220,320]){ const g=gaitAt(v); if(g>0.55&&g<cap-0.05){ gm=g; vm=v; break; } } const g1=gaitAt(4000);
+        assert(g0===0.5 && g1===cap && gm!=null, id+': 걸음 배속이 속도를 안 따른다 — 느림 '+g0+' · 빠름 '+g1+'(천장 '+cap+') · 중간 '+gm);
+        assert(cap===1.5, '걸음 천장 '+cap+' — 1.5 하나여야 한다(2026-12-09 사용자 「발이 너무 빨라지지 않게」)');
+        // 위로 가도 발이 빨라지지 않는다 — 같은 화면 빠르기면 가로·세로 같은 배속(옛: 세로를 바닥으로 되펴 2배) · 앞의 아주 빠른 측정이 부드럽게 빠지도록 세 번 재서 가라앉힌다
+        gaitAt(vm); gaitAt(vm); const gH=gaitAt(vm), gaitV=pxs=>{ for(let i=0;i<40;i++){ U[0].y+=pxs*0.016/300; run(1); } return A().gait; }, gV=gaitV(vm);
+        assert(Math.abs(gV-gH)<=0.06*gH, id+': 세로 걸음 배속 '+gV+' ≠ 가로 '+gH+' — 세로를 바닥 속도로 되폈다');
       } finally { for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } }
     return '대기→걷기 전환 · 폭 비율 '+out.join(' / '); });
   // 🦶 건설지(오토 배틀·관리자 건설 탭)는 다른 그리기 경로(syncBuild)다 — 2026-12-08 전엔 거기서 걷기 클립이 늘 1배속이라 생산자가 키의 12배/초로 달리며 발이 14배 미끄러졌다
