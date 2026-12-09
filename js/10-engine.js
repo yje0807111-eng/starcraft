@@ -161,32 +161,38 @@ const TILE_ROCK_ISO=new Image(); TILE_ROCK_ISO.src='assets/tiles/camp_rock_iso.w
  *   적은 길 폭을 못 넘는다(roadFill). 3D 는 `nemoFitPx` 를 읽어 맞춘다(90-m3d `_nemoMul`). */
 const NEMO_TRACK_TILES=26;
 const NEMO_SIZE={ roadFill:0.95, padCells:2, hover:0.7, airHit:1.1 };   // 적 최대 폭(길 폭 대비) · 포탑 발판 칸 수 · 공중 적이 길 위로 뜨는 높이(칸) · 공중 적 맞는 자리 = 몸 가운데 높이(칸 · AIR_HIT_OFF)
-// 🏃📏 **내 유닛 = 원작 짝의 폭·빠르기**(2026-12-09 사용자 「이동속도가 너무 제각각 — 실제 스타 유닛 속도를 조사해 맞춰 · 크기도 같이」)
-//   값의 출처 = BWAPI `UnitType.cpp`(원작 units.dat · flingy.dat) — 상자 = unitDimensions(W = left+right+1 · H = up+down+1, px) · 빠르기 = unitTopSpeeds(px/frame · 업그레이드 전).
-//   짝(원작 → 우리 · data/base_stats.md 매핑): 마린 레인저 · 고스트 저격수 · 히드라 스파이크 · 골리앗 기갑병 · 드라군 센티넬 · 아칸 보이드 ·
-//     벌처 레이서 · 저글링 척후병 · 파이어뱃 화력병 · 시즈탱크 공성전차 · 질럿 광전사 · 럴커 가시여왕 · 레이스 전투기 · 커세어 요격기 ·
-//     **울트라리스크 여제**(표에 짝이 없어 근접·광역·큰 몸으로 골랐다).
-//   ⭐ 키 = 모델(u.gmodel||u.id) — 뽑기 유닛은 성능을 빌린 유닛(프록시)이 따로라, 프록시로 재면 공성전차가 기갑병 폭 · 전투기가 포탑 발판(2칸)이 됐다.
-//   📐 **크기는 위에서 본 넓이로 맞춘다**(같은 날 사용자 「공성전차 좀 작은 느낌 아니야?」): 원작 상자(W×H px)와 같은 넓이의 정사각 한 변 = √(W·H) 를
-//     모델의 위에서 본 넓이 한 변 √(가로·깊이)에 맞춘다(90-m3d `_nemoK` · `bases.fw`). 옛 규칙(모델의 **긴 변** = 원작 W)은 길쭉한 모델을 깎았다 —
-//     공성전차(길이:폭 1.76)가 32×18px · 레이서 32×15 · 광전사 23×10 · 보이드 32×17 로 원작 상자(32×32 · 23×19)보다 한참 작았다.
-//     건물은 발판에 긴 변(발판 칸 수) · 적은 긴 변이 길 폭을 못 넘는다(`nemoRoadCap`).
-const NEMO_SC_BOX={ marine:[17,20], ghost:[15,22], hydra:[21,23], goliath:[32,32], dragoon:[32,32], archon:[32,32],   // 내 유닛(모델 id) · BWAPI unitDimensions W×H(px)
-  racer:[32,32], snapper:[16,16], machinegun:[23,22], tank:[32,32], blade:[23,19], thornqueen:[32,32], matron:[38,32], skyguard:[38,30], skydancer:[36,32],
-  stinger:[24,24], hellfire:[49,37], falcon:[36,32], observer:[32,32], seraph:[40,32], kronos:[44,44], venom:[44,44],   // 적(ENEMY_MODEL · 원작 스커지·발키리·스카웃·옵저버·셔틀·아비터·디바우러
-  medusa:[48,48], pelican:[49,37], overlord:[50,50], archangel:[64,64], dreadnought:[75,59],   //  ·퀸·드랍쉽·오버로드·캐리어·배틀)
-  wyvern:[44,44], aegis:[65,50], behemoth:[44,44] };   // 개인 보스(뮤탈·사이언스 베슬·가디언) — 빠져 있어 옛 크기(축척 1)로 그려졌다 · 헬파이어(발키리)는 폭 25 로 잘못 적혀 있었다(BWAPI 49)
-const NEMO_SC_SPD={ marine:4, ghost:4, hydra:3.66, goliath:4.57, dragoon:5, archon:4.92,
-  racer:6.4, snapper:5.49, machinegun:4, tank:4, blade:4, thornqueen:5.82, matron:5.12, skyguard:6.67, skydancer:6.67 };
+// 🎭 **원작 유닛 표 `SC_UNIT` — 아군·적 구분이 없다**(2026-12-09 사용자: 「적과 아군의 구분이 없는 시스템 — 같은 캐릭터가 어떨 땐 적, 어떨 땐 아군 · 스타크래프트처럼」)
+//   키 = 캐릭터(3D 모델 id). 같은 캐릭터면 내 편이든 적이든 크기·빠르기가 같다(레이스 = 내 「전투기」 = 라운드 4 의 적).
+//     내 유닛 → `u.gmodel||u.id` · 적 → `e.ch`(라운드 적 = ENEMY_MODEL[원작 이름] · 라운드 보스 = BOSS_AIR · 개인 보스 = PBOSS_TYPES.model)
+//   값 = BWAPI `UnitType.cpp`(원작 units.dat · flingy.dat · 이름으로 맞춰 확인) — w×h = unitDimensions(W = left+right+1 · H = up+down+1, px) · spd = unitTopSpeeds(px/frame · 업그레이드 전).
+//   짝(원작 → 우리 이름)은 data/base_stats.md — 울트라리스크 → 여제만 그 표에 없어 근접·광역·큰 몸으로 골랐다.
+//   📏 크기: 원작 상자 넓이의 한 변 √(W·H) 를 모델의 위에서 본 넓이 한 변에 맞춘다(90-m3d `_nemoK` · `bases.fw` · 사용자 「공성전차 좀 작은 느낌」 —
+//     옛 규칙(모델의 긴 변 = W)은 길쭉한 모델을 깎았다: 공성전차 32×18 · 레이서 32×15 · 광전사 23×10). 건물은 긴 변을 발판에 · 적은 긴 변이 길 폭을 못 넘는다(`nemoRoadCap`).
+//   🏃 빠르기: 원작 px/frame × SC_FPS ÷ 32 = 칸/초(바닥) — 내 유닛 `nemoMoveSpd` · 적 `trackDD`. 샌드박스·오토 배틀은 아직 U 표를 쓴다.
+const SC_UNIT={
+  marine:{sc:'마린', w:17, h:20, spd:4},          ghost:{sc:'고스트', w:15, h:22, spd:4},        machinegun:{sc:'파이어뱃', w:23, h:22, spd:4},
+  racer:{sc:'벌처', w:32, h:32, spd:6.4},          tank:{sc:'시즈탱크', w:32, h:32, spd:4},       goliath:{sc:'골리앗', w:32, h:32, spd:4.57},
+  skyguard:{sc:'레이스', w:38, h:30, spd:6.67},    pelican:{sc:'드랍쉽', w:49, h:37, spd:5.47},   aegis:{sc:'사이언스 베슬', w:65, h:50, spd:5},
+  hellfire:{sc:'발키리', w:49, h:37, spd:6.6},     dreadnought:{sc:'배틀크루저', w:75, h:59, spd:2.5},
+  snapper:{sc:'저글링', w:16, h:16, spd:5.49},     hydra:{sc:'히드라', w:21, h:23, spd:3.66},     thornqueen:{sc:'럴커', w:32, h:32, spd:5.82},
+  matron:{sc:'울트라리스크', w:38, h:32, spd:5.12}, overlord:{sc:'오버로드', w:50, h:50, spd:0.83}, wyvern:{sc:'뮤탈리스크', w:44, h:44, spd:6.67},
+  stinger:{sc:'스커지', w:24, h:24, spd:6.67},     medusa:{sc:'퀸', w:48, h:48, spd:6.67},        venom:{sc:'디바우러', w:44, h:44, spd:5},
+  behemoth:{sc:'가디언', w:44, h:44, spd:2.5},
+  blade:{sc:'질럿', w:23, h:19, spd:4},            dragoon:{sc:'드라군', w:32, h:32, spd:5},      archon:{sc:'아칸', w:32, h:32, spd:4.92},
+  skydancer:{sc:'커세어', w:36, h:32, spd:6.67},   falcon:{sc:'스카웃', w:36, h:32, spd:5},       observer:{sc:'옵저버', w:32, h:32, spd:3.33},
+  seraph:{sc:'셔틀', w:40, h:32, spd:4.43},        kronos:{sc:'아비터', w:44, h:44, spd:5},       archangel:{sc:'캐리어', w:64, h:64, spd:3.33} };
 const SC_FPS=1000/42;   // 원작 「가장 빠름」 = 한 프레임 42ms(Liquipedia Distance — 칸/초 = px/frame × 1000 ÷ 42 ÷ 32)
-// 네모 본편만(샌드박스·오토 배틀은 U.moveSpd 그대로) · 돌려주는 값은 moveSpd 와 같은 단위 — 이동 코드가 MOVE_MUL·NEMO_SPD_MUL 을 곱하니 나눠 둔다
-function nemoMoveSpd(u){ const s=nemoFxOn() && GW && NEMO_SC_SPD[u.gmodel||u.id];
-  return s ? s*SC_FPS/32*nemoCell(GW,GH)/GW/(MOVE_MUL*NEMO_SPD_MUL) : ((U[u.id]&&U[u.id].moveSpd)||0.13); }
+function scCellsPerSec(id){ const s=SC_UNIT[id]; return s ? s.spd*SC_FPS/32 : 0; }   // 그 캐릭터의 바닥 빠르기(칸/초)
+// 내 유닛 — 돌려주는 값은 moveSpd 와 같은 단위(이동 코드가 MOVE_MUL·NEMO_SPD_MUL 을 곱하니 나눠 둔다) · 네모 본편만(샌드박스·오토 배틀은 U.moveSpd 그대로)
+function nemoMoveSpd(u){ const c=nemoFxOn() && GW && scCellsPerSec(u.gmodel||u.id);
+  return c ? c*nemoCell(GW,GH)/GW/(MOVE_MUL*NEMO_SPD_MUL) : ((U[u.id]&&U[u.id].moveSpd)||0.13); }
+// 적 — 칸/초를 길 위 진행(d · 한 바퀴 = 1)으로 바꾼다. **화면 기준**: 가로 변·세로 변 같은 화면 빠르기(내 유닛 이동 `nemoAY` 와 같은 규칙 · 2026-12-09 사용자 확정)
+function trackDD(d, cells){ const g=geom(GW,GH); return cells*nemoCell(GW,GH)/(2*(g.bw+g.bh)); }
 function nemoCell(W,H){ return geom(W,H).bw/NEMO_TRACK_TILES; }
 function nemoFitPx(id,enemy){ if(!GW||!GH) return 0; const c=nemoCell(GW,GH);   // 이 모델의 크기(px) — 건물 = 발판 폭 · 유닛·적 = 원작 상자 넓이의 한 변(충돌 지름·HP 바 폭도 이것)
   if(typeof isFixed==='function' && isFixed(id)) return NEMO_SIZE.padCells*c;
-  const b=NEMO_SC_BOX[id]; if(!b) return 0;
-  const px=Math.sqrt(b[0]*b[1])/32*c;   // 원작 px → 칸(한 타일 = 32px)
+  const b=SC_UNIT[id]; if(!b) return 0;
+  const px=Math.sqrt(b.w*b.h)/32*c;   // 원작 px → 칸(한 타일 = 32px)
   return enemy ? Math.min(px, nemoRoadCap()) : px; }
 function nemoRoadCap(){ return 2*geom(GW,GH).bw*NEMO_ROAD*NEMO_SIZE.roadFill; }   // 적의 긴 변 상한(길 폭)
 const NEMO_TILE_K=NEMO_TRACK_TILES/8;   // 판 가로에 바닥 타일 몇 장 — 타일 한 장 = 8칸(바깥 건설 격자와 같다)
@@ -988,22 +994,20 @@ function infIncomeMul(){ if(!mapCfg('infinite')||(G.round||0)<=30) return 1; ret
 /* UNIT_PWR → NEMO_BAL.unitPwr */   // 유닛 개별 공격력 배율(적게·강하게 — 상한 50→35 보정)
 function unitDmgParts(u){ if(typeof G!=='undefined' && G.sandbox && !G.strike){ const _b=(u.hero?HERO_STAT_MUL:1); const base=Math.round((Ueff(u).dmg||0)*_b); return {base, up:0, total:base, wlv:0}; }   // 관리자: base_stats 공격력 그대로(가챠·업글 배율 없음 — 전투 DPS와 동일)
   const d=U[u.id]; const wlv=(G.atkLv&&G.atkLv[gachaWpn(u)])||0;
-  const lv=(1+((u.lv||1)-1)*0.6)*gachaTierMul(u)*((G.metaB&&G.metaB.atkMul)||1)*UNIT_PWR*((G.teamAtk)||1);   // 등급·메타·개별 강화 + 팀 공격버프
+  const lv=(1+((u.lv||1)-1)*0.6)*gachaTierMul(u)*UNIT_PWR*((G.teamAtk)||1);   // 등급·개별 강화 + 팀 공격버프
   const ov=GDMG_OVR[u.gid];   // 구조물 프록시 가챠 유닛의 기본치 교정
   const base=Math.round((ov?ov.dmg:(u.hero?d.hdmg:d.dmg))*lv);
   const upMul=(u&&u.gtier&&UP_TIER_MUL[u.gtier])||1;   // 등급이 오를수록 업글 1회 증가폭도 커짐
   let total=(u.id==='turret'||u.id==='photon') ? base : base+Math.round((ov?ov.up:(u.hero?d.hup:d.up))*wlv*1.2*upMul);   // 타워: 무기 업그레이드 비례 상승 제거(초반 강·고정)
-  if(u.id==='turret'||u.id==='photon'){ total=Math.round(total*((G.metaB&&G.metaB.towerMul)||1)); }   // 타워 강화(메타)로 성장
   return {base, up:total-base, total, wlv}; }
 // 공중공격 분해(airDmg 있는 유닛만). 없으면 null.
 function unitAirParts(u){ const d=U[u.id]; if(d.airDmg==null) return null;
   if(typeof G!=='undefined' && G.sandbox && !G.strike){ const _b=(u.hero?HERO_STAT_MUL:1); const e=Ueff(u); const base=Math.round((e.airDmg!=null?e.airDmg:0)*_b); return {base, up:0, total:base}; }   // 관리자: base_stats 공중공격력
-  const wlv=(G.atkLv&&G.atkLv[gachaWpn(u)])||0; const lv=(1+((u.lv||1)-1)*0.6)*gachaTierMul(u)*((G.metaB&&G.metaB.atkMul)||1);   // 등급 배율 + 메타 공격력↑
+  const wlv=(G.atkLv&&G.atkLv[gachaWpn(u)])||0; const lv=(1+((u.lv||1)-1)*0.6)*gachaTierMul(u);   // 등급 배율
   const ov=GDMG_OVR[u.gid];   // 오버라이드 유닛은 공중=지상 동일
   const aD=ov?ov.dmg:(u.hero?(d.hairDmg!=null?d.hairDmg:d.airDmg):d.airDmg);
   const aU=ov?ov.up:(u.hero?(d.hairUp!=null?d.hairUp:d.airUp):d.airUp);
   const base=Math.round(aD*lv); let total=(u.id==='turret'||u.id==='photon') ? base : base+Math.round(aU*wlv*1.2);   // 타워: 업그레이드 비례 상승 제거(초반 강·고정)
-  if(u.id==='turret'||u.id==='photon'){ total=Math.round(total*((G.metaB&&G.metaB.towerMul)||1)); }   // 타워 강화(메타)
   return {base, up:total-base, total}; }
 
 function buyUnit(id){
@@ -1081,7 +1085,6 @@ function drawGacha(){
   if(G.mineral<mapCfg('gachaCost',GACHA_COST)) return;
   G.mineral-=mapCfg('gachaCost',GACHA_COST);
   let tier=gachaRollTier();
-  if(G.guarTickets>0){ if(tier==='common') tier='rare'; G.guarTickets--; }   // 확정 뽑기권: 레어+ 보장
   const pool=gachaUnitsOfTier(tier); const gu=pool[Math.floor(Math.random()*pool.length)];
   const ctr=trackCenter(); const sp=clampInner(ctr.x+(Math.random()-.5)*.08, ctr.y+(Math.random()-.5)*.08);
   spawnGachaUnit(gu.id, sp.x, sp.y);
@@ -1107,8 +1110,7 @@ function energyDraw(){
   else if(r<0.85){ base=7;  lbl='👍';      col='#6ff0a0'; }
   else if(r<0.97){ base=12; lbl='✨ 행운'; col='#5ad1ff'; }
   else { base=22; lbl='💥 대박'; col='#ffd24a'; }
-  base=Math.round(base*((G.metaB&&G.metaB.energyDrawMul)||1));   // 메타: 에너지 뽑기 강화
-  const before=G.gas; gainGas(base); const real=G.gas-before;   // 에너지 획득 메타(energyMul) 반영
+  const before=G.gas; gainGas(base); const real=G.gas-before;
   if(typeof playSfx==='function') playSfx(base>=12?'hero_merge':'buy_unit');
   const box=document.getElementById('gachaResult');
   if(box){ box.style.setProperty('--gc', col);
@@ -1136,7 +1138,6 @@ function energyDrawAll(){
   let total=0, jack=0;
   for(let i=0;i<n;i++){ const r=Math.random(); let base;
     if(r<0.55) base=4; else if(r<0.85) base=7; else if(r<0.97){ base=12; } else { base=22; jack++; }
-    base=Math.round(base*((G.metaB&&G.metaB.energyDrawMul)||1));
     const before=G.gas; gainGas(base); total+=G.gas-before; }
   if(typeof playSfx==='function') playSfx('hero_merge');
   const col='#00e5ff', box=document.getElementById('gachaResult');
@@ -1231,7 +1232,6 @@ function autoDrawStep(){
   const cost=mapCfg('gachaCost',GACHA_COST); if(G.mineral<cost) return;
   G.mineral-=cost;
   let tier=gachaRollTier();
-  if(G.guarTickets>0){ if(tier==='common') tier='rare'; G.guarTickets--; }
   const pool=gachaUnitsOfTier(tier); const gu=pool[Math.floor(Math.random()*pool.length)];
   const ctr=trackCenter(); const sp=clampInner(ctr.x+(Math.random()-.5)*.08, ctr.y+(Math.random()-.5)*.08);
   spawnGachaUnit(gu.id, sp.x, sp.y);
@@ -1247,7 +1247,7 @@ function autoEnergyStep(){
   const cost=mapCfg('energyDrawCost',ENERGY_DRAW_COST);
   const n=Math.floor(G.mineral/cost); if(n<=0) return; G.mineral-=n*cost;
   for(let i=0;i<n;i++){ const r=Math.random(); let base; if(r<0.55)base=4; else if(r<0.85)base=7; else if(r<0.97)base=12; else base=22;
-    base=Math.round(base*((G.metaB&&G.metaB.energyDrawMul)||1)); gainGas(base); }
+    gainGas(base); }
   updateHud();
 }
 // 자동 개인 보스: 토글된 보스 중 해금·쿨0·미활동인 것 소환
@@ -1305,7 +1305,7 @@ const ENEMY_MODEL={ '옵저버':'observer', '오버로드':'overlord',   // 적 
   '발키리':'hellfire', '드랍쉽':'pelican', '배틀':'dreadnought',
   '아비터':'kronos', '셔틀':'seraph', '케리어':'archangel', '스카웃':'falcon',
   '스커지':'stinger', '디바우러':'venom', '퀸':'medusa',
-  '레이스':'skyguard', '커세어':'skydancer' };   // 레이스·커세어=기존 모델 재사용
+  '레이스':'skyguard', '커세어':'skydancer' };   // 🎭 적과 아군의 구분이 없다 — 레이스·커세어는 내 전투기·요격기와 같은 캐릭터(SC_UNIT 하나)
 try{ window.ENEMY_MODEL=ENEMY_MODEL; }catch(e){}   // M3D 모듈(별도 스코프) tintModel 폴백용
 // 적/보스 표시 이름 — 모델 id → 한글 이름(스타크래프트명 대신 새 기함 이름). 매핑 없으면 적 한글명 그대로.
 const MODEL_NAME_KR={ hellfire:'헬파이어', pelican:'펠리컨', dreadnought:'드레드노트', kronos:'크로노스', seraph:'세라프', archangel:'아크엔젤', falcon:'팔콘', stinger:'스팅어', venom:'베놈', medusa:'메두사',
@@ -1314,8 +1314,8 @@ function enemyName(n){ const mdl=ENEMY_MODEL[n]; return (mdl&&((U[mdl]&&U[mdl].n
 // 라운드 보스 3D 모델 풀(공중유닛 순환) — 보스 라운드마다 다른 기함. 모델 미로드 맵에선 null→2D capital 폴백.
 const BOSS_AIR=['archangel','kronos','dreadnought','pelican','venom','medusa','seraph','hellfire','falcon','stinger'];
 const BOSS_SCALE_E=2.0;   // 라운드 보스 모델 확대 배율(일반 적 대비)
-function roundBossModel(){ const every=mapCfg('bossEvery',BOSS_EVERY); const bi=Math.max(0,Math.floor(G.round/every)-1)%BOSS_AIR.length;
-  const cand=BOSS_AIR[bi]; return (window.M3D && M3D.hasModel && M3D.hasModel(cand)) ? cand : null; }   // 로드된 경우만 3D
+function roundBossChar(){ const every=mapCfg('bossEvery',BOSS_EVERY); return BOSS_AIR[Math.max(0,Math.floor(G.round/every)-1)%BOSS_AIR.length]; }   // 이번 라운드 보스 캐릭터
+function roundBossModel(){ const cand=roundBossChar(); return (window.M3D && M3D.hasModel && M3D.hasModel(cand)) ? cand : null; }   // 로드된 경우만 3D
 const SPAWN_LEAD=0.58;   // 출현 이펙트 시작 → 실제 등장(에너지 모임 후 플래시 시점)까지 지연(초)
 // ── 개인 보스 4종(고정 난이도 — 라운드 무관, 등급별 도전) ──
 const PBOSS_TYPES=[
@@ -1340,32 +1340,31 @@ function pbossUnlocked(pt){ if(!G.pbUnlockedOnce) G.pbUnlockedOnce={};
   return live; }
 function spawnEnemy(opts){ opts=opts||{}; const pt=opts.pbType||null; const pboss=!!opts.pboss||!!pt, boss=!!opts.boss||pboss, special=!!opts.special; const m=roundDef(G.round);
   const idn=(!boss&&!special&&!pboss&&G.round>20)?MON[((G.round-21)%9+9)%9]:m;   // R21~29: 겉모습(이름·모델·도형·종족)만 R1~9 순환 · 스탯(hp/sh/ar)은 m 유지
-  const mb=G.metaB||{};   // 메타 강화: 적 체력/방어/이속 감소(개인)
   const _D=(DIFFICULTY[G.difficulty]||DIFFICULTY.normal);
   const _inf=mapCfg('infinite'); const _effR=_inf?Math.min(G.round,30):G.round;   // 무한모드: 라운드 램프는 R30에서 고정, 이후 루프 배수로 연속 성장
   let _infMul=1;
   if(_inf){ if(G.round>30) _infMul=Math.pow(mapCfg('infLoopHpMul',2.2),(G.round-30)/30);   // 30라운드마다 ×infLoopHpMul (연속 곡선)
     const _sc=mapCfg('infSoftCap',200); if(G.round>_sc) _infMul*=Math.pow(mapCfg('infWallMul',1.4),G.round-_sc); }   // 소프트캡: 200 이후 급가속 → 자연 탈락
-  const hpMul=_D.enemyHp*(mb.enemyHpMul||1)*TEMPO_HP_MUL
+  const hpMul=_D.enemyHp*TEMPO_HP_MUL
   *Math.pow(HP_RAMP_BASE, Math.max(0, _effR-4))
   *(G.round<10?EARLY_HP_MUL:(G.round<13?1.3:1))
   *(_D.enemyHp<=1 ? (EARLY3_BOOST[G.round]||1) : 1);   // ×템포 ×초반보정(R10 이전 ×1.7) ×초반 라운드 부스트(R1~4, 이지/노말만 — 1레어 솔로 방지)
   // 라운드 보스(필수처치)는 enemyHp(나이트=320배)면 처치 불가 → 완만한 bossHp 계수(1.0~3.0)로 분리. 초반보정 제외.
-  const bossMul=(_D.bossHp||1)*(mb.enemyHpMul||1)*TEMPO_HP_MUL;   // 라운드 램프는 bossHp(r) 곡선에 포함 → 여기선 난이도(bossHp계수)·템포·메타만
+  const bossMul=(_D.bossHp||1)*TEMPO_HP_MUL;   // 라운드 램프는 bossHp(r) 곡선에 포함 → 여기선 난이도(bossHp계수)·템포만
   const coinMult=_D.coinMult||1;
-  const hp = pt ? pt.hp : Math.round((boss ? bossHp(_effR)*bossMul*((mb.rbossHpMul)||1) : m.hp*hpMul) * _infMul);   // 개인보스=고정 / 라운드보스 / 일반 (무한모드=×_infMul 루프 성장)
+  const hp = pt ? pt.hp : Math.round((boss ? bossHp(_effR)*bossMul : m.hp*hpMul) * _infMul);   // 개인보스=고정 / 라운드보스 / 일반 (무한모드=×_infMul 루프 성장)
   const sh = pt ? 0 : (boss?0:Math.round(m.sh*hpMul));
   const mod=(!boss && !special && !pt && G.roundMod)?ROUND_MODS[G.roundMod]:null;   // 라운드 모디파이어(일반 적만)
-  let ar = pt ? pt.ar : Math.max(0, (boss?Math.round(m.ar*0.5):m.ar) - (mb.enemyArmor||0));   // 보스 방어=그 라운드의 절반(등급 관문은 일반 라운드가 담당)
-  let spd = (0.018+(boss?0:0.004))*(mb.enemySlowMul||1);
+  let ar = pt ? pt.ar : Math.max(0, (boss?Math.round(m.ar*0.5):m.ar));   // 보스 방어=그 라운드의 절반(등급 관문은 일반 라운드가 담당)
+  const ch = pt ? pt.model : ((boss&&!pboss) ? roundBossChar() : ENEMY_MODEL[idn.n]);   // 🎭 이 적의 캐릭터(SC_UNIT 키 · 모델이 안 왔어도 정해진다)
+  let spd = scCellsPerSec(ch)||scCellsPerSec('marine');   // 🏃 원작 빠르기(칸/초 · 바닥) — 옛: 일반 0.022 · 보스 0.018(한 바퀴 비율 ÷4 · 캐릭터와 무관하게 다 같았다 ≈ 7.5칸/초)
   if(mod){ if(mod.spd) spd*=mod.spd; if(mod.ar) ar=Math.round(ar*mod.ar); }
-  if(!boss && idn && idn.n==='스커지') spd*=1.5;   // 스커지: 고속 비행(자폭형) — 이동속도 ↑
   const _rbm = (boss && !pboss) ? roundBossModel() : null;   // 라운드 보스 전용 3D 모델(공중유닛, 로드된 경우만)
   const _ptm = (pt && pt.model && window.M3D && M3D.hasModel && M3D.hasModel(pt.model)) ? pt.model : null;   // 개인보스 3D 모델(공중유닛, 로드된 경우만)
   const e={eid:G.eSeq++, d:0, hp:hp, maxHp:hp, sh:sh, maxSh:sh, ar:ar,   // 개인 보스도 일반 적처럼 시작지점(d=0)에서 등장 후 트랙 따라 이동
     regen:(mod&&mod.regen)||0, split:(mod&&mod.split&&Math.random()<0.6)?1:0,   // 재생/분열 모디파이어
-    speed:spd, boss:boss, special:special, pboss:pboss, pbId:pt?pt.id:null, life:pboss?120:null, pbCol:pt?pt.col:null,
-    bonus:pt?Math.round(pt.bonus*coinMult*((mb.pbossRewardMul)||1)):0, bonusE:pt?Math.round((pt.egy||0)*((mb.pbossRewardMul)||1)):0,   // 처치 보상(coinMult×메타 개인보스 보상)
+    speed:spd, ch:ch, boss:boss, special:special, pboss:pboss, pbId:pt?pt.id:null, life:pboss?120:null, pbCol:pt?pt.col:null,
+    bonus:pt?Math.round(pt.bonus*coinMult):0, bonusE:pt?Math.round(pt.egy||0):0,   // 처치 보상(coinMult)
     flash:0, name:pt?pt.name:((boss&&!pboss)?((U[_rbm]&&U[_rbm].name)||MODEL_NAME_KR[_rbm]||'보스'):(special?'스페셜':enemyName(idn.n))),   // 라운드 보스=관리자 유닛명, 일반=관리자 유닛명(R21~29=R1~9 겉모습)
     shape:boss?'capital':enemyShape(idn.n), race:enemyRace(idn.n), ph:(G.eSeq*0.7)%6.283, hit:0,
     model3d: pt ? _ptm : ((boss&&!pboss)?_rbm:(boss?null:(ENEMY_MODEL[idn.n]||null))), bossScale:(_ptm||_rbm)?BOSS_SCALE_E:undefined};   // 개인보스=전용 모델 / 라운드보스=공중 기함 / 일반=기존(R21~29=R1~9 모델)
@@ -1383,7 +1382,7 @@ function summonPersonalBoss(typeId){
     return; }
   if(G.enemies.some(e=>e.pboss && e.pbId===typeId)){ toast('⚠️ 이미 이 보스가 활동 중입니다'); return; }
   if((G.pbossCds[typeId]||0)>0){ toast('🔒 '+pt.name+' 재소환까지 '+Math.ceil(G.pbossCds[typeId])+'초'); return; }
-  G.pbossCds[typeId]=Math.round(240*((G.metaB&&G.metaB.pbossCdMul)||1));   // 4분 쿨다운 × 메타 쿨감(보스별 개별)
+  G.pbossCds[typeId]=240;   // 4분 쿨다운(보스별 개별)
   spawnEnemy({pbType:pt});
   if(typeof playSfxT==='function') playSfxT('boss',1500);
   const coinMult=(DIFFICULTY[G.difficulty]||DIFFICULTY.normal).coinMult||1;
@@ -1406,7 +1405,6 @@ function applyAttackerTraits(e){ const a=curAttacker(); if(!a||!a.gid) return; c
   }
 }
 function hitEnemy(e,dmg){ if(!_dotHit) applyAttackerTraits(e);   // 직격 시 특성 디버프(독 틱 재진입 제외)
-  if(e.boss && !e.pboss && G.metaB && G.metaB.rbossDmgMul) dmg*=G.metaB.rbossDmgMul;   // 메타: 라운드 보스(10·20·30)에 주는 피해 증가
   if(e.vulnT>0) dmg*=(1+(e.vuln||0));                            // 마깍(취약)=받는 피해↑
   const ar=Math.max(0,(e.ar||0)-(e.arDown||0));                 // 방깍=유효 방어↓
   let d=Math.max(1, Math.round(dmg*ARMOR_K/(ARMOR_K+ar)));      // 비율 방어 모델
@@ -1457,7 +1455,7 @@ function unitAI(dt){ const M=Math.min(GW,GH);
       if(tgt){ const p=posAt(tgt.d,GW,GH), o=u._fofs||{dx:0,dy:0}, cl=clampInner((p.x+o.dx)/GW,(p.y+o.dy)/GH); tx=cl.x; ty=cl.y; u._chasing=true; }  // 사거리 안 적 포위 위치로 이동
       else u._chasing=false; }   // 사거리 안 적 없으면 정지(쫓아가지 않음)
     if(tx==null){ u.moving=false; continue; }
-    const AY=nemoAY(), dx=tx-u.x, dy=(ty-u.y)*AY, d=Math.hypot(dx,dy);   // 🧭 바닥 기준 거리(세로를 가로 단위로 환산)
+    const AY=nemoAY(), dx=tx-u.x, dy=(ty-u.y)*AY, d=Math.hypot(dx,dy);   // 🧭 화면 기준 거리(세로를 가로 단위로 환산)
     if(d<0.006){ u.moving=false; continue; }
     let dirx=dx/d, diry=dy/d;
     // 다른 유닛 회피 조향: 밀치지 않고 옆으로 돌아감(전방 장애물은 접선으로 비킴)
@@ -1473,7 +1471,7 @@ function unitAI(dt){ const M=Math.min(GW,GH);
     let mx=dirx+sx, my=diry+sy; const ml=Math.hypot(mx,my)||1; mx/=ml; my/=ml;
     const spd=nemoMoveSpd(u)*MOVE_MUL*NEMO_SPD_MUL*dt;   // 🏃 원작 빠르기 비율
     const cl=clampInner(u.x+mx*Math.min(spd,d), u.y+my*Math.min(spd,d)/AY); u.x=cl.x; u.y=cl.y; u.moving=true;
-    if(def.model3d){ const fa=Math.atan2(mx,my); u.face=Math.round(fa/(Math.PI/8))*(Math.PI/8); }
+    if(def.model3d){ const fa=Math.atan2(mx,my*nemoFloorK()); u.face=Math.round(fa/(Math.PI/8))*(Math.PI/8); }   // 얼굴 = 바닥 각도
       if(AIR_FLOAT_GIDS[u.gid]) emitEngineExhaust(u, u.x*GW, u.y*GH-16, mx, my, dt); }   // 비행체: 엔진 분사
 }
 // 전투 단계 시작(준비단계 통과 or 라운드 전환 공통)
@@ -1494,9 +1492,9 @@ function _mkAdd(d, hp, ar, spd, name, shape, race){ return {eid:G.eSeq++, d:((d|
   speed:spd, boss:false, special:false, pboss:false, life:null, flash:4, name:name||'적', shape:shape||'orb', race:race||'union', ph:(G.eSeq*0.7)%6.283, hit:0, model3d:null }; }
 const BOSS_SUMMON_INT=12;   // 보스 소환 간격(초) — 필수처치 2분 라운드라 절제
 function bossSummon(boss){ const m=roundDef(G.round), hp=Math.round(m.hp*0.5);
-  for(let k=0;k<2;k++){ const e=_mkAdd((boss.d||0)+(Math.random()-0.5)*0.05, hp, 0, 0.024, '스커지', enemyShape('스커지'), enemyRace('스커지')); e.model3d=ENEMY_MODEL['스커지']||'stinger'; G.enemies.push(e); } }   // 보스 소환 = 스커지(3D 모델). 알림 채팅 없음 — 소환된 적은 화면에 보임
+  for(let k=0;k<2;k++){ const e=_mkAdd((boss.d||0)+(Math.random()-0.5)*0.05, hp, 0, scCellsPerSec('stinger'), '스커지', enemyShape('스커지'), enemyRace('스커지')); e.model3d=ENEMY_MODEL['스커지']||'stinger'; e.ch='stinger'; G.enemies.push(e); } }   // 보스 소환 = 스커지(3D 모델). 알림 채팅 없음 — 소환된 적은 화면에 보임
 function splitEnemy(e){ const hp=Math.round((e.maxHp||e.hp)*0.4);
-  for(let k=0;k<2;k++){ const ne=_mkAdd((e.d||0)+(k?0.015:-0.015), hp, Math.round((e.ar||0)*0.5), (e.speed||0.02)*1.15, e.name, e.shape, e.race); ne.model3d=e.model3d||null; G.enemies.push(ne); } }   // 분열 적도 부모 3D 모델 상속(2D 방지)
+  for(let k=0;k<2;k++){ const ne=_mkAdd((e.d||0)+(k?0.015:-0.015), hp, Math.round((e.ar||0)*0.5), e.speed*1.15, e.name, e.shape, e.race); ne.model3d=e.model3d||null; ne.ch=e.ch; G.enemies.push(ne); } }   // 분열 적도 부모 3D 모델 상속(2D 방지)
 function beginActivePhase(){ G.roundPhase='active'; G.roundTime=isBossRound(G.round)?BOSS_ROUND_TIME:mapCfg('roundTime',ROUND_TIME); G.spawnTimer=0; G.pendSpawn.length=0;
   if(typeof playSfx==='function') playSfx(isBossRound(G.round)?'boss':'round_start');   // 라운드/보스 시작음
   if(isBossRound(G.round)){ G.roundMod=null; G.toSpawn=0; spawnEnemy({boss:true}); if(typeof playSfxT==='function') playSfxT('boss',1500); }   // 보스 라운드: 보스 1마리만(자체 패턴)
@@ -1628,7 +1626,7 @@ function step(dt){
       const n=G.round+1;
       if(n>mapCfg('rounds',TOTAL_ROUNDS) && !mapCfg('infinite')){ G.phase='won'; if(typeof playSfx==='function') playSfx('win'); showOverlay(); nemoGameOver('won'); return; }
       gainGas(mapCfg('roundClearEnergyBase',1)+Math.floor(G.round*mapCfg('roundClearEnergyPer',0.34)));   // 라운드 클리어 보너스(하향)
-    { const _cap=(mapCfg('interestCap',500)+((G.metaB&&G.metaB.interestCap)||0))*infIncomeMul(); const _per=mapCfg('interestPer',100);   // 라운드 정산 이자: 보유 크레딧 100당 N%(한도까지) — 비축 보상(무한=한도 수입배율)
+    { const _cap=mapCfg('interestCap',500)*infIncomeMul(); const _per=mapCfg('interestPer',100);   // 라운드 정산 이자: 보유 크레딧 100당 N%(한도까지) — 비축 보상(무한=한도 수입배율)
       const _int=Math.floor(Math.min(G.mineral,_cap)/_per)*Math.round(_per*mapCfg('interestRate',0.05));
       if(_int>0){ const _bm=G.mineral; gainMineral(_int); toast('💰 이자 +'+(G.mineral-_bm)+' C (보유 '+_bm+' C)'); } }
       G.round=n; beginActivePhase(); }   // 2라운드부터는 준비시간 없이 즉시 전투
@@ -1654,7 +1652,7 @@ function step(dt){
         G.sparks.push({x:q.x+(Math.random()-0.5)*10,y:qy+(Math.random()-0.5)*8,vx:(Math.random()-0.5)*18,vy:26+Math.random()*22,life:0.3,len:2.5,color:Math.random()<0.5?'#9fd356':'#d6ff7a'}); }
       if(e.psnT<=0){ e.psnStk=0; e.psnDmg=0; } }
     if(e.pboss && e.life!=null) e.life-=dt;   // 개인 보스 수명(2분) 카운트다운
-    e.d=(e.d+e.speed*_sm*dt*4)%1; if(e.flash>0) e.flash--; if(e.hit>0) e.hit=Math.max(0,e.hit-dt*5); if(e.shHit>0) e.shHit=Math.max(0,e.shHit-dt*4); }
+    e.d=(e.d+trackDD(e.d, e.speed*_sm*dt))%1; if(e.flash>0) e.flash--; if(e.hit>0) e.hit=Math.max(0,e.hit-dt*5); if(e.shHit>0) e.shHit=Math.max(0,e.shHit-dt*4); }   // 🏃 e.speed = 칸/초(바닥) → 길 위 진행
   if(G.roundPhase==='active'){ for(const e of G.enemies){ if(!e.boss||e.pboss) continue;   // 라운드 보스 주기적 소환
     e.summonT=(e.summonT==null?BOSS_SUMMON_INT:e.summonT)-dt; if(e.summonT<=0){ e.summonT=BOSS_SUMMON_INT; bossSummon(e); } } }
   if(G.pbossCds){ for(const k in G.pbossCds){ if(G.pbossCds[k]>0) G.pbossCds[k]=Math.max(0,G.pbossCds[k]-dt); } }   // 개인 보스 재소환 쿨다운(보스별 개별)
@@ -1715,7 +1713,7 @@ function step(dt){
       let bD=Infinity,bE=null,bx=0,by=0;
       for(const e of G.enemies){ if(!e.boss) continue; const p=posAt(e.d,GW,GH); const dx=p.x-ux,dy=p.y-uy,d2=dx*dx+dy*dy; if(d2<bD){ bD=d2; bE=e; bx=p.x; by=p.y; } }
       if(bE){ tgt=bE; tgtX=bx; tgtY=by; } }
-    if(def.model3d && tgt && !u.moving){ const fa=Math.atan2(tgtX-ux, tgtY-uy); u.face=Math.round(fa/(Math.PI/8))*(Math.PI/8); }  // 정지 + 대상 바라봄
+    if(def.model3d && tgt && !u.moving){ const fa=Math.atan2(tgtX-ux, (tgtY-uy)*nemoFloorK()); u.face=Math.round(fa/(Math.PI/8))*(Math.PI/8); }  // 정지 + 대상 바라봄
     _fxSk.length=0; const _fk=nemoFxK(u); let _f0=(_fk!==1 && tgt)?fxMark():null;
     const tv=tgt?fxHit(tgt):null;   // 🎯 그림이 맞는 자리(모델 몸 가운데) — 사거리·범위 판정은 tgtX/tgtY·tp(옛 자리) 그대로   // 🔷 네모: 이 유닛이 줄어든 만큼 이번 발사 이펙트도(fxShrink)
     if(u.gmodel==='racer'){   // 레이서: 데미지 cd와 무관하게 끊김 없는 기관총 스트림(시각)
@@ -1754,7 +1752,7 @@ function step(dt){
       for(let k=_sb;k<G.shots.length;k++) G.shots[k].uid=u.uid;            // 이번 공격이 만든 발사체에 출처 태깅
       for(let k=_pb;k<G.pendingHits.length;k++) G.pendingHits[k].uid=u.uid;
       for(let k=_mb;k<(G.matronWaves||[]).length;k++) G.matronWaves[k].uid=u.uid;
-      const cdv=cdOf(u,def)*(u.adr>0?0.5:1)*((G.metaB&&G.metaB.aspdMul)||1); u.cd=cdv; u.cdMax=cdv; u.atkT=0.6; } }  // 레이서·발칸=초고속 연사. 아드레날린 0.5배. ×메타 공격속도(aspdMul). cdMax=장전 진행도용
+      const cdv=cdOf(u,def)*(u.adr>0?0.5:1); u.cd=cdv; u.cdMax=cdv; u.atkT=0.6; } }  // 레이서·발칸=초고속 연사. 아드레날린 0.5배. cdMax=장전 진행도용
   // 명중 대기(발사체) 처리 — 도달 시 데미지 적용
   for(let i=G.pendingHits.length-1;i>=0;i--){ const h=G.pendingHits[i]; h.t+=dt;
     if(h.t>=h.dur){ const e=G.enemies.find(x=>x.eid===h.eid);

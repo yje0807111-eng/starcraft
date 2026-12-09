@@ -3043,17 +3043,20 @@ async function groupGame(){
       assert(a.gv>0 && a.gait>1.05 && a.gait<=a.gmax, wk+': 건설지 걸음 배속이 안 붙었다: '+JSON.stringify(a));
       return wk+' 바닥 '+a.gv+'키/초 · 배속 '+a.gait+'(천장 '+a.gmax+')';
     } finally { G.tech=keep; M3D.syncBuild([], 300, 300, 0, 1); } });
-  await step('네모 이동: 바닥 기준으로 가로·세로 같은 빠르기 · 레인저 = 원작 빠르기(칸/초)', ()=>{
+  await step('네모 이동: 화면 기준으로 가로·세로 같은 빠르기(원작 2D) · 레인저 = 원작 빠르기(칸/초)', ()=>{
     skipIf(typeof stepCmdMove!=='function'||typeof nemoAY!=='function'||typeof NEMO_SPD_MUL==='undefined','네모 이동 없음');
-    const sv=G.units, tl=(window.M3D&&M3D.viewTilt)?M3D.viewTilt():Math.PI/6;
+    const sv=G.units;
     const go=(tx,ty)=>{ const u={uid:'zz_mv', id:'marine', x:0.3, y:0.33, moveTo:{x:tx,y:ty}}; G.units=[u];
       for(let i=0;i<50;i++) stepCmdMove(0.016);   // 관성이 붙은 뒤의 평균(0.8초)
-      return Math.hypot((u.x-0.3)*GW, (u.y-0.33)*GH/Math.sin(tl)); };   // 바닥 px(세로는 부감만큼 되편다)
+      return Math.hypot((u.x-0.3)*GW, (u.y-0.33)*GH); };   // 화면 px(2026-12-09 사용자 「화면 기준」 — 옛 바닥 기준은 화면에서 세로가 절반이었다)
     try{
       const h=go(0.9,0.33), v=go(0.3,0.53), r=v/h;
-      assert(Math.abs(r-1)<0.08, '세로/가로 바닥 속도 '+r.toFixed(2)+'배 — 세로 환산(nemoAY)이 빠졌다(예전엔 약 4배)');
-      const want=NEMO_SC_SPD.marine*SC_FPS/32*nemoCell(GW,GH)*0.8;   // 원작 4px/frame = 2.98칸/초(2026-12-09 사용자 「전체 속도도 크기 기준에 맞춰」 — 그전 「네모만 절반」은 이 3배였다)
-      assert(h>want*0.75 && h<want*1.05, '마린 0.8초 바닥 거리 '+h.toFixed(0)+'px — 기대 '+want.toFixed(0)+'(관성 포함 · 원작 2.98칸/초)');
+      assert(Math.abs(r-1)<0.08, '세로/가로 화면 속도 '+r.toFixed(2)+'배 — 세로 환산(nemoAY = GH/GW)이 틀렸다(바닥 기준이면 0.5 · 환산이 없으면 약 2)');
+      // 얼굴은 바닥 각도: 화면 대각(가로·세로 같은 px) = 바닥 63° → π/8 로 스냅(화면 각도 45° 를 그대로 쓰면 π/4)
+      { const u={uid:'zz_mv', id:'marine', x:0.3, y:0.33, moveTo:{x:0.3+100/GW, y:0.33+100/GH}}; G.units=[u]; for(let i=0;i<20;i++) stepCmdMove(0.016);
+        assert(Math.abs(u.face-Math.PI/8)<1e-6, '화면 대각 이동의 얼굴 '+u.face.toFixed(3)+' — 바닥 각도(π/8)가 아니다(화면 각도면 π/4)'); }
+      const want=SC_UNIT.marine.spd*SC_FPS/32*nemoCell(GW,GH)*0.8;   // 원작 4px/frame = 2.98칸/초(2026-12-09 사용자 「전체 속도도 크기 기준에 맞춰」 — 그전 「네모만 절반」은 이 3배였다)
+      assert(h>want*0.75 && h<want*1.05, '마린 0.8초 가로 거리 '+h.toFixed(0)+'px — 기대 '+want.toFixed(0)+'(관성 포함 · 원작 2.98칸/초)');
       assert(NEMO_SPD_MUL===0.5, 'NEMO_SPD_MUL 이 바뀌었다('+NEMO_SPD_MUL+') — 네모에선 nemoMoveSpd 가 나눠 지우지만 샌드박스 전투 이동은 이 값을 탄다');
       return '세로/가로 '+r.toFixed(2)+' · 마린 0.8초 '+h.toFixed(0)+'px(원작 '+want.toFixed(0)+')';
     } finally { G.units=sv; } });
@@ -3061,14 +3064,14 @@ async function groupGame(){
   //   값 = BWAPI UnitType.cpp(units.dat · flingy.dat) · 자 = 칸 하나 = 원작 한 타일(32px) — 건물·유닛·적·빠르기 전부 · 키 = 모델(뽑기 유닛은 프록시가 아니다)
   //   실측(고치기 전 · 바닥 px/초): 레인저 107 · 기갑병·공성전차 45 · 보이드·여제 56 — 원작과 상관없는 2.4배 차이였다
   await step('네모 유닛 빠르기·폭: 원작 짝(BWAPI) 비율 · 키 = 모델(화력병≠레인저 · 전투기≠포탑 발판) · 실제 이동도 그 비율 · 샌드박스는 그대로', ()=>{
-    skipIf(typeof nemoMoveSpd!=='function'||typeof NEMO_SC_SPD==='undefined'||typeof stepCmdMove!=='function','없음');
+    skipIf(typeof nemoMoveSpd!=='function'||typeof SC_UNIT==='undefined'||typeof stepCmdMove!=='function','없음');
     const keep={sandbox:G.sandbox, strike:G.strike, units:G.units};
     try{ G.sandbox=false; G.strike=false;
       const sp=u=>nemoMoveSpd(u), m=sp({id:'marine'});
       const cps=m*MOVE_MUL*NEMO_SPD_MUL*GW/nemoCell(GW,GH);   // 칸/초
       assert(Math.abs(cps-4*1000/42/32)<1e-6, '레인저가 원작 빠르기(2.98칸/초)가 아니다: '+cps.toFixed(2));
       assert(typeof NEMO_SIZE.mag==='undefined' && Math.abs(nemoFitPx('marine')-Math.sqrt(17*20)/32*nemoCell(GW,GH))<1e-9 && Math.abs(nemoFitPx('turret')-2*nemoCell(GW,GH))<1e-9, '유닛과 건물의 자가 다르다(칸 = 원작 32px · 레인저 √(17·20)/32칸 · 포탑 2칸)');
-      for(const k of ['wyvern','aegis','behemoth','hellfire']) assert(NEMO_SC_BOX[k] && NEMO_SC_BOX[k][0]>=44, k+' 상자가 원작(BWAPI 44~65)이 아니다: '+NEMO_SC_BOX[k]);
+      for(const k of ['wyvern','aegis','behemoth','hellfire']) assert(SC_UNIT[k] && SC_UNIT[k].w>=44, k+' 상자가 원작(BWAPI 44~65)이 아니다: '+JSON.stringify(SC_UNIT[k]));
       const R={ dragoon:[{id:'dragoon'},5/4], racer:[{id:'marine',gmodel:'racer'},6.4/4], tank:[{id:'goliath',gmodel:'tank'},1], hydra:[{id:'hydra'},3.66/4] };
       for(const k in R){ const r=sp(R[k][0])/m; assert(Math.abs(r-R[k][1])<1e-6, k+' 빠르기가 원작 비율이 아니다: '+r.toFixed(3)+' (원작 '+R[k][1].toFixed(3)+')'); }
       assert(nemoUnitW({id:'marine',gmodel:'machinegun'})===nemoFitPx('machinegun') && nemoFitPx('machinegun')>nemoFitPx('marine'), '화력병 폭이 제 모델(원작 파이어뱃 23)이 아니라 레인저(프록시 17)를 따른다');
@@ -3081,6 +3084,26 @@ async function groupGame(){
       G.sandbox=true; assert(nemoMoveSpd({id:'dragoon'})===U.dragoon.moveSpd, '샌드박스 빠르기까지 바뀌었다');
       return '센티넬/레인저 실제 이동 '+rr.toFixed(2)+'(원작 1.25) · 화력병 폭 '+nemoFitPx('machinegun').toFixed(1)+'px · 전투기 '+nemoFitPx('skyguard').toFixed(1)+'px';
     } finally { G.sandbox=keep.sandbox; G.strike=keep.strike; G.units=keep.units; } });
+  // 🎭 아군·적 구분 없는 캐릭터 표 하나(2026-12-09 사용자 「같은 캐릭터가 어떨 땐 적, 어떨 땐 아군 — 스타크래프트처럼」)
+  //   적도 그 표의 원작 빠르기(칸/초 · 바닥)로 길을 돈다. 옛: 캐릭터와 무관하게 다 같은 한 바퀴 비율(≈ 7.5칸/초 · 오버로드도 스커지도)
+  await step('적 빠르기 = 원작(캐릭터 표 SC_UNIT 하나 · 아군 짝과 같다) · 가로·세로 변 같은 화면 빠르기 · 보스·개인 보스도 캐릭터 값', ()=>{
+    skipIf(typeof trackDD!=='function'||typeof spawnEnemy!=='function','없음');
+    assert(typeof NEMO_SC_BOX==='undefined' && typeof NEMO_SC_SPD==='undefined', '아군·적 표가 다시 갈라졌다(NEMO_SC_BOX/SPD)');
+    const keep={en:G.enemies, ps:G.pendSpawn, round:G.round, mod:G.roundMod};
+    try{ G.enemies=[]; G.pendSpawn=[]; G.roundMod=null;
+      const one=(r,o)=>{ G.round=r; spawnEnemy(o); const ps=G.pendSpawn.pop(); return ps?ps.e:G.enemies.pop(); };
+      const ov=one(2), sc=one(3), wr=one(4);
+      assert(ov.ch==='overlord' && sc.ch==='stinger' && wr.ch==='skyguard', '적 캐릭터 키: '+[ov.ch,sc.ch,wr.ch]);
+      const cps=id=>SC_UNIT[id].spd*SC_FPS/32;
+      assert(Math.abs(ov.speed-cps('overlord'))<1e-9 && Math.abs(sc.speed-cps('stinger'))<1e-9, '적 빠르기가 원작이 아니다: 오버로드 '+ov.speed.toFixed(2)+' · 스커지 '+sc.speed.toFixed(2));
+      assert(Math.abs(wr.speed-nemoMoveSpd({id:'turret',gmodel:'skyguard'})*MOVE_MUL*NEMO_SPD_MUL*GW/nemoCell(GW,GH))<1e-9, '레이스(적)와 내 전투기(같은 캐릭터)의 빠르기가 다르다');
+      const pb=one(1,{pbType:PBOSS_TYPES[0]}); assert(pb.ch==='wyvern' && Math.abs(pb.speed-cps('wyvern'))<1e-9, '개인 보스 빠르기: '+pb.ch+' '+pb.speed);
+      // 길 위 진행: 가로 변·세로 변 모두 화면에서 같은 칸/초(화면 기준 · 옛 바닥 기준은 세로 변이 절반)
+      const g=geom(GW,GH), tot=2*(g.bw+g.bh), c=nemoCell(GW,GH);
+      const hz=trackDD(0.1*g.bw/tot, 1)*tot/c, vt=trackDD((g.bw+0.5*g.bh)/tot, 1)*tot/c;
+      assert(Math.abs(hz-1)<1e-9 && Math.abs(vt-1)<1e-9, '길 진행 환산: 가로 '+hz.toFixed(3)+' · 세로 '+vt.toFixed(3)+' (둘 다 1 이어야 한다)');
+      return '오버로드 '+cps('overlord').toFixed(2)+' · 스커지 '+cps('stinger').toFixed(2)+' · 레이스 '+cps('skyguard').toFixed(2)+'칸/초';
+    } finally { G.enemies=keep.en; G.pendSpawn=keep.ps; G.round=keep.round; G.roundMod=keep.mod; } });
   // 건물 = 전장 병력 공급원(오토배틀 전용). 표의 건물 키·유닛 id가 실재해야 웨이브에서 실제로 배출된다.
   // 또한 이 규칙은 관리자 건설에 새어 나가면 안 된다(건물 프로필 설명 오염 선례).
   await step('건물→전장 배출표: 키 실재 + 관리자 미오염', ()=>{

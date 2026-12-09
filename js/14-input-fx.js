@@ -50,12 +50,16 @@ let cmdMove=null;    // 이동 명령 목표 {x,y} — 선택 유닛들이 이�
 let _tpHold=null;   // 롱프레스 하차 감시: {pt(하차지점), ids(수송기), px/py(누른지점), aT(수송기별 도착 후 경과)}
 const TP_ARRIVE_HOLD=0.3, TP_DROP_R=18;   // 도착·정지 후 계속 눌러야 하차하는 시간(초) / 도착 판정 반경(px)
 const MOVE_MUL=3.0;  // 이동속도 배율(유닛 def.moveSpd × 이 값/초). 느리게/빠르게 조절
-// 🧭 네모 바닥의 세로 환산(정규 좌표 y 1 = 가로 몇 칸의 바닥인가) — 판이 세로로 길고(GH>GW) 바닥이 부감 30°(2:1 마름모)라 같은 0.1 이라도 세로가 훨씬 멀다.
-//   이걸 안 넣으면 세로 이동이 바닥 기준 가로의 약 4배 빨랐다(2026-12-08 사용자 「세로·가로 속도 차이가 너무 난다」 · 실측 GW 380 × GH 746).
+// 🧭 네모 이동의 세로 환산(정규 좌표 y 1 = 가로 정규 몇) — **화면 기준**: 화면에서 가로·세로가 같은 빠르기(원작 스타는 2D 라 어느 방향이든 같은 px/초).
+//   2026-12-09 사용자(「가로로 이동할 때랑 세로로 이동할 때랑 속도가 다르다」 → 가안 「화면 기준」 확정): 옛 바닥 기준(÷ sin 부감)은 화면에서 세로가 정확히 절반(레인저 37 ↔ 18.5px/초)이었다.
+//   ⛔ 바닥 기준(÷ sin(부감))으로 되돌리지 말 것 · 그 대가로 바닥 위 세로는 가로의 2배라 걸음(_gaitStep · 바닥 속도)이 세로로 갈 때 2배로 빨라진다.
+//   그 전(2026-12-08 이전)은 환산이 아예 없어 판이 세로로 길어(GH>GW) 세로가 화면에서 약 2배 빨랐다.
 // 🐢 네모 유닛 이동 = MOVE_MUL × 이 값(2026-12-08 사용자 「1/2 로」) — 유닛이 칸 크기로 줄어든 뒤 제 몸 키의 7~16배/초로 달려 걸음이 바닥과 안 맞았다(「축지법」).
 //   절반이면 마린 = 바닥 110px/초 ≈ 1라운드 적(약 100) — 그 아래로 내리면 쫓아가며 못 싸운다 · 오토 배틀·관리자 건설은 MOVE_MUL 을 그대로 쓴다(여기만 줄였다)
 const NEMO_SPD_MUL=0.5;
-function nemoAY(){ return GH/GW/Math.sin((window.M3D&&M3D.viewTilt)?M3D.viewTilt():Math.PI/6); }
+function nemoAY(){ return GH/GW; }
+// 🧭 얼굴 방향은 **바닥** 각도다(3D yaw) — 화면 세로는 부감만큼 눌려 있으니 되편다(화면 대각 45° = 바닥 63°). 이동이 화면 기준이 되면서 따로 뺐다.
+function nemoFloorK(){ return 1/Math.sin((window.M3D&&M3D.viewTilt)?M3D.viewTilt():Math.PI/6); }
 const AIR_ACCEL=5.0;   // 공중유닛 관성 가속(낮을수록 더 굼뜨고 반동 큼)
 const AIR_ARRIVE=0.05; // 공중유닛 목표 근처 감속 시작 거리(정규화)
 const GA_MAX=40, GA_MIN=10, GA_SLOPE=2.7;   // 지상 관성: 작은 유닛=GA_MAX(거의 즉시) → 큰 유닛=GA_MIN(약한 관성). SCALE 비례
@@ -359,7 +363,7 @@ function stepUnitMove(u, tgt, sizeKey, airKey, dt, o){
   const _k=Math.min(1, _acc*dt); u.vx=(u.vx||0)+(dvx-(u.vx||0))*_k; u.vy=(u.vy||0)+(dvy-(u.vy||0))*_k;
   const cl=o.clamp(u.x+u.vx*dt, u.y+u.vy*dt/AY); u.x=cl.x; u.y=cl.y; u.moving=true;   // 속도는 화면 기준 → y만 좌표계로 환산
   if(def.model3d){ const _spd=Math.hypot(u.vx,u.vy);
-    if(_spd>0.0004 || u.face==null || !o.faceHold){ const _tf=(_spd>0.0004)?Math.atan2(u.vx,u.vy):Math.atan2(mx,my);
+    if(_spd>0.0004 || u.face==null || !o.faceHold){ const _fk=o.faceK||1, _tf=(_spd>0.0004)?Math.atan2(u.vx,u.vy*_fk):Math.atan2(mx,my*_fk);   // faceK = 화면 세로 → 바닥 세로(네모)
       if(o.faceRate!=null && u.face!=null){ let _dA=((_tf-u.face+Math.PI*3)%(Math.PI*2))-Math.PI, _lim=o.faceRate*dt;   // 회전 속도 제한(rad/s) — 방향이 흔들려도 모델은 부드럽게
         if(_dA>_lim) _dA=_lim; else if(_dA<-_lim) _dA=-_lim; u.face=_tf-(((_tf-(u.face+_dA))+Math.PI*3)%(Math.PI*2)-Math.PI); }
       else u.face=Math.round(_tf/(Math.PI/8))*(Math.PI/8); } }   // 이동방향 응시(π/8 스냅) · faceHold=거의 멈췄으면 방향 유지
@@ -374,7 +378,7 @@ function stepCmdMove(dt){
   const staticN=[]; for(const o2 of G.units){ if(moverSet.has(o2.uid)) continue; staticN.push({ref:o2, x:o2.x, y:o2.y, sizeKey:o2.id, airKey:o2.gmodel||o2.id}); }
   let moving=false;
   for(const u of movers){
-    const r=stepUnitMove(u, u.moveTo, u.id, u.gmodel||u.id, dt, { GW, GH, clamp:clampInner, staticN, transport:isTransport(u), ay:nemoAY(), spdMul:NEMO_SPD_MUL, spd:nemoMoveSpd(u) });
+    const r=stepUnitMove(u, u.moveTo, u.id, u.gmodel||u.id, dt, { GW, GH, clamp:clampInner, staticN, transport:isTransport(u), ay:nemoAY(), faceK:nemoFloorK(), spdMul:NEMO_SPD_MUL, spd:nemoMoveSpd(u) });
     if(r.done){ u.moveTo=null; continue; }   // 도착·정착 → 명령 종료
     moving=true;
     if(AIR_FLOAT_GIDS[u.gid]) emitEngineExhaust(u, u.x*GW, u.y*GH-16, r.mx, r.my, dt);   // 비행체: 엔진 분사

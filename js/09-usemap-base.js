@@ -9,29 +9,13 @@
  *   ⭐ 둘은 서로를 **한 줄도 안 불렀다** — 얽힌 게 아니라 한 파일에 담겨 있었을 뿐이다.
  * ========================================================================== */
 // 공학소 레벨(이번 판 · G.ptLv) → 게임 효과. 게임 시작·구매 때 G.metaB 에 캐시.
+// 🧹 2026-12-08 개편 뒤 공학소(META_BUILDS)에 없는 옛 항목(크레딧·에너지·공격·공속·적 체력/방어/이속·시작 자원·시작 포탑·확정 뽑기권·
+//   개인/라운드 보스·타워·유닛 수·이자)은 레벨이 늘 0 이라 효과가 늘 「없음」이었다 → 지웠다(2026-12-09 · 쓰던 곳의 곱도 같이).
+//   ⛔ 되살리려면 META_BUILDS 에 항목부터 넣을 것 — 표에 없는 효과를 여기만 두면 「있는 설정」처럼 보이는 죽은 손잡이가 된다.
 function metaBonus(){ const L=id=>metaEffLv(id);   // 효과 = 초월 배율 반영 레벨(일반=그대로, 초월=×2/×4/×8)
   return {
-    creditMul:   1 + L('credit_gain')*0.05,
-    energyMul:   1 + L('energy_gain')*0.05,
-    interestCap: L('interest_cap')*100,   // 이자 정산 보유 크레딧 인정 한도 보너스(기본 한도는 맵 cfg)
-    atkMul:      1 + L('unit_atk_up')*0.025,
-    aspdMul:     Math.max(0.42, 1 - L('unit_aspd')*0.02),   // 공격 쿨다운 배율(낮을수록 빠름)
-    enemyHpMul:  Math.max(0.3, 1 - L('enemy_hp_down')*0.02),
-    enemyArmor:  L('enemy_def_down')*1,
-    enemySlowMul:1,   // 적 이속 감소 업그레이드 제거(개인·팀) → 배율 고정
-    unitCap:     0,   // 최대 유닛은 100 고정(증가 업그레이드 제거)
-    startCredit: L('start_credit')*25,
-    startEnergy: L('start_energy')*10,
-  startTurret: L('start_turret'),
-    guaranteed:  L('guaranteed'),
     luck:        L('gacha_luck'),
-    energyDrawMul: 1 + L('energy_draw_bonus')*0.10,   // 에너지 뽑기 추가 획득
     gachaDoubleP:  L('gacha_double')*0.01,             // 유닛 뽑기 시 1기 추가 확률
-    pbossRewardMul:1 + L('pboss_reward')*0.05,         // 개인 보스 처치 보상 배율
-    pbossCdMul:    Math.max(0.4, 1 - L('pboss_cd')*0.025),   // 개인 보스 쿨다운 배율
-    rbossHpMul:  Math.max(0.3, 1 - L('rboss_hp_down')*0.02),   // 라운드 보스(10·20·30) 체력 배율
-    rbossDmgMul: 1 + L('rboss_dmg_up')*0.02,                   // 라운드 보스에 주는 피해 배율
-    towerMul:    1 + L('tower_power')*0.20,   // 타워 공격력 배율(타워 강화 — 초월 단계가 종결 강화 역할)
     autoUnit:    L('auto_unit')>0,      // 자동화 해금 플래그(인게임 토글로 on/off)
     autoCombine: L('auto_combine')>0,
     autoEnergy:  L('auto_energy')>0,
@@ -40,9 +24,9 @@ function metaBonus(){ const L=id=>metaEffLv(id);   // 효과 = 초월 배율 반
     autoPlace:   L('auto_place')>0,
   };
 }
-function gainMineral(n){ G.mineral += Math.round(n*((G.metaB&&G.metaB.creditMul)||1)*(1+(G.creditLv||0)*CREDIT_UP_STEP)); }   // 메타 크레딧↑ × 내실 크레딧획득↑(Lv당 +8%)
-function gainGas(n){ G.gas += Math.round(n*((G.metaB&&G.metaB.energyMul)||1)); }            // 메타: 에너지 획득↑
-function maxUnits(){ return mapCfg('maxUnits',MAX_UNITS) + ((G.metaB&&G.metaB.unitCap)||0); }                  // 메타: 유닛 수 증가
+function gainMineral(n){ G.mineral += Math.round(n*(1+(G.creditLv||0)*CREDIT_UP_STEP)); }   // 내실 크레딧획득↑(Lv당 +8%)
+function gainGas(n){ G.gas += Math.round(n); }
+function maxUnits(){ return mapCfg('maxUnits',MAX_UNITS); }
 const DIFF_RANK=['easy','normal','hard','hell','nightmare'];
 function diffClearedRank(){ try{ const c=PLAYER_META&&PLAYER_META.clearedDifficulty; return c?DIFF_RANK.indexOf(c):-1; }catch(e){ return -1; } }   // 클리어한 최고 난이도 랭크(-1=없음)
 function diffUnlocked(d){ const r=DIFF_RANK.indexOf(d); if(r<=0) return true; return diffClearedRank()>=r-1; }   // 이지=항상 · 그 외=바로 앞 난이도 클리어 시 개방
@@ -137,16 +121,11 @@ function openPtHelp(){ const body=document.getElementById('ptHelpBody'); if(!bod
 function closePtHelp(){ popHide('ptHelpPop'); }
 // 항목별 수치 변화 힌트 — 시작 크레딧: 250→275 · 시작 포탑: 포탑 공격력 N · 나머지: 누적 효과(+/%)
 function ptValHint(id, b, lv){ const maxed=lv>=b.max;
-  if(id==='start_turret'){ const t=(typeof U!=='undefined'&&U.turret)?U.turret:null; return t?('포탑 공격력 '+t.dmg):''; }
   if(b.max===1) return '';   // 토글 해금 = 수치 표기 없음
   const m=b.desc.match(/([+-]?\d+(?:\.\d+)?)(%?)\s*\/\s*Lv/); if(!m) return '';
   const step=parseFloat(m[1]), pct=(m[2]==='%');
   const num=x=>Number.isInteger(x)?(''+x):x.toFixed(1);
-  let base=null;
-  if(id==='start_credit') base=(typeof mapCfg==='function'?mapCfg('startCredits',START_MIN):250);
-  else if(id==='start_energy') base=(typeof mapCfg==='function'?mapCfg('startEnergy',START_GAS):0);
   const cur=lv*step, nxt=(lv+1)*step, ARW='<i class="ptArw">→</i>';   // 화살표=중앙정렬용 별도 span
-  if(base!=null){ const cv=base+cur, nv=base+nxt; return maxed?num(cv):(num(cv)+ARW+num(nv)); }
   const sgn=x=>((x>0?'+':'')+num(x)+(pct?'%':''));
   return maxed?sgn(cur):(sgn(cur)+ARW+sgn(nxt)); }
 // 레벨 세그먼트 pip — 채워진 칸 시안(초월 단계는 연보라). 칸 많으면(>12) 얇게.

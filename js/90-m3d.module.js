@@ -1016,7 +1016,7 @@ function _nemoMul(id, mid, enemy){
 function _nemoK(id, mid, enemy){
   if(typeof nemoFitPx!=='function') return 1;
   const px=nemoFitPx(id, enemy), b=bases[mid]; if(!px || !b || !b.w) return 1;
-  const fix=typeof isFixed==='function' && isFixed(id);   // 📐 건물 = 긴 변을 발판에 · 유닛·적 = 위에서 본 넓이를 원작 상자 넓이에(10-engine NEMO_SC_BOX)
+  const fix=typeof isFixed==='function' && isFixed(id);   // 📐 건물 = 긴 변을 발판에 · 유닛·적 = 위에서 본 넓이를 원작 상자 넓이에(10-engine SC_UNIT)
   let k=px/(fix ? b.w : (b.fw||b.w));
   if(enemy && typeof nemoRoadCap==='function') k=Math.min(k, nemoRoadCap()/b.w);   // 적은 긴 변이 길 폭을 못 넘는다
   return k/(SCALE[mid]||MODEL_SCALE); }

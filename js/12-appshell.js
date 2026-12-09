@@ -2134,11 +2134,7 @@ function startGameNow(activePlayers, myNum, names){
   G.playerNames = names || {};   // 플레이어 번호별 닉네임(로비에서 전달)
   // ── 메타 빌드 효과 적용(개인) ──
   G.metaB = metaBonus();                                  // 이번 판 효과 캐시
-  G.mineral += G.metaB.startCredit; G.gas += G.metaB.startEnergy;   // 시작 크레딧/에너지 지급
-  G.guarTickets = G.metaB.guaranteed;                     // 확정 뽑기권(레어+ 보장)
   if(mapCfg('coopBoss',true)) spawnCoopBoss(1);            // 공용 보스(맵 설정으로 켜고 끔)
-  for(let ti=0; ti<(G.metaB.startTurret||0) && ti<FIXED_SLOTS.turret.length; ti++){ const tp=FIXED_SLOTS.turret[ti];   // 메타: 시작 포탑(레벨당 1기, 최대 3기 무료 배치)
-    G.units.push(initUnitStats({uid:G.idSeq++, id:'turret', hero:false, lv:1, x:tp.x, y:tp.y, cd:0, fixed:true})); }
   initPlayerSim();         // 다른 플레이어 트랙 적 누적 시뮬 초기화
   if(typeof fogInit==='function') fogInit();   // 🌫️ 전장의 안개 초기화(맵별 cfg.fog 토글 — 기본 off)
   _leaveT=20+Math.random()*20;
@@ -2307,8 +2303,7 @@ function onCoopOver(p){ if(!p||p.uid===myUid()) return;
 function startGameCoop(slotInfo){ stopGameCoop();
   if(!(typeof RT!=='undefined' && RT.active && _lobbyRoom && (_lobbyRoom.party||_lobbyRoom.real))) return;
   const ids=(slotInfo||[]).filter(s=>s.uid); if(ids.length<2) return;   // 실제 파티원 2명 이상만
-  G.coop=true; G.coopSlotInfo=ids.slice(); G.coopNumToUid={}; G.coopUidToNum={}; G.coopState={}; G.coopBoard={}; G.coopBoardPrev={}; G.coopSpeed={}; G.coopUpg={}; G.coopBossU={}; G.coopTeamB={};
-  G._tbPeak=(G.metaB&&G.metaB.startCredit)||0;   // 팀 강화 소급 지급의 기준선(재접속 중복 지급 방지)
+  G.coop=true; G.coopSlotInfo=ids.slice(); G.coopNumToUid={}; G.coopUidToNum={}; G.coopState={}; G.coopBoard={}; G.coopBoardPrev={}; G.coopSpeed={}; G.coopUpg={}; G.coopBossU={};
   ids.forEach(s=>{ G.coopNumToUid[s.num]=s.uid; G.coopUidToNum[s.uid]=s.num; });
   const sid=(_lobbyRoom&&_lobbyRoom.num)||(RT.partyId)||'g';   // 방 번호로 동일 채널(양쪽 공유)
   const topic='game-'+sid;
