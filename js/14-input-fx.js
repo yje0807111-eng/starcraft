@@ -328,7 +328,7 @@ function emitEngineExhaust(u, x, y, mx, my, dt){
 }
 // ─── 공용 유닛 이동 물리(단일 출처) — 관성·유닛 회피·목표 감속·정착·이동방향 응시. 메인·건설 등 모든 구역이 이 함수를 그대로 호출 ───
 // u에 x,y,vx,vy,face,moving,_mvStuck,_mvPrevD를 직접 갱신. tgt={x,y}. sizeKey=스탯/크기 키(U[]), airKey=공중판정·모델스케일 키.
-// o:{ GW,GH, clamp(x,y)->{x,y}, staticN:[{ref,x,y,sizeKey,airKey}](회피할 정지 유닛), transport, extraSteer(dirx,diry)->{sx,sy}|null(건물 회피 등) }
+// o:{ GW,GH, spd(moveSpd 대신 · 네모 원작 빠르기), clamp(x,y)->{x,y}, staticN:[{ref,x,y,sizeKey,airKey}](회피할 정지 유닛), transport, extraSteer(dirx,diry)->{sx,sy}|null(건물 회피 등) }
 // 반환: {done:true} 도착·정착 / {done:false,mx,my,air} 이동 중
 function stepUnitMove(u, tgt, sizeKey, airKey, dt, o){
   const def=U[sizeKey]||{};
@@ -352,7 +352,7 @@ function stepUnitMove(u, tgt, sizeKey, airKey, dt, o){
   if(o.extraSteer){ const es=o.extraSteer(dirx,diry); if(es){ sx+=es.sx; sy+=es.sy; } }   // 건설: 건물 회피(공중은 아래 mx=dirx로 자동 무시 → 위로 비행)
   let mx, my;
   if(_air && !o.airAvoid){ mx=dirx; my=diry; } else { mx=dirx+sx; my=diry+sy; const ml=Math.hypot(mx,my)||1; mx/=ml; my/=ml; }   // 지상=회피 반영 / 공중=목표 직선(airAvoid=공중도 서로 비켜서 표적을 감싼다)
-  const maxSpd=(def.moveSpd||0.13)*MOVE_MUL*(u._skSpdMul||1)*(o.spdMul||1); let dvx=mx*maxSpd, dvy=my*maxSpd;   // 🪄 스킬 배율(스팀팩 1.4× · 인스네어 0.5×) — 미설정=1
+  const maxSpd=(o.spd!=null?o.spd:(def.moveSpd||0.13))*MOVE_MUL*(u._skSpdMul||1)*(o.spdMul||1); let dvx=mx*maxSpd, dvy=my*maxSpd;   // 🪄 스킬 배율(스팀팩 1.4× · 인스네어 0.5×) — 미설정=1
   if(d<AIR_ARRIVE && !o.noSlow){ const _f=d/AIR_ARRIVE; dvx*=_f; dvy*=_f; }   // 목표 근처 감속(안착) — noSlow=중간 경유점(감속 없이 모퉁이 통과)
   const _sz=(window.M3D&&M3D.scaleOf)?M3D.scaleOf(airKey):13;
   const _acc=_air?AIR_ACCEL:Math.max(GA_MIN, GA_MAX-(_sz-11)*GA_SLOPE);   // 공중=강한 관성 / 지상=크기 클수록 관성↑
@@ -374,7 +374,7 @@ function stepCmdMove(dt){
   const staticN=[]; for(const o2 of G.units){ if(moverSet.has(o2.uid)) continue; staticN.push({ref:o2, x:o2.x, y:o2.y, sizeKey:o2.id, airKey:o2.gmodel||o2.id}); }
   let moving=false;
   for(const u of movers){
-    const r=stepUnitMove(u, u.moveTo, u.id, u.gmodel||u.id, dt, { GW, GH, clamp:clampInner, staticN, transport:isTransport(u), ay:nemoAY(), spdMul:NEMO_SPD_MUL });
+    const r=stepUnitMove(u, u.moveTo, u.id, u.gmodel||u.id, dt, { GW, GH, clamp:clampInner, staticN, transport:isTransport(u), ay:nemoAY(), spdMul:NEMO_SPD_MUL, spd:nemoMoveSpd(u) });
     if(r.done){ u.moveTo=null; continue; }   // 도착·정착 → 명령 종료
     moving=true;
     if(AIR_FLOAT_GIDS[u.gid]) emitEngineExhaust(u, u.x*GW, u.y*GH-16, r.mx, r.my, dt);   // 비행체: 엔진 분사

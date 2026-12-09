@@ -155,18 +155,40 @@ const TILE_ROCK_ISO=new Image(); TILE_ROCK_ISO.src='assets/tiles/camp_rock_iso.w
  *   원맵(scmscx.com/map/x5R5dRkx · 96×96칸 · 개인 판 29×21칸)에서 적이 도는 선은 약 26×18칸이다 — 우리 판 비율 0.66 ≈ 18/26.
  *   → **칸 하나 = 판 가로 ÷ NEMO_TRACK_TILES** (390 폭 폰에서 ≈ 12.4px). 이 칸이 바깥 건설 격자의 한 칸과 같은 뜻이다:
  *     바닥 타일 한 장 = 8칸 · 바닥 무늬의 작은 판 = 2×2칸 = **포탑 발판 하나**(원작 미사일 포탑·포톤 캐논 = 2×2칸).
- *   유닛·적의 화면 폭 = 원작 크기(BW 유닛 치수 px · 한 칸 32px) ÷ 32 × 칸 × NEMO_SIZE.mag(폰에서 읽히게 키우는 배율 하나).
- *   적은 길 폭을 못 넘는다(roadFill) · 건물은 발판 칸 수 그대로(배율 없음). 3D 는 `nemoFitPx` 를 읽어 맞춘다(90-m3d `_nemoMul`). */
+ *   ⭐ **자는 하나 — 칸 = 원작 한 타일(32px)**. 건물 = 발판 칸 수 그대로(포탑 2×2칸) · 유닛·적 = 원작 폭(BW 유닛 치수 px) ÷ 32 칸 · 빠르기 = 원작 px/frame × 「가장 빠름」 프레임 ÷ 32 칸/초.
+ *     (2026-12-09 사용자 「크기 기준을 잡아서 맞춰 — 건물이랑도 맞춰야 해 · 전체 속도도 거기에 맞춰」 — 그전엔 유닛·적에만 폰 가독 배율 1.3 을 곱해 건물보다 30% 컸다.
+ *      ⛔ 유닛·적에만 배율을 되살리지 말 것 — 건물과 어긋난다. 작게 보이면 화면 줌(G.view)으로 본다.)
+ *   적은 길 폭을 못 넘는다(roadFill). 3D 는 `nemoFitPx` 를 읽어 맞춘다(90-m3d `_nemoMul`). */
 const NEMO_TRACK_TILES=26;
-const NEMO_SIZE={ mag:1.3, roadFill:0.95, padCells:2, hover:0.7, airHit:1.1 };   // 폰 가독 배율 · 적 최대 폭(길 폭 대비) · 포탑 발판 칸 수 · 공중 적이 길 위로 뜨는 높이(칸) · 공중 적 맞는 자리 = 몸 가운데 높이(칸 · AIR_HIT_OFF)
-const NEMO_SC_W={ marine:17, ghost:19, hydra:21, goliath:25, dragoon:32, archon:32,   // 내 유닛(유닛 id)
-  stinger:24, hellfire:25, skyguard:38, skydancer:36, falcon:36, observer:32, seraph:40, kronos:44, venom:44, medusa:48, pelican:49, overlord:50, archangel:64, dreadnought:75 };   // 적(3D 모델 id = 원작 스커지·발키리·레이스·커세어·스카웃·옵저버·셔틀·아비터·디바우러·퀸·드랍쉽·오버로드·캐리어·배틀)
+const NEMO_SIZE={ roadFill:0.95, padCells:2, hover:0.7, airHit:1.1 };   // 적 최대 폭(길 폭 대비) · 포탑 발판 칸 수 · 공중 적이 길 위로 뜨는 높이(칸) · 공중 적 맞는 자리 = 몸 가운데 높이(칸 · AIR_HIT_OFF)
+// 🏃📏 **내 유닛 = 원작 짝의 폭·빠르기**(2026-12-09 사용자 「이동속도가 너무 제각각 — 실제 스타 유닛 속도를 조사해 맞춰 · 크기도 같이」)
+//   값의 출처 = BWAPI `UnitType.cpp`(원작 units.dat · flingy.dat) — 상자 = unitDimensions(W = left+right+1 · H = up+down+1, px) · 빠르기 = unitTopSpeeds(px/frame · 업그레이드 전).
+//   짝(원작 → 우리 · data/base_stats.md 매핑): 마린 레인저 · 고스트 저격수 · 히드라 스파이크 · 골리앗 기갑병 · 드라군 센티넬 · 아칸 보이드 ·
+//     벌처 레이서 · 저글링 척후병 · 파이어뱃 화력병 · 시즈탱크 공성전차 · 질럿 광전사 · 럴커 가시여왕 · 레이스 전투기 · 커세어 요격기 ·
+//     **울트라리스크 여제**(표에 짝이 없어 근접·광역·큰 몸으로 골랐다).
+//   ⭐ 키 = 모델(u.gmodel||u.id) — 뽑기 유닛은 성능을 빌린 유닛(프록시)이 따로라, 프록시로 재면 공성전차가 기갑병 폭 · 전투기가 포탑 발판(2칸)이 됐다.
+//   📐 **크기는 위에서 본 넓이로 맞춘다**(같은 날 사용자 「공성전차 좀 작은 느낌 아니야?」): 원작 상자(W×H px)와 같은 넓이의 정사각 한 변 = √(W·H) 를
+//     모델의 위에서 본 넓이 한 변 √(가로·깊이)에 맞춘다(90-m3d `_nemoK` · `bases.fw`). 옛 규칙(모델의 **긴 변** = 원작 W)은 길쭉한 모델을 깎았다 —
+//     공성전차(길이:폭 1.76)가 32×18px · 레이서 32×15 · 광전사 23×10 · 보이드 32×17 로 원작 상자(32×32 · 23×19)보다 한참 작았다.
+//     건물은 발판에 긴 변(발판 칸 수) · 적은 긴 변이 길 폭을 못 넘는다(`nemoRoadCap`).
+const NEMO_SC_BOX={ marine:[17,20], ghost:[15,22], hydra:[21,23], goliath:[32,32], dragoon:[32,32], archon:[32,32],   // 내 유닛(모델 id) · BWAPI unitDimensions W×H(px)
+  racer:[32,32], snapper:[16,16], machinegun:[23,22], tank:[32,32], blade:[23,19], thornqueen:[32,32], matron:[38,32], skyguard:[38,30], skydancer:[36,32],
+  stinger:[24,24], hellfire:[49,37], falcon:[36,32], observer:[32,32], seraph:[40,32], kronos:[44,44], venom:[44,44],   // 적(ENEMY_MODEL · 원작 스커지·발키리·스카웃·옵저버·셔틀·아비터·디바우러
+  medusa:[48,48], pelican:[49,37], overlord:[50,50], archangel:[64,64], dreadnought:[75,59],   //  ·퀸·드랍쉽·오버로드·캐리어·배틀)
+  wyvern:[44,44], aegis:[65,50], behemoth:[44,44] };   // 개인 보스(뮤탈·사이언스 베슬·가디언) — 빠져 있어 옛 크기(축척 1)로 그려졌다 · 헬파이어(발키리)는 폭 25 로 잘못 적혀 있었다(BWAPI 49)
+const NEMO_SC_SPD={ marine:4, ghost:4, hydra:3.66, goliath:4.57, dragoon:5, archon:4.92,
+  racer:6.4, snapper:5.49, machinegun:4, tank:4, blade:4, thornqueen:5.82, matron:5.12, skyguard:6.67, skydancer:6.67 };
+const SC_FPS=1000/42;   // 원작 「가장 빠름」 = 한 프레임 42ms(Liquipedia Distance — 칸/초 = px/frame × 1000 ÷ 42 ÷ 32)
+// 네모 본편만(샌드박스·오토 배틀은 U.moveSpd 그대로) · 돌려주는 값은 moveSpd 와 같은 단위 — 이동 코드가 MOVE_MUL·NEMO_SPD_MUL 을 곱하니 나눠 둔다
+function nemoMoveSpd(u){ const s=nemoFxOn() && GW && NEMO_SC_SPD[u.gmodel||u.id];
+  return s ? s*SC_FPS/32*nemoCell(GW,GH)/GW/(MOVE_MUL*NEMO_SPD_MUL) : ((U[u.id]&&U[u.id].moveSpd)||0.13); }
 function nemoCell(W,H){ return geom(W,H).bw/NEMO_TRACK_TILES; }
-function nemoFitPx(id,enemy){ if(!GW||!GH) return 0; const c=nemoCell(GW,GH);
+function nemoFitPx(id,enemy){ if(!GW||!GH) return 0; const c=nemoCell(GW,GH);   // 이 모델의 크기(px) — 건물 = 발판 폭 · 유닛·적 = 원작 상자 넓이의 한 변(충돌 지름·HP 바 폭도 이것)
   if(typeof isFixed==='function' && isFixed(id)) return NEMO_SIZE.padCells*c;
-  const w=NEMO_SC_W[id]; if(!w) return 0;
-  const px=w/32*c*NEMO_SIZE.mag;
-  return enemy ? Math.min(px, 2*geom(GW,GH).bw*NEMO_ROAD*NEMO_SIZE.roadFill) : px; }
+  const b=NEMO_SC_BOX[id]; if(!b) return 0;
+  const px=Math.sqrt(b[0]*b[1])/32*c;   // 원작 px → 칸(한 타일 = 32px)
+  return enemy ? Math.min(px, nemoRoadCap()) : px; }
+function nemoRoadCap(){ return 2*geom(GW,GH).bw*NEMO_ROAD*NEMO_SIZE.roadFill; }   // 적의 긴 변 상한(길 폭)
 const NEMO_TILE_K=NEMO_TRACK_TILES/8;   // 판 가로에 바닥 타일 몇 장 — 타일 한 장 = 8칸(바깥 건설 격자와 같다)
 const NEMO_ROAD=0.034;     // 길의 반폭(판 가로 대비) — 적이 도는 선의 안팎으로 이만큼
 const NEMO_DARK={ a:0.9, pad:0.2, blur:0.38, col:'3,4,9' };   // 🌑 암흑 시야 — 세기 · 밝은 구역이 길 바깥 가장자리보다 더 나가는 폭 · 가장자리 흐림 · 색(rgb) — 길이는 큰 판 T 의 배수 · ⚠ pad ≥ blur/2 여야 길이 안 어두워진다
@@ -336,7 +358,7 @@ let AIR_HIT_OFF=AIR_HIT_BASE;   // 지금 쓰는 값 — 네모 본편은 step()
 //   ⭐ 네모 본편에서만(샌드박스·오토 배틀·토벌장은 1). 배율은 3D 가 모델에 쓰는 그 값이다(M3D.nemoK) — 둘이 따로 놀 수 없다.
 const FX_LOCAL=64;
 function nemoFxOn(){ return typeof G!=='undefined' && !(G.sandbox||G.strike); }
-function nemoFxK(u){ return (nemoFxOn() && typeof window!=='undefined' && window.M3D && M3D.nemoK) ? M3D.nemoK(u.id, u.gmodel||u.id) : 1; }
+function nemoFxK(u){ return (nemoFxOn() && typeof window!=='undefined' && window.M3D && M3D.nemoK) ? M3D.nemoK(u.gmodel||u.id, u.gmodel||u.id) : 1; }
 function fxMark(){ return [G.sparks.length, G.impacts.length, G.muzzles.length, G.beams.length, G.shots.length, G.debris.length]; }
 function fxAt(n0){ for(const [a,i0] of [[G.sparks,n0[0]],[G.impacts,n0[1]],[G.beams,n0[3]]]) for(let i=i0;i<a.length;i++) a[i].at=1; }   // 이 사이에 생긴 것 = 표적 쪽
 // 🎯 이펙트 부착점(2026-12-08 · 사용자 「이펙트가 실제 유닛에서 나와야 하는 자리와 너무 다르다 — 붙이는 시스템을 다시」)
@@ -516,7 +538,7 @@ function summonFx(u, from){ if(!u || !nemoFxOn() || !G.summons) return;
   const big=(gt&&gt.serverNotify)? 1+SUMMON.bigStep*Math.max(0, rk-GACHA_TIER_ORDER.indexOf('legend')) : 0;
   const d0=Math.max(from?SUMMON.conv:0, big?SUMMON.charge:0);   // 조합 수렴 · 레전드+ 충전 — 그동안 모델은 아직 없다
   const shk=!!big && !G.summons.some(s=>s.shk && s.t<SUMMON.shakeGap);
-  G.summons.push({uid:u.uid, id:u.id, x:u.x, y:u.y, t:0, d0, dur:d0+(big?SUMMON.bigDur:SUMMON.dur),
+  G.summons.push({uid:u.uid, id:u.gmodel||u.id, x:u.x, y:u.y, t:0, d0, dur:d0+(big?SUMMON.bigDur:SUMMON.dur),
     col:t?(TIER_COLOR[t]||'#ffffff'):SUMMON.col, rk, big, shk, from:from||null}); }
 // 3D 배율(0→1, 끝에서 살짝 넘친다 · ease-out-back). 조합 수렴·레전드+ 충전이 끝난 뒤(d0)부터 자란다.
 // ⚠ 메인 탭에서만 — 관전은 G.units 를 남의 보드로 바꿔 끼우므로 uid 가 겹칠 수 있다.
@@ -711,7 +733,7 @@ function drawMain(cvId){ const {ctx,W,H}=setup(cvId||'cvMain');
 //   · 칸 사이·테두리 = 칸의 1/3 검은 선(원작: 2px 채움 + 1px 선). 남은 양은 칸 단위로 올림(조금이라도 남으면 한 칸).
 //   · 바 위치 = 발밑 고리 바로 아래(고리 세로 반지름 ≈ 폭 × 0.29 — 부감 30°).
 const SEG_BAR={ bwPx:3, gapK:1/3, below:0.3, empty:'#2b3038', frame:'rgba(0,0,0,.92)', sh:'#5ad1ff', en:'#b06bff' };
-function segBarPitch(W,H){ return (nemoFxOn() && W) ? SEG_BAR.bwPx/32*nemoCell(W,H)*NEMO_SIZE.mag : SEG_BAR.bwPx; }   // 칸 하나(px)
+function segBarPitch(W,H){ return (nemoFxOn() && W) ? SEG_BAR.bwPx/32*nemoCell(W,H) : SEG_BAR.bwPx; }   // 칸 하나(px)
 function drawSegBar(ctx, cx, top, w, P, groups){   // groups = [[{r,col}, …](한 틀의 줄들), …]
   const n=Math.max(3, Math.round(w/P)), T=ctx.getTransform(), sx=T.a||1, sy=T.d||1;   // 칸·선을 화면 픽셀에 맞춘다(1.5px 칸이 번지지 않게)
   const pD=Math.max(3, Math.round(w/n*sx)), gD=Math.max(1, Math.round(pD*SEG_BAR.gapK)), p=pD/sx, g=gD/sx, fw=n*p+g;
@@ -1449,7 +1471,7 @@ function unitAI(dt){ const M=Math.min(GW,GH);
       }
     }
     let mx=dirx+sx, my=diry+sy; const ml=Math.hypot(mx,my)||1; mx/=ml; my/=ml;
-    const spd=(def.moveSpd||0.13)*MOVE_MUL*NEMO_SPD_MUL*dt;
+    const spd=nemoMoveSpd(u)*MOVE_MUL*NEMO_SPD_MUL*dt;   // 🏃 원작 빠르기 비율
     const cl=clampInner(u.x+mx*Math.min(spd,d), u.y+my*Math.min(spd,d)/AY); u.x=cl.x; u.y=cl.y; u.moving=true;
     if(def.model3d){ const fa=Math.atan2(mx,my); u.face=Math.round(fa/(Math.PI/8))*(Math.PI/8); }
       if(AIR_FLOAT_GIDS[u.gid]) emitEngineExhaust(u, u.x*GW, u.y*GH-16, mx, my, dt); }   // 비행체: 엔진 분사
@@ -1644,7 +1666,7 @@ function step(dt){
   if(G.coopBoss && !G.coopBoss.dead){ const sentB=G.units.filter(u=>u.atBoss);
     for(let i=0;i<sentB.length;i++){ const u=sentB[i];
       if(u.btx!=null){ const dx=u.btx-u.bx, dy=u.bty-u.by, d=Math.hypot(dx,dy);
-        const sp=((U[u.id]&&U[u.id].moveSpd)||0.13)*MOVE_MUL*NEMO_SPD_MUL*dt;   // 메인 트랙과 동일한 유닛별 이동속도
+        const sp=nemoMoveSpd(u)*MOVE_MUL*NEMO_SPD_MUL*dt;   // 메인 트랙과 동일한 유닛별 이동속도
         if(d<0.008){ u.bx=u.btx; u.by=u.bty; u.btx=null; u.bMov=false; }
         else { u.bx+=dx/d*Math.min(sp,d); u.by+=dy/d*Math.min(sp,d); u.bMov=true; u.bMvx=dx/d; u.bMvy=dy/d;
           if(AIR_FLOAT_GIDS[u.gid] && G.bossOpen && BAW){ const ex=u.bx*BAW, ey=u.by*BAH-16, emx=u.bMvx, emy=u.bMvy;

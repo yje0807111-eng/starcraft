@@ -1187,7 +1187,7 @@ async function groupLobby(){
       const gw=GW, gh=GH; GW=W; GH=H;
       try{
         const m=nemoFitPx('marine'), d=nemoFitPx('dragoon'), t=nemoFitPx('turret'), big=nemoFitPx('dreadnought',true), sm=nemoFitPx('stinger',true);
-        assert(Math.abs(m/d-17/32)<1e-6,'마린:드라군 폭이 원작 비율(17:32)이 아니다');
+        assert(Math.abs(m/d-Math.sqrt(17*20)/32)<1e-6,'마린:드라군 크기가 원작 상자 넓이 비율(√(17·20):32)이 아니다');
         assert(Math.abs(t-2*c)<1e-6,'포탑 폭('+t.toFixed(1)+')이 발판 2칸('+(2*c).toFixed(1)+')이 아니다');
         assert(big<=2*E && sm<big,'큰 적('+big.toFixed(1)+')이 길 폭('+(2*E).toFixed(1)+')을 넘는다');
         assert(m<14*0.75,'마린('+m.toFixed(1)+'px)이 옛 크기(14px)에서 안 줄었다');
@@ -3043,7 +3043,7 @@ async function groupGame(){
       assert(a.gv>0 && a.gait>1.05 && a.gait<=a.gmax, wk+': 건설지 걸음 배속이 안 붙었다: '+JSON.stringify(a));
       return wk+' 바닥 '+a.gv+'키/초 · 배속 '+a.gait+'(천장 '+a.gmax+')';
     } finally { G.tech=keep; M3D.syncBuild([], 300, 300, 0, 1); } });
-  await step('네모 이동: 바닥 기준으로 가로·세로 같은 빠르기 · 네모만 절반 속도', ()=>{
+  await step('네모 이동: 바닥 기준으로 가로·세로 같은 빠르기 · 레인저 = 원작 빠르기(칸/초)', ()=>{
     skipIf(typeof stepCmdMove!=='function'||typeof nemoAY!=='function'||typeof NEMO_SPD_MUL==='undefined','네모 이동 없음');
     const sv=G.units, tl=(window.M3D&&M3D.viewTilt)?M3D.viewTilt():Math.PI/6;
     const go=(tx,ty)=>{ const u={uid:'zz_mv', id:'marine', x:0.3, y:0.33, moveTo:{x:tx,y:ty}}; G.units=[u];
@@ -3052,11 +3052,35 @@ async function groupGame(){
     try{
       const h=go(0.9,0.33), v=go(0.3,0.53), r=v/h;
       assert(Math.abs(r-1)<0.08, '세로/가로 바닥 속도 '+r.toFixed(2)+'배 — 세로 환산(nemoAY)이 빠졌다(예전엔 약 4배)');
-      const want=U.marine.moveSpd*MOVE_MUL*NEMO_SPD_MUL*GW*0.8;
-      assert(h>want*0.75 && h<want*1.05, '마린 0.8초 바닥 거리 '+h.toFixed(0)+'px — 기대 '+want.toFixed(0)+'(관성 포함) · NEMO_SPD_MUL 이 안 먹었다');
-      assert(NEMO_SPD_MUL===0.5, 'NEMO_SPD_MUL 이 바뀌었다('+NEMO_SPD_MUL+') — 사용자 확정 1/2');
-      return '세로/가로 '+r.toFixed(2)+' · 마린 0.8초 '+h.toFixed(0)+'px';
+      const want=NEMO_SC_SPD.marine*SC_FPS/32*nemoCell(GW,GH)*0.8;   // 원작 4px/frame = 2.98칸/초(2026-12-09 사용자 「전체 속도도 크기 기준에 맞춰」 — 그전 「네모만 절반」은 이 3배였다)
+      assert(h>want*0.75 && h<want*1.05, '마린 0.8초 바닥 거리 '+h.toFixed(0)+'px — 기대 '+want.toFixed(0)+'(관성 포함 · 원작 2.98칸/초)');
+      assert(NEMO_SPD_MUL===0.5, 'NEMO_SPD_MUL 이 바뀌었다('+NEMO_SPD_MUL+') — 네모에선 nemoMoveSpd 가 나눠 지우지만 샌드박스 전투 이동은 이 값을 탄다');
+      return '세로/가로 '+r.toFixed(2)+' · 마린 0.8초 '+h.toFixed(0)+'px(원작 '+want.toFixed(0)+')';
     } finally { G.units=sv; } });
+  // 🏃📏 **네모 유닛 빠르기·폭 = 원작 짝**(2026-12-09 사용자 「이동속도가 너무 제각각 — 실제 스타 유닛 속도를 조사해 맞춰 · 크기도 같이」)
+  //   값 = BWAPI UnitType.cpp(units.dat · flingy.dat) · 자 = 칸 하나 = 원작 한 타일(32px) — 건물·유닛·적·빠르기 전부 · 키 = 모델(뽑기 유닛은 프록시가 아니다)
+  //   실측(고치기 전 · 바닥 px/초): 레인저 107 · 기갑병·공성전차 45 · 보이드·여제 56 — 원작과 상관없는 2.4배 차이였다
+  await step('네모 유닛 빠르기·폭: 원작 짝(BWAPI) 비율 · 키 = 모델(화력병≠레인저 · 전투기≠포탑 발판) · 실제 이동도 그 비율 · 샌드박스는 그대로', ()=>{
+    skipIf(typeof nemoMoveSpd!=='function'||typeof NEMO_SC_SPD==='undefined'||typeof stepCmdMove!=='function','없음');
+    const keep={sandbox:G.sandbox, strike:G.strike, units:G.units};
+    try{ G.sandbox=false; G.strike=false;
+      const sp=u=>nemoMoveSpd(u), m=sp({id:'marine'});
+      const cps=m*MOVE_MUL*NEMO_SPD_MUL*GW/nemoCell(GW,GH);   // 칸/초
+      assert(Math.abs(cps-4*1000/42/32)<1e-6, '레인저가 원작 빠르기(2.98칸/초)가 아니다: '+cps.toFixed(2));
+      assert(typeof NEMO_SIZE.mag==='undefined' && Math.abs(nemoFitPx('marine')-Math.sqrt(17*20)/32*nemoCell(GW,GH))<1e-9 && Math.abs(nemoFitPx('turret')-2*nemoCell(GW,GH))<1e-9, '유닛과 건물의 자가 다르다(칸 = 원작 32px · 레인저 √(17·20)/32칸 · 포탑 2칸)');
+      for(const k of ['wyvern','aegis','behemoth','hellfire']) assert(NEMO_SC_BOX[k] && NEMO_SC_BOX[k][0]>=44, k+' 상자가 원작(BWAPI 44~65)이 아니다: '+NEMO_SC_BOX[k]);
+      const R={ dragoon:[{id:'dragoon'},5/4], racer:[{id:'marine',gmodel:'racer'},6.4/4], tank:[{id:'goliath',gmodel:'tank'},1], hydra:[{id:'hydra'},3.66/4] };
+      for(const k in R){ const r=sp(R[k][0])/m; assert(Math.abs(r-R[k][1])<1e-6, k+' 빠르기가 원작 비율이 아니다: '+r.toFixed(3)+' (원작 '+R[k][1].toFixed(3)+')'); }
+      assert(nemoUnitW({id:'marine',gmodel:'machinegun'})===nemoFitPx('machinegun') && nemoFitPx('machinegun')>nemoFitPx('marine'), '화력병 폭이 제 모델(원작 파이어뱃 23)이 아니라 레인저(프록시 17)를 따른다');
+      assert(nemoUnitW({id:'turret',gmodel:'skyguard'})===nemoFitPx('skyguard') && nemoFitPx('skyguard')<nemoFitPx('turret'), '전투기가 포탑 발판(2칸) 크기다 — 프록시(포탑)로 잰다');
+      // 실제 이동(stepCmdMove · 관성이 붙은 뒤 0.8초)도 그 비율
+      const run=u=>{ Object.assign(u,{uid:'zz_sp', x:0.15, y:0.33, moveTo:{x:0.95,y:0.33}}); G.units=[u];
+        for(let i=0;i<40;i++) stepCmdMove(0.016); const x0=u.x; for(let i=0;i<50;i++) stepCmdMove(0.016); return u.x-x0; };
+      const rr=run({id:'dragoon'})/run({id:'marine'});
+      assert(Math.abs(rr-5/4)<0.08, '실제 이동 센티넬/레인저 '+rr.toFixed(2)+' — 원작 1.25');
+      G.sandbox=true; assert(nemoMoveSpd({id:'dragoon'})===U.dragoon.moveSpd, '샌드박스 빠르기까지 바뀌었다');
+      return '센티넬/레인저 실제 이동 '+rr.toFixed(2)+'(원작 1.25) · 화력병 폭 '+nemoFitPx('machinegun').toFixed(1)+'px · 전투기 '+nemoFitPx('skyguard').toFixed(1)+'px';
+    } finally { G.sandbox=keep.sandbox; G.strike=keep.strike; G.units=keep.units; } });
   // 건물 = 전장 병력 공급원(오토배틀 전용). 표의 건물 키·유닛 id가 실재해야 웨이브에서 실제로 배출된다.
   // 또한 이 규칙은 관리자 건설에 새어 나가면 안 된다(건물 프로필 설명 오염 선례).
   await step('건물→전장 배출표: 키 실재 + 관리자 미오염', ()=>{

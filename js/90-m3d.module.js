@@ -421,7 +421,7 @@ function init(){
   }, undefined, e=>{ console.warn('beacon.glb load fail', e); done(); });
   for(const id in MODELS){ const path='/assets/'+(MODELS[id].includes('/')?MODELS[id]:'models/'+MODELS[id]); L.load(path, g=>{
       const s=g.scene; const box=new THREE.Box3().setFromObject(s);
-      bases[id]={ scene:s, off:{x:(box.max.x+box.min.x)/2, y:box.min.y, z:(box.max.z+box.min.z)/2}, h:Math.max(.001,box.max.y-box.min.y), w:Math.max(.001, Math.max(box.max.x-box.min.x, box.max.z-box.min.z)) };
+      bases[id]={ scene:s, off:{x:(box.max.x+box.min.x)/2, y:box.min.y, z:(box.max.z+box.min.z)/2}, h:Math.max(.001,box.max.y-box.min.y), w:Math.max(.001, Math.max(box.max.x-box.min.x, box.max.z-box.min.z)), fw:Math.max(.001,Math.sqrt((box.max.x-box.min.x)*(box.max.z-box.min.z))) };   // fw = 위에서 본 넓이의 한 변(📐 네모 크기 맞춤 · _nemoK)
       tintModel(s, id);   // 타입별 색 입혀 캐릭터 구분
       done();
     }, undefined, e=>{ console.warn(id+'.glb load fail', e); done(); }); }
@@ -1016,7 +1016,10 @@ function _nemoMul(id, mid, enemy){
 function _nemoK(id, mid, enemy){
   if(typeof nemoFitPx!=='function') return 1;
   const px=nemoFitPx(id, enemy), b=bases[mid]; if(!px || !b || !b.w) return 1;
-  return px/(b.w*(SCALE[mid]||MODEL_SCALE)); }
+  const fix=typeof isFixed==='function' && isFixed(id);   // 📐 건물 = 긴 변을 발판에 · 유닛·적 = 위에서 본 넓이를 원작 상자 넓이에(10-engine NEMO_SC_BOX)
+  let k=px/(fix ? b.w : (b.fw||b.w));
+  if(enemy && typeof nemoRoadCap==='function') k=Math.min(k, nemoRoadCap()/b.w);   // 적은 긴 변이 길 폭을 못 넘는다
+  return k/(SCALE[mid]||MODEL_SCALE); }
 function _nemoHover(){ return (typeof window!=='undefined' && window.__nemoView && typeof nemoCell==='function' && typeof GW!=='undefined' && GW) ? nemoCell(GW,GH)*NEMO_SIZE.hover : HOVER_BASE; }   // 공중 적이 뜨는 높이(px)
 function makeGhost(id){
   const m=makeModel(id); if(!m) return null;
@@ -1141,7 +1144,7 @@ function ensureModels(keys, onDone, onProg){ const L=new GLTFLoader();
   const loadOne=(id)=>{
     const path='/assets/'+(MODELS[id].includes('/')?MODELS[id]:'models/'+MODELS[id]);
     L.load(path, g=>{ const s=g.scene; const box=new THREE.Box3().setFromObject(s);
-      bases[id]={ scene:s, off:{x:(box.max.x+box.min.x)/2,y:box.min.y,z:(box.max.z+box.min.z)/2}, h:Math.max(.001,box.max.y-box.min.y), w:Math.max(.001,Math.max(box.max.x-box.min.x,box.max.z-box.min.z)) };
+      bases[id]={ scene:s, off:{x:(box.max.x+box.min.x)/2,y:box.min.y,z:(box.max.z+box.min.z)/2}, h:Math.max(.001,box.max.y-box.min.y), w:Math.max(.001,Math.max(box.max.x-box.min.x,box.max.z-box.min.z)), fw:Math.max(.001,Math.sqrt((box.max.x-box.min.x)*(box.max.z-box.min.z))) };
       tintModel(s,id); fin();
     }, undefined, e=>{ console.warn('ensureModels fail',id,e); fin(); });
   };
@@ -1364,7 +1367,7 @@ window.M3D={
       const _ds=(u.dead&&u.fixed)?0.82:1;   // 파괴 시 약간 움츠러듦
       const _us=u.scl||1;                   // 유닛별 추가 배율(직스 전투 유닛 확대 등) — 신전엔 미적용
       const _sg=(window.__nemoView && typeof summonGrow==='function')? summonGrow(u.uid) : 1;   // ✨ 소환 중이면 0→1 로 자란다(10-engine · 메인 탭만)
-      const _hs=(SCALE[_id]||MODEL_SCALE)*(scaleMul||1)*_ds*_us*_nemoMul(u.id,_id,false)*_sg;   // 이번 프레임 holder 스케일 = 화면 px 배율(📏 네모는 원작 비율로 맞춘 폭)
+      const _hs=(SCALE[_id]||MODEL_SCALE)*(scaleMul||1)*_ds*_us*_nemoMul(_id,_id,false)*_sg;   // 이번 프레임 holder 스케일 = 화면 px 배율(📏 네모는 원작 비율로 맞춘 폭)
       const _ro=(m.rim.geometry.parameters&&m.rim.geometry.parameters.outerRadius)||1;
       if(u.ringCol){ m.rim.visible=true; m.rim.material.color.set(u.ringCol); m.rim.material.opacity=RING_OP;
         m.rim.scale.setScalar(selSet.has(u.uid)?1.22:1); }   // 직스: 발밑 링 = 선택 링 규격을 상시 표시(색=진영) · 내가 지정한 유닛만 굵게
