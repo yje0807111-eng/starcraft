@@ -42,22 +42,34 @@ const GUN_FOR={ marine:'marine_gun.glb', ghost:'ghost_gun.glb' };  // 손에 부
 const RUN_FOR={ marine:'marine_run.glb', ghost:'ghost_run.glb', goliath:'goliath_run.glb', dragoon:'dragoon_run.glb', hydra:'hydralisk_run.glb', thornqueen:'thornqueen_run.glb', snapper:'snapper_run.glb', matron:'matron_run.glb', machinegun:'machinegun_run.glb', citizen:'civilian_run.glb', blade:'blade_run.glb', worker_human:'worker_human_run.glb', worker_light:'worker_light_run.glb', worker_swarm:'worker_swarm_run.glb',
   archon:'archon_run.glb', medic:'mender_run.glb', broodling:'broodling_run.glb', larva:'aetherial_reaver_run.glb', reaver:'aetherial_reaver_run.glb', ultralisk:'ultralisk_run.glb', dark_templar:'dark_templar_run.glb', high_templar:'high_templar_run.glb' };  // 이동 시 재생할 달리기 모델(리깅+클립) · larva·reaver=리버 달리기 · swarm_larva는 이동 안 함(달리기 없음)
 const RUN_CLIP='Rifle_Charge_inplace';      // 이동 클립 이름(없으면 첫 클립 사용)
-const ATTACK_FOR={ blade:'blade_attect.glb', snapper:'snapper_attack.glb', worker_human:'worker_human_punch.glb', archon:'archon_attack.glb', dark_templar:'dark_templar_attack.glb', medic:'mender_healling.glb' };   // dragoon 공격 모션 제거(이펙트만 — 요청). 메딕=치유 모션
+const ATTACK_FOR={ marine:'marine_attack.glb', ghost:'ghost_attack.glb', blade:'blade_attect.glb', snapper:'snapper_attack.glb', worker_human:'worker_human_punch.glb', archon:'archon_attack.glb', dark_templar:'dark_templar_attack.glb', medic:'mender_healling.glb' };   // dragoon 공격 모션 제거(이펙트만 — 요청). 메딕=치유 모션
 const STAY_FOR={ marine:'marine_stay.glb', ghost:'ghost_stay.glb', goliath:'goliath_stay.glb', hydra:'hydralisk_stay.glb', dragoon:'dragoon_stay.glb', thornqueen:'thornqueen_stay.glb', snapper:'snapper_stay.glb', matron:'matron_stay.glb', machinegun:'machinegun_stay.glb', reaver:'aetherial_reaver_stay.glb', larva:'aetherial_reaver_stay.glb', worker_human:'worker_human_stay.glb', worker_light:'worker_light_stay.glb', archon:'archon_stay.glb', medic:'mender_stay.glb', high_templar:'high_templar_stay.glb' };   // 정지(대기) 애니
 const WORK_FOR={ worker_human:'worker_human_work.glb', worker_light:'worker_light_work.glb' };   // 건설(작업) 애니 — 일꾼이 건물 지을 때 재생(스웜 일꾼은 미보유 → 절차적 폴백)
 const RUN_SCALE_MUL=0.9;
-const RUN_SCALE_OVR={worker_swarm:0.85, dragoon:0.97, goliath:0.937, hydra:0.928, thornqueen:0.612, snapper:0.846, matron:0.864, reaver:0.73, larva:0.73, worker_light:0.55, ultralisk:0.93};   // 달리기 모델 크기 점프 보정(모델별 — 정지/이동 크기 일치, 픽셀 실측 기반). 달리기 포즈가 다리 펼쳐 커 보이는 만큼 축소
+const RUN_SCALE_OVR={worker_swarm:0.551, dragoon:0.97, goliath:0.937, hydra:0.928, thornqueen:0.612, snapper:0.846, matron:0.864, reaver:0.73, larva:0.73, worker_light:0.55, ultralisk:0.758, broodling:0.777};   // 달리기 모델 크기 점프 보정(모델별 — 정지/이동 크기 일치, 픽셀 실측 기반). 달리기 포즈가 다리 펼쳐 커 보이는 만큼 축소
 // 🦶 **걸음 빠르기 = 바닥 위 실제 속도 ÷ 그 클립의 제자리 걸음 빠르기**(2026-12-08 사용자 「축지법처럼 모션은 천천히인데 너무 멀리 간다」)
 //   RUN_GAIT = 배속 1 에서 디딘 발이 골반에 대해 뒤로 가는 빠르기(뼈대 키/초 · Blender 로 클립마다 잼 — 디딤 구간 발끝 속도의 중앙값) · 표에 없는 클립은 배속 1 그대로
-//   (사람·스웜 일꾼·아칸·브루들링·울트라는 발 판정이 안 잡혀 뺐다 · 생산자·리버는 새 IK 클립으로 다시 넣었다 — 추정값을 넣지 말 것 · ⚠ 게임은 **정지 모델 키**(m.h)로 나눈다 — 생산자·리버는 걷기 모델이 정지 모델과 다른 메시라 클립 값에 걷기 키 ÷ 정지 키(0.94·1.82 · M3D.poseSize)를 곱해 넣었다 · 생산자는 2026-12-08 큰 보폭 걷기로 다시 구웠다 — 디딘 발 속도 1.57 → 5.66 u/s 라 0.81 × 3.61 · 리버도 같은 날 큰 보폭으로 — 1.64 → 2.48 u/s 라 1.62 × 1.51) · 배속은 GAIT_MIN~MAX 로 묶는다(그 밖이면 다리가 흐리거나 멈춘 듯 보인다)
-const RUN_GAIT={ marine:1.24, ghost:1.16, goliath:0.99, dragoon:0.75, hydra:1.80, thornqueen:1.26, snapper:2.29, matron:0.77, machinegun:2.30, reaver:2.45, larva:2.45, worker_light:2.92, citizen:1.55, blade:1.16, worker_human:1.00, medic:1.27, dark_templar:1.39, high_templar:1.10 };
+//   (아칸은 발 판정이 안 잡혀 뺐다 · 생산자·리버·사람 여덟·돌격괴수·스웜 일꾼·스웜링은 새 IK 클립으로 다시 넣었다(값은 굽는 스크립트가 찍는다) — 추정값을 넣지 말 것 · ⚠ 게임은 **정지 모델 키**(m.h)로 나눈다 — 생산자·리버는 걷기 모델이 정지 모델과 다른 메시라 클립 값에 걷기 키 ÷ 정지 키(0.94·1.82 · M3D.poseSize)를 곱해 넣었다 · 생산자는 2026-12-08 큰 보폭 걷기로 다시 구웠다 — 디딘 발 속도 1.57 → 5.66 u/s 라 0.81 × 3.61 · 리버도 같은 날 큰 보폭으로 — 1.64 → 2.48 u/s 라 1.62 × 1.51) · 배속은 GAIT_MIN~MAX 로 묶는다(그 밖이면 다리가 흐리거나 멈춘 듯 보인다)
+const RUN_GAIT={ marine:2.94, ghost:2.57,   // 레인저·저격수 = 원작 박자(게임 빠르기에서 두 걸음 0.378초 = 원작 9틱 · scripts/hum-walk.py 머리 · 스모크 「걸음 박자」)
+  goliath:0.99, dragoon:0.75, hydra:1.80, thornqueen:1.26, snapper:2.29, matron:0.77, machinegun:2.30, reaver:2.45, larva:2.45, worker_light:2.92, citizen:2.30, blade:2.58, worker_human:2.95, medic:2.30, dark_templar:2.22, ultralisk:1.84, worker_swarm:2.45, broodling:6.24 };   // 하이세이지는 떠서 간다(걸음 없음 → 배속 1)
 const GAIT_MIN=0.5, GAIT_MAX=1.5;
 // 🦶 걸음 천장 = 1.5(2026-12-09 사용자 「위로 갈 때도 · 옆으로 갈 때도 미끄러져도 되니 발이 너무 빨라지지 않게」):
 //   원작 빠르기(키의 3~5배/초)를 발로 다 따라가면 다리가 클립의 2.5~4배로 바글거렸다 → 클립 빠르기의 1.5배에서 멈추고 나머지는 미끄러진다.
 //   예외는 사용자가 고른 것만 `GAIT_MAX_OVR`(키 = 모델 id): 센티넬(dragoon) 2.5 — 같은 날 「센티넬 걸음 상한만 따로 올려줘」(1.5 에선 발이 3.2배 미끄러져 가장 심했다).
 //   ⛔ 다른 유닛을 임의로 올리지 말 것(옛 벌레·일꾼 3.5~4 는 다리가 바글거렸다) · ⛔ 걸음을 바닥 속도(세로 ÷ sin 부감)로 되돌리지 말 것 — 세로로 갈 때 발이 2배로 빨라진다.
 const GAIT_MAX_OVR={ dragoon:2.5 };
-const CLIP_KEEP_POS={goliath:1, hydra:1, thornqueen:1, snapper:1, matron:1, machinegun:1, reaver:1, larva:1, worker_light:1};   // 🦿 우리가 IK 로 구운 클립은 위치 키까지 쓴다(골반이 쿵 내려앉고 디딘 다리 쪽으로 옮겨 간다 · 빼면 다리만 굽고 몸은 떠서 발이 들린다) · 받아 온 클립은 앞으로 걸어 나가는 이동이 섞여 있어 회전만
+// 🧭 위아래 걸음(2026-12-10 사용자 「옆으로 걷는 건 좋은데 위아래·대각선이 이상」 → 「나」안): 바닥이 30° 기울어 **위아래 보폭은 화면에서 반**(sin 30°)으로 보인다
+//   → 같은 박자면 위아래로 갈 때 발이 2배 미끄러졌다(실측 옆 1 · 대각선 1.5 · 위아래 1.9) · 보폭을 2배로 늘릴 수는 없다(다리가 1.25배까지 닿는다)
+//   RUN_V = 위아래용 긴 보폭 걷기(클립만 · scripts/anim-only.py) · 바닥 배율 f = 화면 방향의 바닥 거리 ÷ 화면 거리(옆 1 · 위아래 2 · 대각선 1.58)
+//   섞기 가중 = f − 1 · 박자 = 바닥 빠르기 ÷ 섞은 보폭(천장 GAIT_MAX 안 — 위아래 두 걸음 0.27초) · g = 긴 보폭 클립의 RUN_GAIT · ⛔ 옆 걸음(f=1)은 그대로(원작 박자)
+const RUN_V={ marine:{file:'marine_runv.glb', g:3.69}, ghost:{file:'ghost_runv.glb', g:3.22}, medic:{file:'mender_runv.glb', g:3.14}, citizen:{file:'civilian_runv.glb', g:2.87},
+  blade:{file:'blade_runv.glb', g:3.21}, worker_human:{file:'worker_human_runv.glb', g:4.66}, dark_templar:{file:'dark_templar_runv.glb', g:2.78} };   // g = hum-walk 끝줄 「/ 키 =」(보폭 1.25배)
+const runVClips={};   // id -> 위아래용 걷기 클립(뼈 이름으로 걷기 모델에 붙는다)
+// 🦵 대기 클립만(메시 = 걷기 모델을 복제) — 대기 클립이 없던 사람형은 서 있을 때 정지 모델(쉬는 자세 = A자)이라 다리가 벌어졌다(2026-12-10 사용자 「서 있을 때에도 다리가 너무 벌어진 느낌」)
+//   hum-walk idle narrow pole=1 → anim-only.py · 크기·자리 = 걷기 모델과 같다(같은 리그)
+const STAY_ANIM={ citizen:'civilian_stay.glb', blade:'blade_stay.glb', dark_templar:'dark_templar_stay.glb' };
+const stayClips={};
+const CLIP_KEEP_POS={marine:1, ghost:1, blade:1, medic:1, citizen:1, worker_human:1, dark_templar:1, high_templar:1, goliath:1, hydra:1, thornqueen:1, snapper:1, matron:1, machinegun:1, reaver:1, larva:1, worker_light:1, ultralisk:1, worker_swarm:1, broodling:1};   // 🦿 우리가 IK 로 구운 클립은 위치 키까지 쓴다(골반이 쿵 내려앉고 디딘 다리 쪽으로 옮겨 간다 · 빼면 다리만 굽고 몸은 떠서 발이 들린다) · 받아 온 클립은 앞으로 걸어 나가는 이동이 섞여 있어 회전만
 const IDLE_SCALE_OVR={larva:1.4, worker_swarm:0.87};   // 대기(inner) 모델만 크기 보정 — 이동 모델과 대기 크기 불일치 교정(larva=대기가 작아 확대 / worker_swarm=대기가 커서 축소). run은 base.h 정규화라 무관 · 논리 크기·충돌엔 영향 없음
 const INNER_YAW_OFF={larva:Math.PI*1.5};   // 대기(inner) 모델 내장 정면 보정 — 이동 GLB와 정면이 다른 유닛(공성체=270°). 정지 시 이동 방향과 다른 곳 보는 것 교정
 // metalness=1 어두운 금속 재질이라 발광맵 없이 렌더되면 몸체가 검게 뜨는 유닛들 → 자기 베이스맵을 발광맵으로 부여해 색을 살림.
@@ -87,6 +99,8 @@ const FX_SOCK={
   hydra:{ mouth:[0.30,0,0.85], torso:[0.10,0,0.55] }, snapper:{ claw:[0.60,0,0.35] }, thornqueen:{ back:[-0.20,0,0.85] },
   skydancer:{ nose:[1.15,0,0.20] }, turret:{ pod:[0.20,0,0.85] }, photon:{ orb:[0,0,0.80] },
 };
+const _sockOf=(m,k)=>{ if(k==='gun' && m.hg) for(const t of m.hg) if(t.inner.visible) return t.tip; return m.sock[k]; };   // 🔫 손에 총을 든 자세(걷기·대기·공격)면 그 총의 총구 뼈(GUN_TIP) — 떠 있는 총은 그때 숨는다
+function _handGunLook(s, id){ const g=s.getObjectByName('GUN_MESH'); if(g) rimModel(g, unitRim(id)); }   // 🔫 클립에 구운 총 = 떠 있는 총과 같은 얼굴(림만 · 로더에서 tintModel 앞에 — 플레이어색 틴트를 건너뛴다)
 const SOCK_TOL=8;   // 모델 자리와 유닛 자리가 이만큼(px) 넘게 다르면 남의 모델이다(관전 전환 직후 같은 uid) — 점을 안 준다
 const GUN_RECOIL=0.22;    // 발사 시 총 뒤로 킥(모델 단위)
  // 고정 구조물(터렛/포토) 발사 시 뒤로 반동(모델 단위)
@@ -220,9 +234,10 @@ const swords={};          // id -> 검 scene(워든)
 // 워든 쌍검: 손 본(LeftHand/RightHand)에 부착. 튜닝값
 const ATK_SPEED=2.0;                           // 워든 검 베기 애니 배속(빠르게 쓱)
 const ATK_FRACTION=0.5;                        // 공격 애니 중 첫 스윙만 재생(뒤 스윙 컷 — 허공 휘적임 방지)
-const ATK_SPEED_OVR={ worker_human:1.4, blade:2.8, snapper:1.9, archon:3.0 };       // 유닛별 공격 배속(일꾼=자연 / 워든=빠른 / 스내퍼=부드럽게 / 보이드=3s 캐스트→1s)
+const ATK_SPEED_OVR={ marine:1, ghost:1, worker_human:1.4, blade:2.8, snapper:1.9, archon:3.0 };       // 유닛별 공격 배속(일꾼=자연 / 워든=빠른 / 스내퍼=부드럽게 / 보이드=3s 캐스트→1s)
+const AIM_HOLD={ marine:0.3, ghost:0.3 };   // 🔫 레인저·저격수: 겨눈 자세를 다음 발사까지 붙든다(쿨다운 + 이 초) — 클립 첫 프레임 = 끝 = 겨눈 자세라 쏠 때마다 처음부터 틀어도 이음매가 없다(scripts/gun-attack.py · 2026-12-10)
 const ATK_LOOP={ archon:true };   // 공격 모션 연속 루프 유닛 — 공격 간격과 모션 주기를 맞춰(1s=1s) 리셋 없이 이어 재생(끊김 제거)
-const ATK_FRACTION_OVR={ worker_human:1.05, blade:1.0, snapper:1.0, archon:1.15 };   // 유닛별 스윙 비율(전체 재생 — 중간 컷 끊김 제거). 보이드 1.15=atkT 버퍼(다음 공격까지 모션 유지, 루프라 재생엔 영향 없음)
+const ATK_FRACTION_OVR={ marine:1, ghost:1, worker_human:1.05, blade:1.0, snapper:1.0, archon:1.15 };   // 유닛별 스윙 비율(전체 재생 — 중간 컷 끊김 제거). 보이드 1.15=atkT 버퍼(다음 공격까지 모션 유지, 루프라 재생엔 영향 없음)
 const SWORD_LEN=0.62;                          // 검 길이(모델높이 비율, anim 단위)
 const SWORD_HAND_POS={x:0, y:0, z:0};          // 손 본 기준 추가 오프셋(본 로컬)
 const SWORD_HAND_ROT={x:0, y:0, z:0};          // 칼끝 방향 보정(라디안)
@@ -235,7 +250,7 @@ function attachSwords(model, baseH){
   ['RightHand','LeftHand'].forEach(bn=>{
     let bone=null; model.traverse(o=>{ if(o.isBone && o.name===bn) bone=o; });
     if(!bone) return;
-    const sw=cloneSkinned(swords.blade);
+    const sw=cloneSkinned(swords.blade); sw.traverse(q=>{ if(q.isMesh) q.name='GUN_SWORD'; });   // 손에 든 무기 = GUN 접두(poseSize 가 몸 크기에서 뺀다 · 칼끝이 발밑으로 잡혔다)
     const sb=new THREE.Box3().setFromObject(sw);
     const dx=sb.max.x-sb.min.x, dy=sb.max.y-sb.min.y, dz=sb.max.z-sb.min.z, slong=Math.max(.001, Math.max(dx,dy,dz));
     const ax=(dy>=dx&&dy>=dz)?'y':(dx>=dz?'x':'z');   // 칼날(긴) 축
@@ -330,10 +345,28 @@ function _mixStep(m, mixer, dt){ if(!mixer) return;
 // 어느 내장 모델(정지/달리기/대기/공격 GLB)을 보여줄지의 규칙을 한곳에 모은 것.
 // 분기마다 따로 적어두면 "달리기인데 총이 남아있다" 같은 어긋남이 생긴다.
 const POSE_MIXER={ run:'runMixer', atk:'atkMixer', stay:'stayMixer', static:null };
+// 🔀 자세 잇기 — 자세마다 다른 내장 모델(같은 리그)이라 바꾸면 한 프레임에 툭 바뀐다(대기의 낮춘 총 → 조준의 어깨 총).
+//   바뀐 순간 앞 모델의 뼈(지역 회전·위치)를 찍어 두고, 새 모델의 뼈를 그것에서 클립 값으로 이 초 동안 섞는다.
+//   ⚠ 뼈 이름·쉬는 자세가 같은 리그끼리만 맞다 — 레인저·저격수의 걷기·대기·조준은 한 리그다(scripts/gun-attack.py · 2026-12-10 사용자 「대기에서 조준으로 바뀔 때 자연스럽게」)
+const POSE_BLEND={ marine:0.2, ghost:0.2 };
+const POSE_INNER={ run:'runInner', stay:'stayInner', atk:'atkInner' };
+const _pbQ=new THREE.Quaternion(), _pbV=new THREE.Vector3();
+function _bonesOf(inner){ if(!inner._bn){ const o={}; inner.traverse(b=>{ if(b.isBone) o[b.name]=b; }); inner._bn=o; } return inner._bn; }
+function _poseBlend(m, pose, dt){ const T=POSE_BLEND[m.id]; if(!T) return;
+  const cur=m[POSE_INNER[pose]];
+  if(pose!==m._bp){ const prev=m._bp && m[POSE_INNER[m._bp]]; m._bp=pose; m._bs=null;
+    if(prev && cur && _mixStride<2){ const pb=_bonesOf(prev); m._bs={}; m._bt=0;   // 대군(믹서를 건너뛰는 프레임)에서는 안 섞는다 — 섞은 값이 다음 프레임에 또 섞인다
+      for(const n in pb) m._bs[n]=[pb[n].quaternion.clone(), pb[n].position.clone()]; } }
+  if(!m._bs || !cur) return;
+  m._bt+=dt; const w=m._bt/T; if(w>=1){ m._bs=null; return; }
+  const e=w*w*(3-2*w), cb=_bonesOf(cur);
+  for(const n in m._bs){ const b=cb[n]; if(!b) continue; const a=m._bs[n];
+    _pbQ.copy(b.quaternion); b.quaternion.copy(a[0]).slerp(_pbQ, e);
+    _pbV.copy(b.position); b.position.copy(a[1]).lerp(_pbV, e); } }
 function poseOf(m, id, moving, atkT){
   if(!moving && atkT>0 && m.atkInner) return 'atk';                // 공격 모션(정지 시 1회)
   if(moving) return m.runInner?'run':'static';                     // 달리기 모델 없으면 정적 모델 + 절차적 걷기
-  if(id==='blade' && m.runInner) return 'run';                     // 워든 정지 = 리깅 모델 frame0 고정
+  if(id==='blade' && m.runInner && !m.stayInner) return 'run';     // 워든 정지 = 대기 클립(STAY_ANIM) · 없으면 리깅 모델 frame0 고정
   return m.stayInner?'stay':'static';
 }
 // 🔫 총(별도 정적 메시)은 유닛당 드로우콜을 하나 더 쓴다. 대군에서는 이게 렌더 비용의 25%까지 차지한다.
@@ -345,8 +378,9 @@ function poseShow(m, which){   // 총은 정지·대기 자세에서만(달리�
   if(m.runInner) m.runInner.visible=(which==='run');
   if(m.stayInner)m.stayInner.visible=(which==='stay');
   if(m.atkInner) m.atkInner.visible=(which==='atk');
-  if(m.gun){ const _big=!(typeof G!=='undefined'&&G.strike) || (m.h*(m.holder?m.holder.scale.x:1))>=GUN_MIN_PX;
-    m.gun.visible=(which==='static'||which==='stay') && _big; }
+  const _big=!(typeof G!=='undefined'&&G.strike) || (m.h*(m.holder?m.holder.scale.x:1))>=GUN_MIN_PX;
+  if(m.gun) m.gun.visible=(which==='static'||(which==='stay'&&!m.stayGun)) && _big;   // 대기 클립이 총을 쥐고 있으면 떠 있는 총은 숨긴다
+  if(m.hg) for(const t of m.hg) if(t.mesh) t.mesh.visible=_big;
 }
 // (제거) walkPose — 미사용 절차적 걷기 헬퍼(호출부 없음)
 
@@ -414,7 +448,7 @@ function init(){
   camera=new THREE.OrthographicCamera(0,1,1,0,-2000,2000); camera.position.set(0,0,800);
   ready=true;   // 렌더러 준비 즉시 가동 — 모델은 로드되는 대로 하나씩 등장(올-오어-나싱 30초 블랙아웃 제거). sync는 미로드 모델을 자동 스킵
   const L=new GLTFLoader();
-  let pending=Object.keys(MODELS).length+Object.keys(GUN_FOR).length+Object.keys(RUN_FOR).length+Object.keys(ATTACK_FOR).length+Object.keys(STAY_FOR).length+Object.keys(WORK_FOR).length+2;  // +1=비콘 +1=워든 검
+  let pending=Object.keys(MODELS).length+Object.keys(GUN_FOR).length+Object.keys(RUN_FOR).length+Object.keys(RUN_V).length+Object.keys(STAY_ANIM).length+Object.keys(ATTACK_FOR).length+Object.keys(STAY_FOR).length+Object.keys(WORK_FOR).length+2;  // +1=비콘 +1=워든 검
   const done=()=>{ if(--pending<=0){ ready=true;   // 전체 로드 완료 → 2D 폴백 쓰던 화면(건물/시민) 1회 재렌더로 3D 전환
     try{ if(typeof G!=='undefined'){ if(G.tab==='Unit'&&typeof buildClock==='function') buildClock(); } }catch(e){} } };
   // 합성 비콘 3D 모델(합체 베이·유닛 슬롯 발판) — 유닛과 같은 씬에 렌더
@@ -437,16 +471,18 @@ function init(){
       s.traverse(o=>{ if(o.isBone){ const w=new THREE.Vector3(); o.getWorldPosition(w); if(w.y<mn)mn=w.y; if(w.y>mx)mx=w.y; cx+=w.x; cz+=w.z; nb++; } });
       if(!nb){ const b=new THREE.Box3().setFromObject(s); mn=b.min.y; mx=b.max.y; cx=(b.min.x+b.max.x)/2; cz=(b.min.z+b.max.z)/2; nb=1; }
       runs[id]={ scene:s, clips:g.animations, off:{x:cx/nb, y:mn, z:cz/nb}, h:Math.max(.001,mx-mn) };
-      tintModel(s, id);   // 이동(달리기) 모델도 정적 모델과 동일하게 색+림 적용
+      _handGunLook(s, id); tintModel(s, id);   // 이동(달리기) 모델도 정적 모델과 동일하게 색+림 적용
       done();
     }, undefined, e=>{ console.warn(RUN_FOR[id]+' load fail', e); done(); }); }
+  for(const id in STAY_ANIM){ L.load('/assets/models/'+STAY_ANIM[id], g=>{ stayClips[id]=g.animations; done(); }, undefined, e=>{ console.warn(STAY_ANIM[id]+' load fail', e); done(); }); }
+  for(const id in RUN_V){ L.load('/assets/models/'+RUN_V[id].file, g=>{ runVClips[id]=g.animations; done(); }, undefined, e=>{ console.warn(RUN_V[id].file+' load fail', e); done(); }); }
   for(const id in STAY_FOR){ L.load('/assets/models/'+STAY_FOR[id], g=>{
       const s=g.scene; s.updateWorldMatrix(true,true);
       let mn=1e9,mx=-1e9,cx=0,cz=0,nb=0;
       s.traverse(o=>{ if(o.isBone){ const w=new THREE.Vector3(); o.getWorldPosition(w); if(w.y<mn)mn=w.y; if(w.y>mx)mx=w.y; cx+=w.x; cz+=w.z; nb++; } });
       if(!nb){ const b=new THREE.Box3().setFromObject(s); mn=b.min.y; mx=b.max.y; cx=(b.min.x+b.max.x)/2; cz=(b.min.z+b.max.z)/2; nb=1; }
       stays[id]={ scene:s, clips:g.animations, off:{x:cx/nb, y:mn, z:cz/nb}, h:Math.max(.001,mx-mn) };
-      tintModel(s, id);
+      _handGunLook(s, id); tintModel(s, id);
       done();
     }, undefined, e=>{ console.warn(STAY_FOR[id]+' load fail', e); done(); }); }
   for(const id in WORK_FOR){ L.load('/assets/models/'+WORK_FOR[id], g=>{   // 건설(작업) 애니 — 정지/이동 모델과 동일 방식(본 위치로 크기·발 계산)
@@ -464,7 +500,7 @@ function init(){
       s.traverse(o=>{ if(o.isBone){ const w=new THREE.Vector3(); o.getWorldPosition(w); if(w.y<mn)mn=w.y; if(w.y>mx)mx=w.y; cx+=w.x; cz+=w.z; nb++; } });
       if(!nb){ const b=new THREE.Box3().setFromObject(s); mn=b.min.y; mx=b.max.y; cx=(b.min.x+b.max.x)/2; cz=(b.min.z+b.max.z)/2; nb=1; }
       atks[id]={ scene:s, clips:g.animations, off:{x:cx/nb, y:mn, z:cz/nb}, h:Math.max(.001,mx-mn) };
-      tintModel(s, id);
+      _handGunLook(s, id); tintModel(s, id);
       done();
     }, undefined, e=>{ console.warn(ATTACK_FOR[id]+' load fail', e); done(); }); }
 }
@@ -847,8 +883,10 @@ function _partsStep(m, mv, dt){
   if(m.dish) m.dish.rotation.y+=dt*DISH_SPIN;
 }
 function _wrapA(a){ return Math.atan2(Math.sin(a),Math.cos(a)); }
-function _gaitStep(m, id, px, wy, hs, dt, gp){ m.gp={x:px, y:wy}; const g=RUN_GAIT[id]; if(!g || !gp || !(dt>0)) return;
-  const v=Math.hypot(px-gp.x, wy-gp.y)/dt/(m.h*hs);   // 화면 속도(키/초) — 이동이 화면 기준이라 가로·세로 같은 배속(세로를 바닥으로 되펴면 위로 갈 때 발이 2배로 빨라진다) · 게임 배속(×2·×4)도 저절로 들어간다
+function _gaitStep(m, id, px, wy, hs, dt, gp){ m.gp={x:px, y:wy}; let g=RUN_GAIT[id]; if(!g || !gp || !(dt>0)) return;
+  const dx=px-gp.x, dy=wy-gp.y, d=Math.hypot(dx,dy); let v=d/dt/(m.h*hs);
+  const va=m.runMixer._vA; if(va && d>1e-6){ const f=Math.hypot(dx, dy/Math.sin(VIEW_TILT))/d; m.gf=(m.gf==null)?f:m.gf+(f-m.gf)*Math.min(1, dt*8);   // 🧭 바닥 배율(위아래 2) — 방향이 바뀌면 부드럽게
+    const w=Math.max(0, Math.min(1, m.gf-1)); va.setEffectiveWeight(w); m.runMixer._a.setEffectiveWeight(1-w); g+=w*(RUN_V[id].g-g); v*=m.gf; }   // 화면 속도(키/초) — 이동이 화면 기준이라 가로·세로 같은 배속(세로를 바닥으로 되펴면 위로 갈 때 발이 2배로 빨라진다) · 게임 배속(×2·×4)도 저절로 들어간다
   m.gv=(m.gv==null)?v:m.gv+(v-m.gv)*Math.min(1, dt*6);
   m.runMixer.timeScale=Math.max(GAIT_MIN, Math.min(GAIT_MAX_OVR[id]||GAIT_MAX, m.gv/g)); }
 function _feelCls(id){ return AIR_FLOAT[id]?FEEL.air:(FEEL_VEH[id]?FEEL.veh:FEEL.gnd); }
@@ -917,18 +955,22 @@ function makeModel(id){
     runMixer=new THREE.AnimationMixer(runInner);
     let clip=THREE.AnimationClip.findByName(rb.clips, RUN_CLIP)||rb.clips[0];
     if(clip){ clip=clip.clone(); clip.tracks=clip.tracks.filter(t=>t.name.endsWith('.quaternion')||(CLIP_KEEP_POS[id]&&t.name.endsWith('.position'))); // 회전만(이동·크기 변동 제거)
-      runMixer.clipAction(clip).play(); }
+      runMixer.clipAction(clip).play();
+      const vc=runVClips[id]&&runVClips[id][0]; if(vc){ const c2=vc.clone(); c2.tracks=c2.tracks.filter(t=>t.name.endsWith('.quaternion')||(CLIP_KEEP_POS[id]&&t.name.endsWith('.position')));
+        runMixer._vA=runMixer.clipAction(c2).play(); runMixer._vA.setEffectiveWeight(0); runMixer._a=runMixer.clipAction(clip); } }   // 🧭 위아래용 긴 보폭 걷기 — 같은 길이·같은 박자로 함께 돌고 가중만 바뀐다(_gaitStep)
     if(id==='blade'){ rimModel(runInner, unitRim(id)); attachSwords(runInner, base.h); }
     else if(id==='worker_human'||id==='worker_light'||id==='worker_swarm'){ rimModel(runInner, unitRim(id)); }   // 일꾼 달리기 모델도 림 유지
   }   // 워든 이동: 림 + 쌍검(손 본)
   // 정지(대기) 애니 모델 — 이동 안 할 때 재생(절차적 호흡 대체)
   let stayInner=null, stayMixer=null;
-  if(typeof STAY_FOR!=='undefined' && STAY_FOR[id] && stays[id]){ const sb=stays[id], ss=(base.h/sb.h)*RUN_SCALE_MUL*((typeof RUN_SCALE_OVR!=='undefined'&&RUN_SCALE_OVR[id])||1);
+  const sb0=(STAY_FOR[id] && stays[id]) || (STAY_ANIM[id] && stayClips[id] && runs[id] && {...runs[id], clips:stayClips[id]});   // 대기 클립만 있는 유닛은 걷기 모델을 빌린다
+  if(sb0){ const sb=sb0, ss=(base.h/sb.h)*RUN_SCALE_MUL*((typeof RUN_SCALE_OVR!=='undefined'&&RUN_SCALE_OVR[id])||1);
     stayInner=cloneSkinned(sb.scene); stayInner.scale.setScalar(ss);
     stayInner.position.set(-sb.off.x*ss, -sb.off.y*ss, -sb.off.z*ss); stayInner.visible=false; anim.add(stayInner);
     stayMixer=new THREE.AnimationMixer(stayInner);
     let sclip=sb.clips[0]; if(sclip){ sclip=sclip.clone(); sclip.tracks=sclip.tracks.filter(t=>t.name.endsWith('.quaternion')||(CLIP_KEEP_POS[id]&&t.name.endsWith('.position'))); stayMixer.clipAction(sclip).play(); }
     if(id==='worker_human'||id==='worker_light'||id==='worker_swarm'){ rimModel(stayInner, unitRim(id)); }
+    if(id==='blade'){ rimModel(stayInner, unitRim(id)); attachSwords(stayInner, base.h); }   // 워든 대기도 쌍검
   }
   // 건설(작업) 애니 모델 — 일꾼이 건물 지을 때 반복 재생(정지 모델과 동일 구성)
   let workInner=null, workMixer=null;
@@ -946,13 +988,14 @@ function makeModel(id){
     atkInner.position.set(-ab.off.x*s, -ab.off.y*s, -ab.off.z*s); atkInner.visible=false; anim.add(atkInner);
     atkMixer=new THREE.AnimationMixer(atkInner);
     let clip=ab.clips[0];
-    if(clip){ const _aspd=(typeof ATK_SPEED_OVR!=='undefined'&&ATK_SPEED_OVR[id])||ATK_SPEED, _afr=(typeof ATK_FRACTION_OVR!=='undefined'&&ATK_FRACTION_OVR[id])||ATK_FRACTION; atkDur=(id==='worker_human')?1.7:((clip.duration||0.45)*_afr/_aspd); clip=clip.clone(); let _rootB=null; if(id==='worker_human'||id==='blade'||id==='snapper'){ atkInner.traverse(o=>{ if(!_rootB && o.isBone && !(o.parent&&o.parent.isBone)) _rootB=o.name; }); } clip.tracks=clip.tracks.filter(t=>t.name.endsWith('.quaternion') && !(_rootB && t.name===_rootB+'.quaternion')); // 회전만(제자리). 루트 본 회전 제외(일꾼·워든·스내퍼: 몸통이 돌아간 채 끝나 방향 튀는 문제 방지)
+    if(clip){ const _aspd=(typeof ATK_SPEED_OVR!=='undefined'&&ATK_SPEED_OVR[id])||ATK_SPEED, _afr=(typeof ATK_FRACTION_OVR!=='undefined'&&ATK_FRACTION_OVR[id])||ATK_FRACTION; atkDur=(id==='worker_human')?1.7:((clip.duration||0.45)*_afr/_aspd); clip=clip.clone(); let _rootB=null; if(id==='worker_human'||id==='blade'||id==='snapper'){ atkInner.traverse(o=>{ if(!_rootB && o.isBone && !(o.parent&&o.parent.isBone)) _rootB=o.name; }); } clip.tracks=clip.tracks.filter(t=>(t.name.endsWith('.quaternion') || (AIM_HOLD[id] && t.name.endsWith('.position'))) && !(_rootB && t.name===_rootB+'.quaternion')); // 회전만(제자리) — 🔫 레인저·저격수 조준 클립은 위치 키도 쓴다(총 뼈가 손으로 옮겨 가고 몸을 낮춘다 · 빼면 총이 쉬는 자리(몸 뒤)에 남는다). 루트 본 회전 제외(일꾼·워든·스내퍼: 몸통이 돌아간 채 끝나 방향 튀는 문제 방지)
       atkAction=atkMixer.clipAction(clip); if(typeof ATK_LOOP!=='undefined'&&ATK_LOOP[id]){ atkAction.setLoop(THREE.LoopRepeat,Infinity); } else { atkAction.setLoop(THREE.LoopOnce,1); atkAction.clampWhenFinished=true; } atkAction.timeScale=(id==='worker_human')?((clip.duration||1)/0.55):_aspd; }   // 배속(유닛별) — 일꾼: 잽(0.55s 완결) 후 정지 / ATK_LOOP=연속 루프
     if(id==='blade'){ rimModel(atkInner, unitRim(id)); attachSwords(atkInner, base.h); }
     else if(id==='worker_human' && inner){   // 유니온 엔지니어 공격(펀치) GLB는 베이스 텍스처(webp)가 손상돼 디코드 실패 → 맵이 없어 흰색으로 렌더됨(공격모션에서만 하얗게 뜨는 원인). 정상인 정지(idle) 워커 머티리얼을 펀치 모델 메시에 그대로 입혀 색·텍스처를 통일(같은 캐릭터 재익스포트라 UV 동일)
       let _im=null; inner.traverse(o=>{ if(!_im && o.isMesh && o.material) _im=Array.isArray(o.material)?o.material[0]:o.material; });
       if(_im) atkInner.traverse(o=>{ if(o.isMesh) o.material=_im; }); } }   // 워든 공격: 림 + 쌍검(손 본)
   const parts=_partsOf(inner, id), sock=_sockMake(id, base, anim, inner, gun, parts);   // 🔩 부품(노드 이름으로 저절로 — 통짜 모델은 빈 목록) + 🎯 이펙트 부착점 — ⚠ anim 을 몸 위계에 달기 **전에**(그래야 월드 = anim 공간 · 뒤에서 부르면 두 번째 점부터 홀더 배율·부감이 섞인다)
+  const hg=[runInner,stayInner,atkInner].filter(i=>i&&i.getObjectByName('GUN_TIP')).map(i=>({ inner:i, tip:i.getObjectByName('GUN_TIP'), mesh:i.getObjectByName('GUN_MESH') }));   // 🔫 손에 든 총(레인저·저격수 걷기·대기·공격 클립 · scripts/gun-attack.py)
   const feel=new THREE.Group(); feel.add(anim);              // 🎢 몸 전체 손맛(스프링) — 자세 갈래(anim)와 따로 받는다
   const yaw=new THREE.Group(); yaw.add(feel);                // 적 방향으로 제자리 회전(세운 채 yaw)
   const view=new THREE.Group(); view.add(yaw); view.rotation.x=VIEW_TILT;  // 카메라 부감(소량, 발끝 기준)
@@ -972,7 +1015,7 @@ function makeModel(id){
   let muzzlePt=null; if(id==='tank'){ muzzlePt=new THREE.Object3D(); muzzlePt.position.set(-base.h*1.08, base.h*0.84, 0); yaw.add(muzzlePt); }   // 탱크 포구 기준점(yaw=조준방향 따라 회전) — 포신 끝(높이 포함) 화면 캘리브레이션 값
   const tur=inner.getObjectByName('turret');
   if(muzzlePt && tur){ holder.updateMatrixWorld(true); ((parts.brls[0]&&parts.brls[0].o)||tur).attach(muzzlePt); }   // 포구 기준점은 포신을 따라 돈다(자리는 그대로 옮겨 단다)
-  const m={ holder, view, yaw, feel, tur, ...parts, sock, brlK:0, engA:0, turYaw:0, anim, rim, gun, muzzlePt, aura, shadow, auraT:Math.random()*6.28, gunBase:(GUN_CFG[id]?{...GUN_CFG[id].pos}:{x:0,y:0,z:0}), reload:!!(GUN_CFG[id]&&GUN_CFG[id].reload), inner, runInner, runMixer, stayInner, stayMixer, workInner, workMixer, atkInner, atkMixer, atkAction, atkDur, atkT:0, id, h:base.h, face:undefined, breathe:Math.random()*6.28, lean:0, seenSeq:0, dying:false, deadT:0 };
+  const m={ holder, view, yaw, feel, tur, ...parts, sock, hg:hg.length?hg:null, stayGun:hg.some(t=>t.inner===stayInner), brlK:0, engA:0, turYaw:0, anim, rim, gun, muzzlePt, aura, shadow, auraT:Math.random()*6.28, gunBase:(GUN_CFG[id]?{...GUN_CFG[id].pos}:{x:0,y:0,z:0}), reload:!!(GUN_CFG[id]&&GUN_CFG[id].reload), inner, runInner, runMixer, stayInner, stayMixer, workInner, workMixer, atkInner, atkMixer, atkAction, atkDur, atkT:0, id, h:base.h, face:undefined, breathe:Math.random()*6.28, lean:0, seenSeq:0, dying:false, deadT:0 };
   _feelReset(m); return m;
 }
 
@@ -1017,13 +1060,17 @@ function _nemoMul(id, mid, enemy){
   if(typeof window==='undefined' || !window.__nemoView) return 1;
   return _nemoK(id, mid, enemy); }
 // 같은 배율을 화면 판단 없이 — 엔진의 발사 이펙트가 「이 유닛이 몇 배로 줄었나」를 묻는다(M3D.nemoK · 10-engine `nemoFxK`)
+// 🧍 넓이 맞춤의 예외 — 위에서 본 상자가 유난히 가는 모델은 넓이를 채우느라 키가 커진다(2026-12-10 사용자 「고스트 크기가 너무 크다」 → 「메딕·블레이드·하이 템플러도 같이」).
+//   규칙: 대기 자세 키(M3D.poseSize)를 레인저와 비교해 **원작 상자 넓이 비**(√(W·H) ÷ 레인저 √(17·20))에 맞춘다. 충돌·HP 바(nemoFitPx)는 안 바뀐다(원작 상자 그대로).
+//   맞추기 전 키/레인저 → 원작: 고스트 1.26 → 0.99 · 메딕 1.23 → 1.00 · 블레이드 1.82 → 1.13 · 하이 템플러 1.57 → 1.30. 다른 지상 유닛은 원작 비 아래라 그대로 둔다.
+const NEMO_FIT_OVR={ ghost:0.83, medic:0.81, blade:0.62, high_templar:0.83 };   // 키 = 모델 id
 function _nemoK(id, mid, enemy){
   if(typeof nemoFitPx!=='function') return 1;
   const px=nemoFitPx(id, enemy), b=bases[mid]; if(!px || !b || !b.w) return 1;
   const fix=typeof isFixed==='function' && isFixed(id);   // 📐 건물 = 긴 변을 발판에 · 유닛·적 = 위에서 본 넓이를 원작 상자 넓이에(10-engine SC_UNIT)
   let k=px/(fix ? b.w : (b.fw||b.w));
   if(enemy && typeof nemoRoadCap==='function') k=Math.min(k, nemoRoadCap()/b.w);   // 적은 긴 변이 길 폭을 못 넘는다
-  return k/(SCALE[mid]||MODEL_SCALE); }
+  return k*(NEMO_FIT_OVR[mid]||1)/(SCALE[mid]||MODEL_SCALE); }
 function _nemoHover(){ return (typeof window!=='undefined' && window.__nemoView && typeof nemoCell==='function' && typeof GW!=='undefined' && GW) ? nemoCell(GW,GH)*NEMO_SIZE.hover : HOVER_BASE; }   // 공중 적이 뜨는 높이(px)
 function makeGhost(id){
   const m=makeModel(id); if(!m) return null;
@@ -1300,12 +1347,12 @@ window.M3D={
   /* 🎯 이펙트 부착점(FX_SOCK)의 지금 자리 — 이펙트 좌표(게임 px · 줌 전)로. 마지막으로 그린 자세 그대로다.
    *   ux,uy(땅 위 자리)를 주면 모델이 그 자리에 있는지 본다(SOCK_TOL) — 관전을 오가며 같은 uid 의 남의 모델이 남아 있으면 null.
    *   적은 키가 'e'+eid · 'hit' = 맞는 자리(모든 모델). */
-  sockAt:(uid, k, ux, uy)=>{ const m=models.get(uid), o=m&&m.sock&&m.sock[k]; if(!o||m.dying||!m.holder.visible||!_syncH) return null;
+  sockAt:(uid, k, ux, uy)=>{ const m=models.get(uid), o=m&&m.sock&&_sockOf(m,k); if(!o||m.dying||!m.holder.visible||!_syncH) return null;
     if(ux!=null && !(Math.abs(m.gx-ux)+Math.abs(m.gy-uy)<=SOCK_TOL)) return null;   // 공중 적은 홀더가 떠 있다 — 땅 위 자리(gx,gy)로 잰다
     o.getWorldPosition(_sockV); return { x:_sockV.x, y:_syncH-_sockV.y }; },
   sockAll:()=>{ const r=[]; if(!_syncH) return r;   // 전부(__sockDbg 점 찍기 · 스모크)
     for(const [uid,m] of models){ if(!m.sock||m.dying||!m.holder.visible) continue;
-      for(const k in m.sock){ m.sock[k].getWorldPosition(_sockV); r.push({ uid, id:m.id, k, x:_sockV.x, y:_syncH-_sockV.y }); } }
+      for(const k in m.sock){ _sockOf(m,k).getWorldPosition(_sockV); r.push({ uid, id:m.id, k, x:_sockV.x, y:_syncH-_sockV.y }); } }
     return r; },   // 총구(3D 총 위치) 2D 정규화 좌표 — 각도 무관 머즐 FX
   airFloat:(id)=>!!AIR_FLOAT[id],   // 이 모델이 공중(고정 부양) 유닛인지 — 랩 att.y 판정용(모듈 스코프 AIR_FLOAT 노출)
   airLiftPx:()=>((typeof AIR_LIFT_PX!=='undefined'?AIR_LIFT_PX:0)*Math.cos(typeof VIEW_TILT!=='undefined'?VIEW_TILT:0)),   // 공중유닛 부양 화면 px(잡기 히트박스 보정)
@@ -1390,7 +1437,7 @@ window.M3D={
         m.heroRing.material.opacity=0.13+Math.abs(Math.sin(m.heroT*2.1))*0.15;   // 천천히 반짝(은은)
       } else if(m.heroRing){ m.heroRing.visible=false; }
       if((u.fireSeq||0)>(m.seenSeq||0)){ m.seenSeq=u.fireSeq; m.lean=1; m.swing=1; m.brlK=1; _feelFire(m, u);   // m.swing=워든 검 휘두름 트리거 · brlK=포신 반동 · _feelFire=몸 반동
-        if(m.atkAction){ if(typeof ATK_LOOP!=='undefined'&&ATK_LOOP[m.id]){ m.atkAction.time=0; if(!m.atkAction.isRunning()) m.atkAction.play(); } else { m.atkAction.reset(); m.atkAction.play(); } m.atkT=m.atkDur; } }   // 루프 유닛(보이드)=발사마다 위상 0 재동기(시작=끝 포즈, 무단절) → 모션·이펙트 고정 결합
+        if(m.atkAction){ if(typeof ATK_LOOP!=='undefined'&&ATK_LOOP[m.id]){ m.atkAction.time=0; if(!m.atkAction.isRunning()) m.atkAction.play(); } else { m.atkAction.reset(); m.atkAction.play(); } m.atkT=m.atkDur; if(AIM_HOLD[m.id]) m.atkT=Math.max(m.atkT, (u.cdMax||0)/60+AIM_HOLD[m.id]); } }   // 루프 유닛(보이드)=발사마다 위상 0 재동기(시작=끝 포즈, 무단절) → 모션·이펙트 고정 결합
       m.lean=(m.lean||0)*Math.max(0, 1-dt*LEAN_DECAY);
       // 공격 모션 타이머: 이동 중이면 즉시 취소, 아니면 매 프레임 감소(공격 끊기면 모션도 종료 — 허공 베기 방지)
       if(u.moving) m.atkT=0; else if(m.atkT>0) m.atkT-=dt;
@@ -1419,7 +1466,7 @@ window.M3D={
         m.anim.position.x = 0;
         if(_id==='tank'||_id==='racer'){ m.anim.position.y = Math.abs(Math.sin(m.walk))*m.h*WALK_BOB*0.3; m.anim.rotation.z=0; m.anim.rotation.x=0; }   // 탱크·레이서(차량): 앞뒤/좌우 흔들림 없이 미세 상하만
         else { m.anim.position.y = Math.abs(Math.sin(m.walk))*m.h*WALK_BOB; m.anim.rotation.z = Math.sin(m.walk*0.5)*WALK_SWAY; m.anim.rotation.x = WALK_LEAN; }
-      } else if(_id==='blade' && m.runInner){   // 워든 정지: 리깅 모델 frame0 고정(내장검 있는 정적 blade.glb 미사용)
+      } else if(_id==='blade' && m.runInner && !m.stayInner){   // 워든 정지(대기 클립이 없을 때만): 리깅 모델 frame0 고정(내장검 있는 정적 blade.glb 미사용)
         m.anim.position.set(0,0,0); m.anim.rotation.set(0,0,0);
         m.runMixer.setTime(0);
       } else if(m.stayInner){              // 정지: 대기(idle) 애니 재생(정지 모델엔 총이 없어 부착총 유지)
@@ -1434,6 +1481,7 @@ window.M3D={
         m.anim.rotation.x = 0;
         m.anim.rotation.z += (0-m.anim.rotation.z)*Math.min(1, dt*8);
       }
+      _poseBlend(m, _pose, dt);   // 🔀 자세가 바뀐 직후 뼈를 앞 자세에서 이어 준다(레인저·저격수)
       if(AURA_UNITS[_id]){ // 아칸: 아주 약간 공중 부유(이동/정지 무관) — 본체만 띄움(선택링은 지면 유지)
         m.hover=(m.hover||0)+dt*HOVER_SPD;
         m.anim.position.x = Math.sin(m.hover*0.8+1.3)*m.h*0.03;
@@ -1715,7 +1763,7 @@ window.M3D={
       mu._lx=uSX; mu._ly=scrY;
       if(!NO_TURN[_id]){ const fa=isMov? Math.atan2(mvx,mvy) : Math.atan2(bossSX-uSX, bossScreenY-scrY);   // 이동 중=진행 방향, 정지=보스 바라봄
         const tgt=fa+ROT_OFFSET+(MODEL_YAW_OFF[_id]||0); let d=tgt-mu.yaw.rotation.y; d=Math.atan2(Math.sin(d),Math.cos(d)); mu.yaw.rotation.y+=d*Math.min(1,dt*ROT_SPD); }
-      if((u.fireSeq||0)>(mu.seenSeq||0)){ mu.seenSeq=u.fireSeq; mu.lean=1; if(mu.atkAction){ if(typeof ATK_LOOP!=='undefined'&&ATK_LOOP[mu.id]){ mu.atkAction.time=0; if(!mu.atkAction.isRunning()) mu.atkAction.play(); } else { mu.atkAction.reset(); mu.atkAction.play(); } mu.atkT=mu.atkDur; } }
+      if((u.fireSeq||0)>(mu.seenSeq||0)){ mu.seenSeq=u.fireSeq; mu.lean=1; if(mu.atkAction){ if(typeof ATK_LOOP!=='undefined'&&ATK_LOOP[mu.id]){ mu.atkAction.time=0; if(!mu.atkAction.isRunning()) mu.atkAction.play(); } else { mu.atkAction.reset(); mu.atkAction.play(); } mu.atkT=mu.atkDur; if(AIM_HOLD[mu.id]) mu.atkT=Math.max(mu.atkT, (u.cdMax||0)/60+AIM_HOLD[mu.id]); } }
       mu.lean=(mu.lean||0)*Math.max(0,1-dt*LEAN_DECAY);
       if(isMov) mu.atkT=0; else if(mu.atkT>0) mu.atkT-=dt;   // 이동 중 공격모션 취소(메인과 동일)
       if(isMov && mu.runInner){            // 달리기 모델(클립 재생) — 메인과 동일
@@ -1744,12 +1792,17 @@ window.M3D.matDbg=(uid)=>{ const m=models.get(uid); if(!m) return null; const du
   return {inner:dump(m.inner), run:dump(m.runInner), stay:dump(m.stayInner), atk:dump(m.atkInner)}; };   // 재질 디버그(정지/이동 룩 차이 진단용)
 window.M3D.poseSize=(uid)=>{ const m=models.get(uid); if(!m) return null; m.holder.updateMatrixWorld(true); const k=m.holder.scale.x, o={};   // 📏 자세별(정지·달리기·대기) 모델 크기 — 스킨까지 반영한 정밀 상자 · RUN_SCALE_OVR 를 맞출 때 잰다
   for(const [n,r] of [['static',m.inner],['run',m.runInner],['stay',m.stayInner],['atk',m.atkInner],['work',m.workInner]]){ if(!r) continue; const sz=new THREE.Box3().setFromObject(r, true).getSize(new THREE.Vector3()); o[n]={w:+(sz.x/k).toFixed(3), h:+(sz.y/k).toFixed(3), d:+(sz.z/k).toFixed(3)}; }
+  const t=m.view.rotation.x; m.view.rotation.x=0; m.holder.updateMatrixWorld(true);   // lo = 몸(손에 든 총 빼고)의 발바닥이 땅(홀더)에서 얼마나 위 — 부감을 풀고 잰다(기울이면 앞에 둔 발이 낮게 읽힌다) · 대기 클립이 뜨면 + (scripts/ground-clip.py)
+  for(const n in o){ const r={static:m.inner,run:m.runInner,stay:m.stayInner,atk:m.atkInner,work:m.workInner}[n], lb=new THREE.Box3(); r.traverse(q=>{ if(q.isMesh && !q.name.startsWith('GUN')) lb.expandByObject(q, true); }); o[n].lo=+((lb.min.y-m.holder.position.y)/k).toFixed(3); }
+  m.view.rotation.x=t; m.holder.updateMatrixWorld(true);
   return o; };
-window.M3D.dbg=()=>({ n:models.size, ready, loaded:Object.keys(bases), rings:(ringInst?ringInst.count:0), anims:[...models].map(([uid,m])=>({uid,id:m.id,dying:m.dying,gait:m.runMixer?+m.runMixer.timeScale.toFixed(2):null, gv:m.gv!=null?+m.gv.toFixed(2):null, gmax:GAIT_MAX_OVR[m.id]||GAIT_MAX, pose:(m.runInner&&m.runInner.visible)?'run':(m.stayInner&&m.stayInner.visible)?'stay':(m.atkInner&&m.atkInner.visible)?'atk':'static',yaw:+m.yaw.rotation.y.toFixed(2),px:Math.round(m.h*m.holder.scale.x),pos:[Math.round(m.holder.position.x),Math.round(m.holder.position.y)], z:Math.round(m.holder.position.z), feel:m.fs?{p:m.fs.p,q:m.fs.q,r:m.fs.r,s:m.fs.s}:null, hull:m.yaw.rotation.y, tur:m.tur?m.turYaw:null, brl:m.brls.length?m.brls[0].o.position.distanceTo(m.brls[0].p0):null, parts:{brl:m.brls.length, eng:m.engs.length, dish:!!m.dish}, engA:m.engA, dishY:m.dish?m.dish.rotation.y:null})), build:[...buildModels].filter(([,m])=>m.runMixer).map(([uid,m])=>({uid, id:m.id, gait:+m.runMixer.timeScale.toFixed(2), gv:m.gv!=null?+m.gv.toFixed(2):null, gmax:GAIT_MAX_OVR[m.id]||GAIT_MAX, run:!!(m.runInner&&m.runInner.visible), px:Math.round(m.h*m.holder.scale.x)})) });   // build = 건설지 유닛의 걸음 배속   // px = 화면상 모델 높이 · feel = 🎢 반동·기울기 스프링 · tur/brl = 포탑 각·포신 밀림 · parts = 찾은 부품 수
+window.M3D.dbg=()=>({ n:models.size, ready, loaded:Object.keys(bases), rings:(ringInst?ringInst.count:0), anims:[...models].map(([uid,m])=>({uid,id:m.id,dying:m.dying,gait:m.runMixer?+m.runMixer.timeScale.toFixed(2):null, gw:(m.runMixer&&m.runMixer._vA)?+m.runMixer._vA.getEffectiveWeight().toFixed(2):null, cyc:(m.runMixer&&m.runMixer._actions[0])?+(m.runMixer._actions[0].getClip().duration/m.runMixer.timeScale).toFixed(3):null, gv:m.gv!=null?+m.gv.toFixed(2):null, gmax:GAIT_MAX_OVR[m.id]||GAIT_MAX, pose:(m.runInner&&m.runInner.visible)?'run':(m.stayInner&&m.stayInner.visible)?'stay':(m.atkInner&&m.atkInner.visible)?'atk':'static',yaw:+m.yaw.rotation.y.toFixed(2),px:Math.round(m.h*m.holder.scale.x),pos:[Math.round(m.holder.position.x),Math.round(m.holder.position.y)], z:Math.round(m.holder.position.z), feel:m.fs?{p:m.fs.p,q:m.fs.q,r:m.fs.r,s:m.fs.s}:null, hull:m.yaw.rotation.y, tur:m.tur?m.turYaw:null, brl:m.brls.length?m.brls[0].o.position.distanceTo(m.brls[0].p0):null, parts:{brl:m.brls.length, eng:m.engs.length, dish:!!m.dish}, engA:m.engA, dishY:m.dish?m.dish.rotation.y:null, gunFloat:m.gun?m.gun.visible:null, blend:m._bs?+(m._bt/POSE_BLEND[m.id]).toFixed(2):null, gunHand:m.hg?m.hg.filter(t=>t.inner.visible&&t.mesh&&t.mesh.visible).length:null})), build:[...buildModels].filter(([,m])=>m.runMixer).map(([uid,m])=>({uid, id:m.id, gait:+m.runMixer.timeScale.toFixed(2), gv:m.gv!=null?+m.gv.toFixed(2):null, gmax:GAIT_MAX_OVR[m.id]||GAIT_MAX, run:!!(m.runInner&&m.runInner.visible), px:Math.round(m.h*m.holder.scale.x)})) });   // build = 건설지 유닛의 걸음 배속   // px = 화면상 모델 높이 · feel = 🎢 반동·기울기 스프링 · tur/brl = 포탑 각·포신 밀림 · parts = 찾은 부품 수
 window.M3D.prof=(on)=>{ if(on!==undefined) _prof=on?(_prof||{}):null; return _prof; };   // 렌더 프로파일 on/off — {loop, render} 최근 프레임 ms(벤치 전용)
 window.M3D.mixForce=(n)=>{ _mixForce=n|0; return _mixForce; };   // 애니 분산값 강제(0=자동) — 벤치 A/B 전용
 window.M3D.boneVis=(on)=>{ let n=0; for(const [,m] of models) for(const r of [m.inner,m.runInner,m.stayInner,m.workInner,m.atkInner]){ if(!r) continue;
   r.traverse(o=>{ if(o._boneRoot){ o.visible=!!on; n++; } }); } return n; };   // 본 서브트리 순회 제외 on/off — 벤치 A/B 전용
+window.M3D.footScr=(uid)=>{ const m=models.get(uid); if(!m) return null; const r=[m.runInner,m.stayInner,m.atkInner,m.inner].find(i=>i&&i.visible); if(!r) return null; const b=_bonesOf(r), o={hx:m.holder.position.x, hy:m.holder.position.y, H:m.h*m.holder.scale.x};
+  for(const k of ['LeftFoot','RightFoot','LeftLeg','RightLeg','LeftUpLeg','RightUpLeg']) if(b[k]){ const w=b[k].getWorldPosition(new THREE.Vector3()); o[k]={x:w.x, y:w.y, h:r.worldToLocal(w.clone()).y}; } return o; };   // 발의 화면 위치 + 몸 안 높이(h) — 걸음 미끄러짐을 방향마다 잰다(스모크 「걸음 방향」) · 무릎(Leg)·골반 관절(UpLeg)은 「다리 벌어짐」
 window.M3D.setPlayerRim=setPlayerRim;   // 아군 림 색 전환(플레이어 구역 관전: 관전 플레이어 색으로)
 window.M3D.dropModels=(uids)=>{ for(const uid of uids){ const m=models.get(uid); if(m){ scene.remove(m.holder); models.delete(uid); } } };  // 즉시 제거(합성 소모 유닛 — 사망모션 생략)
 window.M3D.clearGameModels=()=>{ for(const [uid,m] of [...models]){ scene.remove(m.holder); models.delete(uid); } };   // 전체 즉시 제거(관전 전환 — 사망모션 생략)

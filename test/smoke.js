@@ -1171,10 +1171,11 @@ async function groupLobby(){
       const d1=cx.getImageData(0,0,W,H).data.slice(); cx.clearRect(0,0,W,H); drawNemoBoard(cx,W,H); { const d2=cx.getImageData(0,0,W,H).data; let n=0; for(let i=0;i<d1.length;i++) if(Math.abs(d1[i]-d2[i])>2) n++; assert(n===0,'같은 판인데 그릴 때마다 그림이 다르다('+n+'곳)'); }
       return '밝기 석판 '+stone.l.toFixed(0)+' > 길 '+road.l.toFixed(0)+' · 위 끝 '+px(B.cx,2).l.toFixed(0); });
     // 📏 **네모 전장 크기 = 칸 단위** (2026-12-08 사용자: 「실제 네모네모 디펜스 구역의 화면 보고 비율 정해줘 · 타워 밑은 바깥 건물 배치 타일에 맞춰서」)
-    //   원맵의 적이 도는 선 ≈ 26칸 → 칸 = 판 가로 ÷ 26 · 바닥 타일 한 장 = 8칸 · 포탑 발판 = 작은 판 하나(2×2칸) · 유닛·적 = 원작 폭 비율.
-    await step('네모 전장 크기: 칸 = 판 가로÷26 · 포탑은 바닥 작은 판(2×2칸) 위 · 유닛·적은 원작 비율 · 적은 길 폭 안', async()=>{
+    //   🖥 2026-12-10 판 = 원작 한 화면 20×15칸(사용자 「맵이 너무 크다 · 원작 화면과 같은 비율」 · 옛 원맵의 길 26칸) → 칸 = 판 가로 ÷ 20 · 바닥 타일 한 장 = 8칸 · 포탑 발판 = 작은 판 하나(2×2칸) · 유닛·적 = 원작 폭 비율.
+    await step('네모 전장 크기: 칸 = 판 가로÷20(판 = 원작 한 화면 20×15칸) · 포탑은 바닥 작은 판(2×2칸) 위 · 유닛·적은 원작 비율 · 적은 길 폭 안', async()=>{
       skipIf(typeof nemoFitSlots!=='function','칸 단위 없음');
       assert(NEMO_TILE_K*8===NEMO_TRACK_TILES,'바닥 타일 한 장이 8칸이 아니다 — 바깥 건설 격자와 무늬가 어긋난다');
+      assert(NEMO_TRACK_TILES===20 && BOARD_AR===0.75, '판이 원작 한 화면(20×15칸)이 아니다: '+NEMO_TRACK_TILES+'칸 · 비율 '+BOARD_AR);
       const W=380, H=746, g=geom(W,H), c=g.bw/NEMO_TRACK_TILES, E=g.bw*NEMO_ROAD, cx=g.ox+g.bw/2, cy=g.oy+g.bh/2;
       _nemoSlotKey=''; nemoFitSlots(W,H);
       try{
@@ -1250,6 +1251,12 @@ async function groupLobby(){
         if(IDS.includes('skyguard')) assert(['brl','brl1','brl2','brl3'].every(k=>a['zz_sk_skyguard.'+k]),'전투기 포신 넷이 다 점이 안 됐다');
         if(IDS.includes('goliath')) assert(a['zz_sk_goliath.podL']&&a['zz_sk_goliath.podR'],'골리앗 어깨 포드 점이 없다');
         const mk='zz_sk_marine.gun', ux=L[0].x*300, uy=L[0].y*300;
+        // 🤲 대기·걷기도 총을 손에 쥔다(2026-12-10 사용자 「걷기, 대기 때에도 총 손에 쥐게」 · gun-attack.py hold=1) — 떠 있는 총은 숨고 손에 든 총 하나만 보인다
+        { const q=()=>M3D.dbg().anims.find(x=>x.uid===L[0].uid); let r=q();
+          assert(r.pose==='stay' && r.gunFloat===false && r.gunHand===1, '레인저 대기: 손에 든 총이 아니다 — 자세 '+r.pose+' · 떠 있는 총 '+r.gunFloat+' · 손 총 '+r.gunHand);
+          L[0].moving=true; run(2); r=q(); L[0].moving=false;
+          assert(r.pose==='run' && r.gunFloat===false && r.gunHand===1, '레인저 걷기: 손에 든 총이 아니다 — 자세 '+r.pose+' · 떠 있는 총 '+r.gunFloat+' · 손 총 '+r.gunHand);
+          run(2); }
         assert(a[mk] && a[mk].x>ux+1, '마린 총구가 바라보는 쪽(오른쪽)에 없다: '+(a[mk]&&a[mk].x.toFixed(1))+' (유닛 '+ux+')');
         for(const u of L) u.face=-Math.PI/2; run(60); const b=P();
         assert(b[mk].x<ux-1, '마린 총구가 돌아선 쪽(왼쪽)을 안 따라간다: '+b[mk].x.toFixed(1));
@@ -1260,6 +1267,21 @@ async function groupLobby(){
         assert(_fxSk.length>=1, '쓴 부착점이 fxShrink 기준점 목록에 안 들어갔다');
         assert(M3D.sockAt(L[0].uid,'gun',ux+40,uy)===null, '남의 자리(40px 밖)를 물어도 점을 준다 — 관전 전환 직후 같은 uid 의 남의 모델에서 쏜다');
         assert(fxSock({uid:'zz_none'},'gun',0,0)===null, '모델 없는 유닛에 점을 준다');
+        // 🔫 쏘는 동안 = 조준 클립(손에 든 총 · scripts/gun-attack.py) — 총구 점도 그 총의 GUN_TIP 뼈 · 떠 있는 총은 숨는다 · 쏘기를 멈추면 대기로 돌아온다(2026-12-10)
+        { const pose=()=>{ const q=M3D.dbg().anims.find(x=>x.uid===L[0].uid); return q&&q.pose; };
+          L[0].fireSeq=(L[0].fireSeq||0)+1; L[0].cdMax=40; run(1);
+          // 🔀 대기 → 조준은 섞는다(POSE_BLEND 0.2초) — 첫 프레임 총구는 아직 낮춘 총 가까이에 있다(옛: 한 프레임에 어깨로 툭)
+          const bl=M3D.dbg().anims.find(x=>x.uid===L[0].uid).blend, c1=P()[mk];
+          assert(bl>0 && bl<1, '대기 → 조준을 안 섞는다(한 프레임에 바뀐다): blend '+bl);
+          run(2);
+          assert(pose()==='atk', '레인저가 쏘는데 조준 클립으로 안 바뀐다: '+pose());
+          const c=P()[mk]; assert(c && c.x<ux-1, '조준 자세 총구가 바라보는 쪽(왼쪽)에 없다: '+(c&&c.x.toFixed(1)));
+          assert(Math.hypot(c.x-b[mk].x, c.y-b[mk].y)>0.5, '조준 자세인데 총구 점이 떠 있는 총 그대로다 — 손에 든 총의 GUN_TIP 을 못 골랐다');
+          run(12); assert(pose()==='atk', '다음 발사 전에 조준 자세가 풀린다(쿨다운 40 = 0.67초 · 지금 0.75초) — AIM_HOLD');
+          { const c2=P()[mk], all=Math.hypot(c2.x-b[mk].x, c2.y-b[mk].y), first=Math.hypot(c1.x-b[mk].x, c1.y-b[mk].y);
+            assert(M3D.dbg().anims.find(x=>x.uid===L[0].uid).blend===null, '섞기가 안 끝난다');
+            assert(all>1 && first<all*0.6, '대기 → 조준 첫 프레임에 총구가 이미 '+(first/all*100).toFixed(0)+'% 옮겨 갔다(섞기가 안 먹는다)'); }
+          run(20); assert(pose()!=='atk', '쏘기를 멈췄는데 조준 자세가 안 풀린다: '+pose()); }
         assert(/viewApply\(ctx,W,H\)/.test(String(drawFx)), '이펙트 캔버스(drawFx)가 화면 줌(viewApply)을 안 탄다 — 핀치 줌에서 이펙트가 유닛에서 떨어져 나온다');
         // 🎯 맞는 쪽 — 적 모델의 몸 가운데
         const em=[...new Set(Object.values(ENEMY_MODEL))].find(M3D.hasModel); let hit='적 모델 없음(건너뜀)';
@@ -2226,6 +2248,21 @@ async function groupGame(){
   });
   await step('이동 명령 + 60프레임 진행', ()=>{ for(const u of G.units) u.moveTo={x:0.35+Math.random()*0.3,y:0.35+Math.random()*0.3};
     pump(60); return '예외 없음'; });
+  // 🏃 레인저·저격수 걸음 = 원작 박자(2026-12-10 사용자 「실제 스타크래프트 모션에 맞춰」) — 원작 iscript Walking = move 4 · wait 1 을 9번 = 9틱(378ms)에 두 걸음 36px
+  //   우리 걷기 클립(0.4초)이 게임 빠르기에서 배속 ≈1.06 으로 돌도록 보폭을 늘려 구웠다(hum-walk S · RUN_GAIT 를 같이) — 옛: 짧고 잰 걸음(0.29초 · 초당 7걸음)
+  //   ⚠ 살아 있는 게임이 필요하다 — 뒤쪽(설정·목록 복귀 뒤)에 두면 모델이 안 생겨 흔들렸다 → 스폰 직후에 둔다
+  await step('레인저·저격수 걸음 박자 = 원작 9틱(0.378초에 두 걸음) · 배속이 천장 아래(발이 안 미끄러진다)', ()=>{
+    skipIf(!(window.M3D&&M3D.dbg&&M3D.hasModel&&['marine','ghost'].every(M3D.hasModel)&&Array.isArray(G.units)),'모델·게임 없음');
+    const keepU=G.units, keepE=G.enemies, out=[];
+    const fr=n=>{ for(let f=0;f<n;f++){ stepCmdMove(0.016); window.__nemoView=true; try{ M3D.sync(G.units,GW,GH,0.016,[],G.enemies,null,null,G.view); } finally{ window.__nemoView=false; } } };   // 게임 루프와 같은 호출(네모 크기 __nemoView — pump 는 안 켜서 모델이 1.4배 컸다)
+    try{ for(const id of ['marine','ghost']){   // 게임과 같은 길(stepCmdMove → M3D.sync)로 프레임을 민다 — 스모크엔 실시간 루프가 없다(옛: 기다리기만 해서 모델이 안 생겨 흔들렸다)
+      const u={uid:'zz_bw_'+id, id, x:0.9, y:0.55, face:-Math.PI/2}; G.units=[u]; G.enemies=[]; fr(5); u.moveTo={x:0.05,y:0.55}; fr(70);
+      const a=M3D.dbg().anims.find(q=>q.uid===u.uid); assert(a&&a.pose==='run', id+' 걷기 자세가 아니다: '+(a&&a.pose));
+      assert(Math.abs(a.cyc-0.378)<0.03, id+' 걸음 한 주기 '+a.cyc+'초 — 원작 9틱 0.378초(보폭 = hum-walk S · 그 값으로 RUN_GAIT 를 같이 고칠 것)');
+      assert(a.gait<a.gmax-0.05, id+' 걸음 배속 '+a.gait+' 이 천장 '+a.gmax+' 에 닿았다 — 발이 미끄러진다');
+      out.push(id+' '+a.cyc+'초(배속 '+a.gait+')'); } }
+    finally{ G.units=keepU; G.enemies=keepE; pump(2); }
+    return out.join(' · '); });
   await step('분리 수렴(강제 겹침 해소)', ()=>{ const us=G.units.filter(u=>!u.fixed).slice(0,20);
     us.forEach((u,i)=>{ u.moveTo=null; u.x=0.3; u.y=0.5; }); for(let f=0;f<90;f++) separateUnits();
     let hard=0; for(let i=0;i<us.length;i++) for(let j=i+1;j<us.length;j++){ const d=Math.hypot((us[i].x-us[j].x)*GW,(us[i].y-us[j].y)*GH); if(d<2) hard++; }
@@ -2940,14 +2977,61 @@ async function groupGame(){
     const a=find(); assert(a && a.dying===false, '복귀했는데 사망 모션이 안 풀림');
     for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1);    // 정리
     return 'ok'; });
+  // 🧭 위아래·대각선 걸음(2026-12-10 사용자 「옆은 좋은데 위아래·대각선이 이상 · 다리가 벌어진다」): 바닥이 30° 기울어 위아래 보폭이 화면에서 반으로 보여 같은 박자면 발이 2배 미끄러졌다
+  //   → 위아래용 긴 보폭 걷기(RUN_V)를 방향에 따라 섞고 박자를 바닥 빠르기에(천장 안) · 발은 골반 밑(hum-walk narrow · 옛: 발목 간격 = 골반의 1.6배 A자)
+  //   잰다 = 고정 시계로 걸려 디딘 발이 화면에서 몸을 따라 끌려가는 정도(옆을 1로) · 옛 값 위아래 2.0 · 대각선 1.65
+  await step('위아래·대각선 걸음: 사람형 디딘 발이 옆 걸음만큼만 미끄러진다(위아래용 긴 보폭 섞기)', async()=>{
+    skipIf(!(window.M3D&&M3D.sync&&M3D.footScr&&M3D.hasModel&&['marine','ghost','medic','citizen','blade','worker_human','dark_templar'].every(M3D.hasModel)&&typeof nemoFloorK==='function'),'모델 없음');
+    const bad=[], GV={marine:3.12, ghost:2.73, medic:3.0, citizen:1.74, blade:2.91, worker_human:4.63, dark_templar:1.45}, DIRS={옆:[1,0],위:[0,1],아래:[0,-1],대각선:[0.7071,0.7071]}, out=[], dt=1/60;   // GV = 게임 빠르기(키/초 · 실측)
+    for(const id of ['marine','ghost','medic','citizen','blade','worker_human','dark_templar']){ const sl={};
+      for(const [dn,[dx,dy]] of Object.entries(DIRS)){
+        const U=[{uid:'zz_ud_'+id+dn, id, x:0.5, y:0.5, face:Math.round(Math.atan2(dx,-dy*nemoFloorK())/(Math.PI/8))*(Math.PI/8), moving:false, fireSeq:0}];   // 얼굴 = 엔진과 같은 바닥 각도 16방향
+        try{ for(let i=0;i<10;i++) M3D.sync(U,300,300,dt,[],[],null,1); const sp=GV[id]*M3D.footScr(U[0].uid).H, S=[]; U[0].moving=true;
+          for(let i=0;i<150;i++){ U[0].x+=dx*sp*dt/300; U[0].y-=dy*sp*dt/300; M3D.sync(U,300,300,dt,[],[],null,1); if(i>40) S.push(M3D.footScr(U[0].uid)); }
+          const lo=Math.min(...S.map(q=>Math.min(q.LeftFoot.h,q.RightFoot.h))); let B=0,R=0;
+          for(let i=1;i<S.length;i++){ const a=S[i-1], b=S[i], ft=b.LeftFoot.h<b.RightFoot.h?'LeftFoot':'RightFoot'; if(a[ft].h>lo+0.034||b[ft].h>lo+0.034) continue;   // 디딘 발(바닥 2% 안)만
+            const bx=b.hx-a.hx, by=b.hy-a.hy; B+=Math.hypot(bx,by); R+=Math.hypot(bx-(b[ft].x-a[ft].x), by-(b[ft].y-a[ft].y)); }
+          sl[dn]=B/R; const an=M3D.dbg().anims.find(q=>q.uid===U[0].uid); if(dn==='옆') assert(an.gw===0, id+' 옆으로 걷는데 위아래 걷기가 섞였다('+an.gw+')'); if(dn==='위') assert(an.gw===1, id+' 위로 걷는데 위아래 걷기 가중 '+an.gw);
+        } finally { for(let i=0;i<3;i++) M3D.sync([],300,300,1,[],[],null,1); } }
+      for(const dn of ['위','아래','대각선']){ const r=sl[dn]/sl['옆']; if(!(r<1.3)) bad.push(id+' '+dn+' '+r.toFixed(2)+'배'); }
+      out.push(id+' 위 '+(sl['위']/sl['옆']).toFixed(2)+' · 아래 '+(sl['아래']/sl['옆']).toFixed(2)+' · 대각선 '+(sl['대각선']/sl['옆']).toFixed(2)); }
+    assert(!bad.length, '발 미끄러짐이 옆 걸음보다 크다(옛 2.0) — RUN_V 섞기·박자(_gaitStep)를 볼 것: '+bad.join(' · ')+' ‖ '+out.join(' / '));
+    return '옆 걸음 대비 미끄러짐: '+out.join(' / '); });
+  // 🦵 다리 벌어짐(2026-12-10 사용자 「서 있을 때에도 다리가 너무 벌어진 느낌」 · 「다리가 벌어진다」) — Meshy 쉬는 자세가 A자라 발목 간격이 골반 관절의 1.6배였다
+  //   대기 = calm-walk under=1 pole=1 · 걷기 = hum-walk narrow pole=1 → 1.0배 · 잰다 = 앞(얼굴 0)에서 본 두 발목·두 무릎의 화면 간격 ÷ 두 골반 관절 간격
+  //   옛 값: 레인저 대기 발목 1.8배 · 정비공 걷기 무릎 1.9배 · 다크세이지 걷기 무릎 1.9배(무릎이 밖으로 = 기마 자세) · 시민·광전사·다크세이지 대기 = 정지 모델(A자)
+  await step('다리 벌어짐: 사람형이 서 있을 때·걸을 때 발이 골반 밑(A자 아님)', async()=>{
+    skipIf(!(window.M3D&&M3D.sync&&M3D.footScr&&M3D.hasModel&&['marine','ghost','medic','citizen','blade','worker_human','dark_templar'].every(M3D.hasModel)),'모델 없음');
+    const out=[], bad=[];
+    for(const id of ['marine','ghost','medic','citizen','blade','worker_human','dark_templar']){ const U=[{uid:'zz_lw_'+id, id, x:0.5, y:0.5, face:0, moving:false, fireSeq:0}], gap=(o,a)=>Math.abs(o['Left'+a].x-o['Right'+a].x)/Math.abs(o.LeftUpLeg.x-o.RightUpLeg.x),
+        wd=()=>{ let f=0,k=0; for(let i=0;i<30;i++){ M3D.sync(U,300,300,0.05,[],[],null,1); const o=M3D.footScr(U[0].uid); f=Math.max(f, gap(o,'Foot')); k=Math.max(k, gap(o,'Leg')); } return [f,k]; };
+      try{ const st=wd(); U[0].moving=true; const rn=wd(); out.push(id+' 서기 발 '+st[0].toFixed(2)+'·무릎 '+st[1].toFixed(2)+' · 걷기 발 '+rn[0].toFixed(2)+'·무릎 '+rn[1].toFixed(2));
+        if(!(Math.max(...st,...rn)<1.25)) bad.push(id+' '+Math.max(...st,...rn).toFixed(2)+'배');
+      } finally { for(let i=0;i<3;i++) M3D.sync([],300,300,1,[],[],null,1); } }
+    assert(!bad.length, '발·무릎 간격이 골반보다 넓다 — A자·기마 자세(calm-walk under=1 pole=1 · hum-walk narrow pole=1): '+bad.join(' · ')+' ‖ '+out.join(' / '));
+    return '간격 ÷ 골반(최대): '+out.join(' / '); });
+  // 🦶 **대기 클립이 땅에 선다**(2026-12-10 사용자 「대기할 때에 발 뜨는것도 고쳐줘」) — Meshy 대기 클립이 몸 전체를 들어 둬서 레인저·저격수·의무병·정비공이 대기 때만 키의 4~6% 떴다
+  //   게임은 쉬는 자세 뼈로 땅에 세우니 클립을 내렸다(scripts/ground-clip.py · 발바닥 메시 기준) · 잰다 = 대기 모델 발밑 vs 쉬는 자세 발밑(poseSize lo)
+  await step('대기 클립이 땅에 선다: 사람형 대기 때 발이 안 뜬다', async()=>{
+    skipIf(!(window.M3D&&M3D.sync&&M3D.poseSize&&M3D.hasModel),'M3D 없음');
+    const IDS=['marine','ghost','medic','citizen','blade','worker_human','dark_templar'].filter(M3D.hasModel); skipIf(!IDS.length,'모델 미로드');
+    const U=IDS.map((id,i)=>({uid:'zz_gr_'+id, id, x:0.1+i*0.13, y:0.5, face:0, moving:false, fireSeq:0}));
+    try{ for(let i=0;i<20;i++) M3D.sync(U, 300, 300, 0.05, [], [], null, 1);
+      const out=[]; for(const u of U){ const a=M3D.dbg().anims.find(x=>x.uid===u.uid), ps=M3D.poseSize(u.uid);
+        if(!a||a.pose!=='stay'||!ps.stay||!ps.run) continue; const f=(ps.stay.lo-ps.run.lo)/ps.run.h;   // 기준 = 걷기 모델(한 번도 안 틀어 쉬는 자세 그대로 · 같은 리그·같은 자리) — 정지 모델은 다른 메시라 발바닥이 원래 어긋난다
+        out.push(u.id+' '+(f*100).toFixed(1)+'%');
+        assert(Math.abs(f)<0.015, u.id+' 대기 때 발바닥이 쉬는 자세보다 키의 '+(f*100).toFixed(1)+'% 위에 있다 — 클립이 떴다(scripts/ground-clip.py 로 내릴 것)'); }
+      skipIf(!out.length,'대기 자세 모델 없음'); return out.join(' · ');
+    } finally { for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } });
   // 🎢 **움직임 손맛** (2026-12-08 사용자: 「기계나 각 요소들 움직임을 더 직접 · 자연스럽게 · 공격 모션까지」 → 리깅이 없어 「다」안 + 탱크 시범)
   //   모든 유닛 = 스프링 하나(feel 그룹 · 쏘면 반동 · 돌면 기운다 · 출발·정지 때 숙였다 선다) · 탱크 = 모델을 포탑·포신으로 잘라 포탑이 겨누고 포신이 튄다
   //   ⛔ tank.glb 를 통짜로 되돌리면 ① 에서 걸린다(자른 방법은 ARCHITECTURE 「포탑 유닛」)
   await step('움직임 손맛: 쏘면 반동 · 돌면 기운다 · 출발하면 숙였다 선다 · 탱크는 포탑만 돌아 겨누고 포신이 튄다', async()=>{
     skipIf(!(window.M3D&&M3D.sync&&M3D.dbg&&M3D.hasModel),'M3D 없음');
-    skipIf(!M3D.hasModel('tank')||!M3D.hasModel('marine'),'tank·marine 모델 미로드');
+    skipIf(!M3D.hasModel('tank')||!M3D.hasModel('goliath')||!M3D.hasModel('marine'),'tank·goliath·marine 모델 미로드');
+    // 보병 몸 스프링 = 골리앗(공격 클립 없음) — 레인저·저격수는 2026-12-10 부터 조준 클립이 반동을 갖고 몸 스프링은 건너뛴다(_feelFire 의 atkInner)
     const T={uid:'zz_feel_t', id:'tank', x:0.3, y:0.5, face:0, moving:false, fireSeq:0},
-          M={uid:'zz_feel_m', id:'marine', x:0.6, y:0.5, face:0, moving:false, fireSeq:0},
+          M={uid:'zz_feel_m', id:'goliath', x:0.6, y:0.5, face:0, moving:false, fireSeq:0},
           S={uid:'zz_feel_s', id:'marine', x:0.8, y:0.5, face:0, moving:false, fireSeq:0, fixed:true};
     const U=[T,M,S], run=n=>{ for(let i=0;i<n;i++) M3D.sync(U, 300, 300, 0.016, [], [], null, 1); },
           A=uid=>M3D.dbg().anims.find(a=>a.uid===uid), wr=a=>Math.atan2(Math.sin(a),Math.cos(a)), f=uid=>A(uid).feel;
@@ -2962,19 +3046,19 @@ async function groupGame(){
       for(const u of U) u.fireSeq++; run(1);
       const kt=A(T.uid), km=f(M.uid), ks=f(S.uid);
       assert(kt.brl>0.05 && kt.feel.q<0,'탱크가 쏴도 포신이 안 밀리거나 앞이 안 들린다: brl '+kt.brl.toFixed(3)+' · q '+kt.feel.q.toFixed(3));
-      assert(km.q<0 && km.s<0,'마린이 쏴도 반동이 없다');
+      assert(km.q<0 && km.s<0,'골리앗이 쏴도 반동이 없다');
       assert(!ks.p && !ks.q && !ks.r && !ks.s,'구조물(fixed)이 반동한다 — 옛 결정 「구조물 움찔 없음」');
       run(90); { const e=f(M.uid), b=A(T.uid).brl;
         assert(Math.abs(e.q)<1e-3 && Math.abs(e.s)<1e-3 && b<0.005,'반동이 가라앉지 않는다: q '+e.q.toFixed(4)+' · 포신 '+b.toFixed(4)); }
       // ③ 출발 = 걷는 것은 앞으로 숙인다 · 돌면 도는 쪽으로 기운다 · 서면 뒤로 젖혔다 선다
-      M.moving=true; run(1); assert(f(M.uid).p>0,'마린이 출발할 때 앞으로 안 숙인다');
+      M.moving=true; run(1); assert(f(M.uid).p>0,'골리앗이 출발할 때 앞으로 안 숙인다');
       M.face=Math.PI/2; run(3); assert(f(M.uid).r<0,'돌 때 안쪽으로 안 기운다: r '+f(M.uid).r.toFixed(3));
-      run(90); M.moving=false; run(2); assert(f(M.uid).p<0,'마린이 설 때 뒤로 안 젖힌다');
+      run(90); M.moving=false; run(2); assert(f(M.uid).p<0,'골리앗이 설 때 뒤로 안 젖힌다');
       // ④ 움직이는 탱크: 차체가 따라 돌고, 도는 동안에도 포탑은 겨눈 쪽을 놓지 않는다
       T.moving=true; T.face=Math.PI; run(30); const tm=A(T.uid);
       assert(Math.abs(tm.hull-C)>0.3,'움직이는 탱크의 차체가 안 돈다');
       assert(Math.abs(wr(tm.hull+tm.tur-(C+Math.PI)))<0.05,'차체가 도는 동안 포탑이 겨눈 쪽을 놓쳤다');
-      return '포탑 '+(t0.tur!=null?'있음':'없음')+' · 쏨 → 포신 '+kt.brl.toFixed(2)+' · 들림 '+(kt.feel.q*57.3).toFixed(1)+'° · 마린 기울기 '+(f(M.uid).r*57.3).toFixed(1)+'°';
+      return '포탑 '+(t0.tur!=null?'있음':'없음')+' · 쏨 → 포신 '+kt.brl.toFixed(2)+' · 들림 '+(kt.feel.q*57.3).toFixed(1)+'° · 골리앗 기울기 '+(f(M.uid).r*57.3).toFixed(1)+'°';
     } finally { for(let i=0;i<3;i++) M3D.sync([], 300, 300, 1.0, [], [], null, 1); } });
   // 🔩 **기계 부품**(2026-12-08 사용자 「다른 차량도 해봐줘」) — Blender 로 잘라 이름 붙인 마디가 이름대로 움직인다(_partsOf · 자른 순서는 ARCHITECTURE 「포탑 유닛」)
   //   ⛔ 모델을 통짜로 되돌리면 「부품 수」에서 걸린다 · 미사일 포탑(구조물)은 바닥이 안 돌고 머리만 돈다(옛: 건물째 돌았다)
@@ -3056,9 +3140,9 @@ async function groupGame(){
     try{
       const h=go(0.9,0.33), v=go(0.3,0.53), r=v/h;
       assert(Math.abs(r-1)<0.08, '세로/가로 화면 속도 '+r.toFixed(2)+'배 — 세로 환산(nemoAY = GH/GW)이 틀렸다(바닥 기준이면 0.5 · 환산이 없으면 약 2)');
-      // 얼굴은 바닥 각도: 화면 대각(가로·세로 같은 px) = 바닥 63° → π/8 로 스냅(화면 각도 45° 를 그대로 쓰면 π/4)
+      // 얼굴은 바닥 각도: 화면 대각(가로·세로 같은 px) = 바닥 각 atan2(1, nemoFloorK) → π/8 로 끊는다(화면 각도 45° 를 그대로 쓰면 π/4)
       { const u={uid:'zz_mv', id:'marine', x:0.3, y:0.33, moveTo:{x:0.3+100/GW, y:0.33+100/GH}}; G.units=[u]; for(let i=0;i<20;i++) stepCmdMove(0.016);
-        assert(Math.abs(u.face-Math.PI/8)<1e-6, '화면 대각 이동의 얼굴 '+u.face.toFixed(3)+' — 바닥 각도(π/8)가 아니다(화면 각도면 π/4)'); }
+        const fw=Math.round(Math.atan2(1, nemoFloorK())/(Math.PI/8))*(Math.PI/8); assert(Math.abs(u.face-fw)<1e-6, '화면 대각 이동의 얼굴 '+u.face.toFixed(3)+' — 바닥 각도('+fw.toFixed(3)+')가 아니다(화면 각도면 π/4)'); }
       const want=SC_UNIT.marine.spd*SC_FPS/32*nemoCell(GW,GH)*0.8;   // 원작 4px/frame = 2.98칸/초(2026-12-09 사용자 「전체 속도도 크기 기준에 맞춰」 — 그전 「네모만 절반」은 이 3배였다)
       assert(h>want*0.75 && h<want*1.05, '마린 0.8초 가로 거리 '+h.toFixed(0)+'px — 기대 '+want.toFixed(0)+'(관성 포함 · 원작 2.98칸/초)');
       assert(NEMO_SPD_MUL===0.5, 'NEMO_SPD_MUL 이 바뀌었다('+NEMO_SPD_MUL+') — 네모에선 nemoMoveSpd 가 나눠 지우지만 샌드박스 전투 이동은 이 값을 탄다');
@@ -3090,6 +3174,53 @@ async function groupGame(){
     } finally { G.sandbox=keep.sandbox; G.strike=keep.strike; G.units=keep.units; } });
   // 🎭 아군·적 구분 없는 캐릭터 표 하나(2026-12-09 사용자 「같은 캐릭터가 어떨 땐 적, 어떨 땐 아군 — 스타크래프트처럼」)
   //   적도 그 표의 원작 빠르기(칸/초 · 바닥)로 길을 돈다. 옛: 캐릭터와 무관하게 다 같은 한 바퀴 비율(≈ 7.5칸/초 · 오버로드도 스커지도)
+  // 🏃 원작 몸놀림(2026-12-10 사용자 「이동은 이전처럼 · 원작 유닛의 이동 스타일을 각각」 · 10-engine SC_MOVE → 14-input-fx stepUnitMove)
+  //   걷기형 = 첫 프레임부터 최고 속도 · 시즈탱크(회전 13) = 뒤로 돌 땐 제자리에서 천천히 돈다 · 미끄럼형(레이스) = 원작 가속으로 붙고 넘치지 않게 선다 · 내 유닛 모델은 전부 표에 있다
+  await step('🏃 원작 몸놀림: 걷기형 즉시 · 시즈탱크 천천히 돎 · 레이스 가속·브레이크 · 모델 전부 표에 있음', ()=>{
+    skipIf(typeof scMove!=='function'||typeof stepCmdMove!=='function','원작 몸놀림 없음');
+    const sv=G.units, svSel=G.sel, svSb=G.sandbox; const c=nemoCell(GW,GH);
+    const mk=(id,x,y,face)=>({uid:'zz_sc_'+id, id, gmodel:id, x, y, face});
+    try{ G.sandbox=false;
+      const miss=[...new Set(Object.keys(GACHA_UNITS).map(g=>GACHA_MODEL[g]||GACHA_PROXY[g]))].filter(m=>U[m]&&!scMove(m)); assert(!miss.length, '원작 몸놀림 표(SC_MOVE)에 없는 내 유닛 모델: '+miss.join(','));
+      const top=u=>nemoMoveSpd(u)*MOVE_MUL*NEMO_SPD_MUL*GW;   // 화면 px/초
+      { const u=mk('marine',0.3,0.4,Math.PI/2); u.moveTo={x:0.8,y:0.4}; G.units=[u]; stepCmdMove(1/60);
+        const d=(u.x-0.3)*GW; assert(d>top(u)/60*0.95, '걷기형(마린) 첫 프레임 '+d.toFixed(2)+'px — 최고 속도 '+(top(u)/60).toFixed(2)+'px 가 아니다(옛 관성이 남았다)'); }
+      { const u=mk('tank',0.5,0.4,Math.PI/2); u.moveTo={x:0.2,y:0.4}; G.units=[u]; for(let i=0;i<6;i++) stepCmdMove(1/60);   // 오른쪽을 보다가 왼쪽으로 = 180°
+        const d=Math.hypot((u.x-0.5)*GW,(u.y-0.4)*GH); assert(d<top(u)*0.1*0.25, '시즈탱크가 돌기 전에 벌써 '+d.toFixed(1)+'px 갔다(회전 13 = 180° 에 0.4초)');
+        for(let i=0;i<60;i++) stepCmdMove(1/60); assert(u.x<0.5-0.02, '시즈탱크가 돌고 나서도 안 간다'); }
+      let lap='';
+      { const u=mk('skyguard',0.3,0.4,Math.PI/2), tx=0.3+6*c/GW; u.moveTo={x:tx,y:0.4}; G.units=[u]; for(let i=0;i<12;i++) stepCmdMove(1/60);
+        const v=(u.x-0.3)*GW/0.2; assert(v<top(u)*0.45, '레이스 0.2초 평균 '+v.toFixed(0)+'px/초 — 원작 가속(최고까지 1초)보다 빠르다');
+        let over=0, t=0.2; while(u.moveTo && t<6){ stepCmdMove(1/60); t+=1/60; over=Math.max(over,(u.x-tx)*GW); }
+        assert(!u.moveTo && over<1.5, '레이스가 도착 못 했거나 지나쳤다(넘침 '+over.toFixed(1)+'px · '+t.toFixed(1)+'초)'); lap=t.toFixed(2); }
+      return '마린 첫 프레임 최고 속도 · 탱크 제자리 회전 · 레이스 6칸 '+lap+'초(넘침 없음)';
+    } finally { G.units=sv; G.sel=svSel; G.sandbox=svSb; } });
+  // 🫂 꾹 = 모이기(2026-12-10 사용자 「무리 위를 꾹 누르면 모이고 떼면 모이던 동작이 멈추게」 · 14-input-fx `_gather`)
+  //   진짜 입력 함수(onDown/onUp)를 돈다 — ① 지정한 유닛 위를 짧게 = 아무 일 없음 ② 꾹 = 그 점 둘레 동심원(거의 맞닿게) ③ 떼면 그 자리에 선다.
+  await step('🫂 꾹 = 모이기: 내 무리 위 꾹 → 점 둘레로 붙는다 · 떼면 선다 · 짧게 누르면 그대로', ()=>{
+    skipIf(typeof _gatherTick!=='function'||typeof assignFormation!=='function','꾹 모이기 없음');
+    const vm=document.getElementById('vMain'), R=vm&&vm.getBoundingClientRect(); skipIf(!R||R.width<50,'전장이 안 보인다');
+    const keep={units:G.units, enemies:G.enemies, sandbox:G.sandbox, strike:G.strike, sel:G.sel, tab:G.tab, phase:G.phase, bossOpen:G.bossOpen, view:G.view};
+    let n=0; const mk=(x,y)=>({uid:'gm'+(++n), id:'marine', x:x/GW, y:y/GH});
+    const run=f=>{ for(let i=0;i<f;i++){ stepCmdMove(1/60); separateUnits(); } };
+    const ev=(u)=>({pointerId:77, clientX:R.left+u.x*R.width, clientY:R.top+u.y*R.height, timeStamp:0, cancelable:true, preventDefault(){}});
+    try{ G.sandbox=false; G.strike=false; G.enemies=[]; G.tab='Main'; G.phase='playing'; G.bossOpen=false; G.view=null; cmdMove=null;
+      const k=nemoCell(GW,GH)/32, cx=GW*0.5, cy=GH*0.4;
+      const us=[]; for(let i=0;i<8;i++) us.push(mk(cx+((i%4)-1.5)*34*k, cy+(((i/4)|0)-0.5)*40*k)); G.units=us; G.sel=us.map(u=>u.uid);
+      const P=u=>({x:u.x*GW, y:u.y*GH}), at=us[5];
+      onDown(ev(at)); _gatherTick(0.1); onUp(ev(at));
+      assert(!us.some(u=>u.moveTo), '짧게 눌렀는데 움직인다');
+      onDown(ev(at)); _gatherTick(TECH_HOLD_MS/1000+0.01);
+      assert(us.every(u=>u.moveTo) && cmdMove && cmdMove.gather, '꾹 눌렀는데 모이기 명령이 안 나갔다');
+      run(300);
+      const ps=us.map(P); let gap=0; ps.forEach((p,i)=>{ let b=1e9; ps.forEach((q,j)=>{ if(i!==j) b=Math.min(b, Math.hypot(p.x-q.x,p.y-q.y)-collideR(us[i])-collideR(us[j])); }); gap+=b; });
+      gap/=ps.length; const r=collideR(us[0]);
+      assert(gap<r*0.6, '붙지 않았다 — 이웃 몸 사이 평균 '+gap.toFixed(1)+'px(몸 반경 '+r.toFixed(1)+')');
+      onUp(ev(at)); run(60); const p0=us.map(P); run(60);
+      const drift=Math.max(...us.map((u,i)=>Math.hypot(P(u).x-p0[i].x, P(u).y-p0[i].y)));
+      assert(!us.some(u=>u.moveTo) && drift<0.5, '떼도 계속 간다(명령 '+us.filter(u=>u.moveTo).length+' · 1초 '+drift.toFixed(1)+'px)');
+      return '짧게 = 그대로 · 꾹 = 점 둘레(이웃 빈틈 '+gap.toFixed(1)+'px · 몸 반경 '+r.toFixed(1)+') · 떼면 선다';
+    } finally { cmdMove=null; _gather=null; Object.assign(G, keep); } });
   await step('적 빠르기 = 원작(캐릭터 표 SC_UNIT 하나 · 아군 짝과 같다) · 가로·세로 변 같은 화면 빠르기 · 보스·개인 보스도 캐릭터 값', ()=>{
     skipIf(typeof trackDD!=='function'||typeof spawnEnemy!=='function','없음');
     assert(typeof NEMO_SC_BOX==='undefined' && typeof NEMO_SC_SPD==='undefined', '아군·적 표가 다시 갈라졌다(NEMO_SC_BOX/SPD)');
@@ -3585,6 +3716,25 @@ async function groupSandbox(){
     assert(document.querySelector('.bres'),'관리자 건설에 자원 바(.bres)가 없음');
     assert(!$('btCardCtl'),'건설 시트에 접기 버튼(#btCardCtl)이 남아 있음');
     return 'ok'; });
+  // 🫂 건설지도 꾹 = 모이기(메인과 같은 규칙 · 17-build-cards techPtrDown) — 진짜 포인터 함수를 돌린다(꾹 = 타이머라 실제로 기다린다).
+  //   톡 = 그 점으로 이동(떼도 간다) · 꾹 = 같은 배치로 모이다가 떼면 선다.
+  await step('🫂 건설지 꾹 = 모이기: 무리 위 꾹 → 모인다 · 떼면 선다(톡은 떼도 간다)', async()=>{
+    skipIf(typeof _techGatherTo!=='function'||G.tab!=='Build'||!G.tech,'건설 탭 아님');
+    const r=_btRect(); skipIf(!r||r.width<50,'건설 맵이 안 보인다');
+    const cc=G.tech.ents.find(e=>e.type==='bldg'); skipIf(!cc,'본부 없음');
+    const keepSel=G.tech.selU, us=[];
+    try{
+      for(let i=0;i<4;i++){ const u={eid:G.tech.eseq++, type:'worker', x:cc.x-0.05+(i%2)*0.04, y:cc.y+0.14+((i/2)|0)*0.04}; G.tech.ents.push(u); us.push(u); }
+      G.tech.selU=us.map(u=>u.eid);
+      const q=_techW2S(us[3].x,us[3].y), ev={pointerId:56, clientX:r.left+q.x*r.width, clientY:r.top+q.y*r.height, button:0, preventDefault(){}};
+      techPtrDown(ev); await sleep(TECH_HOLD_MS+150);
+      const held=!!(_btHold&&_btHold.gather&&_btHold.gather.length===4);   // 꾹이 걸렸나(가까이 있던 일꾼은 기다리는 사이에 벌써 제 칸에 닿아 선다 — 목표 유무로 재면 들쭉날쭉)
+      techPtrUp(ev);
+      assert(held, '꾹 눌렀는데 모이기가 안 걸렸다');
+      assert(us.every(u=>u.tx==null), '떼도 계속 간다');
+      techPtrDown(ev); techPtrUp(ev); assert(us.every(u=>u.tx!=null), '톡(짧게)인데 떼자 섰다 — 톡은 이동 명령이다');
+      return '꾹 = 4기 모이기 · 떼면 선다 · 톡은 떼도 간다';
+    } finally { G.tech.ents=G.tech.ents.filter(e=>!us.includes(e)); G.tech.selU=keepSel; if(typeof techUIRender==='function') techUIRender(); } });
   // 재화는 미네랄(위)·가스(아래) 두 자리를 언제나 예약한다 — 값이 없다고 줄을 빼면 칸마다 재화 높이가 달라진다.
   await step('관리자 건설: 재화는 미네랄·가스 두 자리 예약', async()=>{
     switchTab('Build', document.querySelector('.tab[data-tab="Build"]')); await sleep(300);

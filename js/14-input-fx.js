@@ -45,6 +45,12 @@ function hitEnemyPrecise(x,y){ let best=1e9,hit=null;
 // 드래그/박스 상태
 let dragSet=[];      // 함께 이동 중인 유닛 배열(유닛 직접 끌기)
 let lastP=null;      // 직전 포인터(델타 계산)
+// 🫂 **꾹 = 모이기**(2026-12-10 사용자 「무리 위를 꾹 누르면 모이고 떼면 모이던 동작이 멈추게」) — 지정한 내 무리(상자 + GATHER_PAD) 위를
+//   TECH_HOLD_MS 동안 안 움직이고 누르면 모두 그 점 둘레로 맞닿게 모인다(동심원 · assignFormation 의 gather) ·
+//   누른 채 끌면 모이는 점이 따라온다 · **떼면 그 자리에 선다**. 짧게 누르기·끌기는 그대로(유닛 = 선택 · 끌기 = 대형 이동 · 빈 곳 = 이동).
+//   ⛔ 「톡 = 모이기」로 바꾸지 말 것(사용자가 꾹으로 골랐다) · 건설지도 같은 규칙(17-build-cards techPtrDown).
+let _gather=null;   // {x,y(누른 점 · 정규) · t(누른 시간 초) · on · ids}
+const GATHER_PAD=20, GATHER_SLOP=8;   // 무리 상자 여유(px) · 이만큼 움직이면 꾹이 아니다(px · 유닛 끌기 시작과 같다)
 let box=null;        // 박스선택 {x0,y0,x1,y1}
 let cmdMove=null;    // 이동 명령 목표 {x,y} — 선택 유닛들이 이쪽으로 걸어감
 let _tpHold=null;   // 롱프레스 하차 감시: {pt(하차지점), ids(수송기), px/py(누른지점), aT(수송기별 도착 후 경과)}
@@ -115,8 +121,8 @@ function _nemoPinchMove(){ const p=[..._nptrs.values()]; if(p.length<2||!_nemoPi
   v.x=_nemoPinch.vx-dcx/z; v.y=_nemoPinch.vy-dcy/z; nemoClampView(); }
 function onDown(e){ if(G.strike){ strikeOnDown(e); return; } if((G.tab!=='Main'&&G.tab!=='Battle')||G.phase!=='playing'||G.bossOpen) return;
   _nptrs.set(e.pointerId, _nptScreen(e));
-  if(_nptrs.size>=2){ _nemoPinchStart(); if(e.cancelable)e.preventDefault(); return; }   // 두 손가락 = 줌/팬(단일 제스처 취소)
-  const p=evPos(e); moved=false; _downTime=(e&&e.timeStamp)||0;
+  if(_nptrs.size>=2){ _gatherEnd(); _nemoPinchStart(); if(e.cancelable)e.preventDefault(); return; }   // 두 손가락 = 줌/팬(단일 제스처 취소)
+  const p=evPos(e); moved=false; _downTime=(e&&e.timeStamp)||0; _gather=null;
   if(G.bossPickArm){   // 보스 지정 파견: 유닛 클릭 → 그 유닛 1기 파견 후 모드 해제(한 번 누름=한 기)
     const up=hitUnitPrecise(p.x,p.y);
     if(up && !up.fixed) deployUnitToBoss(up);
@@ -150,14 +156,14 @@ function onDown(e){ if(G.strike){ strikeOnDown(e); return; } if((G.tab!=='Main'&
   const grabSelf=u && G.sel.includes(u.uid);   // 잡은 게 이미 선택된 유닛(그룹 이동용)
   const multi=G.sel.length>1;                  // 다중 선택 상태
   if(u && multi && !grabSelf){ // 다중 선택 중 다른 유닛 위 클릭 → 그 유닛 무시하고 그 지점으로 이동
-    cmdMove={x:p.x,y:p.y,issued:false}; assignFormation(p.x,p.y); box=null; drag=null; dragSet=[]; _tpHoldArm(p.x,p.y);
+    cmdMove={x:p.x,y:p.y,issued:false}; assignFormation(p.x,p.y); box=null; drag=null; dragSet=[]; _tpHoldArm(p.x,p.y); _gatherArm(p,false);
   } else if(u){ // 단일 선택(다른 유닛 클릭=재선택) 또는 그룹 내 유닛 잡기 → 선택 + 떼지 않고 드래그하면 이동
     if(!grabSelf) selectOne(u.uid);   // 이미 선택된 그룹의 한 명을 잡으면 그룹 전체 유지(다중 이동)
-    drag=u.fixed?null:u; lastP=p; cmdMove=null; dragSet=[]; box=null;
+    drag=u.fixed?null:u; lastP=p; cmdMove=null; dragSet=[]; box=null; if(grabSelf) _gatherArm(p,true);
   } else { const en=hitEnemyPrecise(p.x,p.y);
     if(en){ selectEnemy(en.eid); drag=null; dragSet=[]; box=null; cmdMove=null; }  // 적 직접 클릭 → 그 적 1마리 선택
     else if(G.sel.length>0){ // 아군 선택됨 + 빈 곳 → 이동 명령
-      cmdMove={x:p.x,y:p.y,issued:false}; assignFormation(p.x,p.y); box=null; drag=null; dragSet=[]; _tpHoldArm(p.x,p.y);
+      cmdMove={x:p.x,y:p.y,issued:false}; assignFormation(p.x,p.y); box=null; drag=null; dragSet=[]; _tpHoldArm(p.x,p.y); _gatherArm(p,false);
     } else { // 선택 없음 + 빈 곳 → 박스 선택
       box={x0:p.x,y0:p.y,x1:p.x,y1:p.y}; drag=null; dragSet=[]; cmdMove=null;
     }
@@ -170,6 +176,7 @@ function onMove(e){ if(G.strike){ strikeOnMove(e); return; } if(G.tab!=='Main'&&
   if((drag||cmdMove||box) && e.cancelable) e.preventDefault();   // 활성 제스처면 즉시 팬 가로채기 차단(미세 이동에서도) → 모바일 슬라이드 이동 끊김 방지
   const p=evPos(e); moved=true;
   if(_tpHold){ const _hdx=(p.x-_tpHold.px)*GW, _hdy=(p.y-_tpHold.py)*GH; if(Math.hypot(_hdx,_hdy)>12) _tpHold=null; }   // 롱프레스 하차: 12px 이상 드래그하면 취소(=일반 이동)
+  if(_gather && !_gather.on && Math.hypot((p.x-_gather.x)*GW,(p.y-_gather.y)*GH)>GATHER_SLOP) _gather=null;   // 🫂 꾹 전에 움직였다 = 끌기(대형 이동)
   if(box){ box.x1=p.x; box.y1=p.y; drawBox(); return; }
   // 유닛을 누른 채 움직이면 → 직접 끌기 대신 '이동 명령' 시작(이동속도대로 따라옴)
   if(drag && !cmdMove){ if(lastP && Math.hypot((p.x-lastP.x)*GW,(p.y-lastP.y)*GH)<8) return;   // 미세 떨림 무시(탭=선택만)
@@ -194,6 +201,7 @@ function onUp(e){
   _tpHold=null;   // 롱프레스 하차: 손 떼면 취소(도착 후 0.3초 유지 전에 떼면 하차 안 함)
   if(e) _nptrs.delete(e.pointerId);
   if(_nemoPinch){ if(_nptrs.size<2){ _nemoPinch=null; } box=null; drag=null; cmdMove=null; dragSet=[]; return; }   // 줌/팬 중이었으면 단일 제스처 마무리 생략
+  if(_gatherEnd()) return;   // 🫂 꾹 모이기 중 손 뗌 = 그 자리에 선다
   if(cmdMove){ // 이동 명령: 손 떼도 목표 유지 → 도착까지 계속 이동(스타식). 클리어 안 함.
     cmdMove.issued=true; drag=null; dragSet=[]; lastP=null; return;
   }
@@ -222,26 +230,37 @@ function onUp(e){
   // 유닛 탭(이동 없음)은 선택만 유지. 직접 끌기 정착 로직 제거됨.
   drag=null; dragSet=[]; lastP=null;
 }
-// 대형 배치: 클릭 지점(cx,cy) 주변에 선택 유닛마다 '서로 다른 목표 칸'을 배정.
-//  한 점에 다 모이지 않고 동심원으로 퍼져서 비비적임 방지.
+// 🧭 무리 이동(원작 calc_group_move · 2026-12-10 사용자 「대형 유지하면서 가는 게 괜찮다」) — 명령을 처음 낼 때 각자 자리 차이(cmdMove.ofs)를 한 번 정한다:
+//   찍은 점이 무리 상자 안 → 점 ±1타일(원작 32px) 안으로 모은다 · 무리가 좁게(지상 6타일 · 공중만 8타일) 모여 있으면 대형 그대로 평행 이동 ·
+//   넓게 흩어져 있으면(또는 🫂 꾹 = 모이기 · cmdMove.gather) 점 둘레 동심원(옛 규칙 · 간격 = 평균 충돌 반경 × 2.1 = 거의 맞닿음 · 공중은 한 점에 겹친다).
+//   누른 채 끌면 같은 차이로 점만 옮긴다. 움직임 자체는 옛 조향(stepCmdMove → stepUnitMove)이다 — 원작 충돌·길찾기 엔진은 2026-12-10 되돌렸다(MOVEMENT.md §0).
+const GROUP_MV={ box:192, boxAir:256, inside:32 };   // 원작 px(네모 = × 칸/32)
 function assignFormation(cx,cy){
   { const cl=clampInner(cx,cy); cx=cl.x; cy=cl.y; }   // 맵 밖 클릭은 경계 안으로 보정 → 닿지 못할 목표로 벽에 무한히 비비는 현상 방지
   const sel=G.sel.map(uid=>G.units.find(u=>u.uid===uid)).filter(Boolean).filter(u=>!u.fixed);
   if(!cmdMove) return; cmdMove.slots={};
   // 이동 목표는 '명령 당시 선택된 유닛'에만 부여(u.moveTo) → 선택을 바꿔도 기존 명령은 그 유닛이 끝까지 수행, 새 유닛은 새 명령 때만 이동
   for(const u of sel){ u.cmd='hold'; u.patrol=null; u.atkTarget=null; u.focusTarget=null; u._chasing=false; if(isTransport(u)){ u.pickupQueue=null; u._dropAt=null; u._rvBoard=null; } else if(u._rvBoard!=null){ const _rt=G.units.find(x=>x.uid===u._rvBoard); if(_rt&&_rt._rvBoard) _rt._rvBoard.ids=_rt._rvBoard.ids.filter(id=>id!==u.uid); u._rvBoard=null; } }   // 수동 이동 = 홀드(수송선=태우기/내리기/집결 취소, 멤버=집결 이탈)
-  if(sel.length===1){ sel[0].moveTo={x:cx,y:cy}; cmdMove.slots[sel[0].uid]={x:cx,y:cy}; return; }
-  // 평균 충돌 반경 기반 간격
-  const r=(sel.reduce((a,u)=>a+collideR(u),0)/sel.length)*2.1;
+  if(!cmdMove.ofs) cmdMove.ofs=_formationOfs(sel, cx, cy, !!cmdMove.gather);
+  for(const u of sel){ const o=cmdMove.ofs[u.uid]; if(!o) continue; const t=clampInner(cx+o.dx/GW, cy+o.dy/GH);
+    u.moveTo={x:t.x,y:t.y}; cmdMove.slots[u.uid]={x:t.x,y:t.y}; }
+}
+function _formationOfs(sel, cx, cy, gather){ const ofs={}, k=G.sandbox?1:nemoCell(GW,GH)/32, px=cx*GW, py=cy*GH;
+  const air=u=>(typeof FXLAB_AIR!=='undefined'&&FXLAB_AIR.has(u.gmodel||u.id));
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,mx=0,my=0,allAir=true;
+  for(const u of sel){ const x=u.x*GW, y=u.y*GH; x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); mx+=x; my+=y; if(!air(u)) allAir=false; }
+  mx/=sel.length||1; my/=sel.length||1;
+  const inside=px>=x0&&px<=x1&&py>=y0&&py<=y1, lim=(allAir?GROUP_MV.boxAir:GROUP_MV.box)*k, keep=(x1-x0)<=lim&&(y1-y0)<=lim;
+  if(sel.length>1 && !gather && (inside||keep)){ const s=GROUP_MV.inside*k;
+    for(const u of sel){ const x=u.x*GW, y=u.y*GH; ofs[u.uid]=inside ? {dx:Math.max(-s,Math.min(s,x-px)), dy:Math.max(-s,Math.min(s,y-py))} : {dx:x-mx, dy:y-my}; }
+    return ofs; }
+  const r=(sel.reduce((a,u)=>a+collideR(u),0)/(sel.length||1))*2.1;   // 동심원(옛 규칙)
   const slots=[{dx:0,dy:0}]; let ring=1;
   while(slots.length<sel.length){ const n=Math.floor(Math.PI*2*ring*0.9)||6;
-    for(let k=0;k<n && slots.length<sel.length;k++){ const a=(k/n)*Math.PI*2 + ring*0.5;
+    for(let j=0;j<n && slots.length<sel.length;j++){ const a=(j/n)*Math.PI*2 + ring*0.5;
       slots.push({dx:Math.cos(a)*ring*r, dy:Math.sin(a)*ring*r}); } ring++; }
-  // 가까운 유닛에 가까운 칸 배정(간단히 순서대로)
-  sel.forEach((u,i)=>{ const _air=(typeof FXLAB_AIR!=='undefined'&&FXLAB_AIR.has(u.gmodel||u.id));
-    if(_air){ u.moveTo={x:cx,y:cy}; cmdMove.slots[u.uid]={x:cx,y:cy}; }   // 공중=한 지점 스택(스타식 겹치기)
-    else { const s=slots[i]; const t=clampInner(cx+s.dx/GW, cy+s.dy/GH); u.moveTo={x:t.x,y:t.y}; cmdMove.slots[u.uid]={x:t.x,y:t.y}; } });   // 지상=대형 슬롯
-}
+  sel.forEach((u,i)=>{ ofs[u.uid]=air(u) ? {dx:0,dy:0} : slots[i]; });   // 공중=한 지점 스택(스타식 겹치기) · 지상=동심원 칸
+  return ofs; }
 // ── 펠리컨 수송(탑승/하차) — 탑승=G.units에서 빼고 모델 제거→cargo 보관 / 하차=좌표 주고 재추가 ──
 const TRANSPORT_CAP={ pelican:8, overlord:8, seraph:8 };   // 수송 유닛별 정원(모델키 gmodel||id) — 유니온 펠리컨 / 스웜 제플린(overlord) / 에테리얼 세라프
 function transportCap(u){ return (u&&TRANSPORT_CAP[u.gmodel||u.id])||0; }
@@ -271,6 +290,22 @@ function startRvBoard(t, members){ if(!t||!members||!members.length) return;
   if(leftover.length && typeof selectMany==='function') selectMany(leftover.map(m=>m.uid));
   else if(typeof deselectUnit==='function') deselectUnit();
   else { G.sel=(leftover.length?leftover.map(m=>m.uid):[]); if(typeof refreshSelCard==='function') refreshSelCard(); } }
+function _gatherSel(){ return G.sel.map(id=>G.units.find(u=>u.uid===id)).filter(u=>u&&!u.fixed&&!u.atBoss); }
+function _gatherArm(p, onSel){ _gather=null; if(_tpHold) return;   // 화물 실은 수송기의 꾹(하차)이 먼저
+  const us=_gatherSel(); if(us.length<2) return;
+  if(!onSel){ let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;
+    for(const u of us){ const x=u.x*GW, y=u.y*GH; if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; }
+    const px=p.x*GW, py=p.y*GH; if(px<x0-GATHER_PAD || px>x1+GATHER_PAD || py<y0-GATHER_PAD || py>y1+GATHER_PAD) return; }
+  _gather={ x:p.x, y:p.y, t:0, on:false, ids:null }; }
+function _gatherTick(dt){ const g=_gather; if(!g || g.on) return; g.t+=dt; if(g.t*1000<TECH_HOLD_MS) return;
+  const us=_gatherSel(); if(us.length<2){ _gather=null; return; }
+  g.on=true; g.ids=us.map(u=>u.uid);
+  cmdMove={ x:g.x, y:g.y, issued:false, gather:true };   // 점 둘레 동심원(무리 규칙을 건너뛴다) — 누른 채 끌면 onMove 가 이 점만 옮긴다
+  assignFormation(g.x, g.y); drag=null; dragSet=[];
+  if(typeof playSfx==='function') playSfx('ui_confirm'); }
+function _gatherEnd(){ const g=_gather; _gather=null; if(!g || !g.on) return false;
+  for(const id of g.ids){ const u=G.units.find(v=>v.uid===id); if(u){ u.moveTo=null; u.vx=0; u.vy=0; u._scS=0; } }   // 그 자리에 선다
+  cmdMove=null; drag=null; dragSet=[]; lastP=null; return true; }
 // 롱프레스 하차: 화물 실은 수송기(들) 선택 후 목적지를 꾹 누른 채 유지 → 그 지점 이동·정지 후에도 계속(TP_ARRIVE_HOLD초 이상) 누르고 있으면 그때 하차. 도착 전/후 0.3초 전에 떼면 이동만.
 function _tpHoldArm(x,y){ _tpHold=null; if(!(typeof G!=='undefined'&&G.sel&&G.sel.length)) return;
   const ids=G.sel.filter(id=>{ const u=G.units.find(v=>v.uid===id); return u&&isTransport(u)&&u.cargo&&u.cargo.length; });
@@ -339,10 +374,10 @@ function stepUnitMove(u, tgt, sizeKey, airKey, dt, o){
   const AY=o.ay||1;   // ay = 화면 세로/가로 비율. 정규화 좌표계가 정사각이 아닐 때(건설지) 세로가 더 빨라지는 것을 막는다.
   let dx=tgt.x-u.x, dy=(tgt.y-u.y)*AY; const d=Math.hypot(dx,dy);
   const _air=(typeof FXLAB_AIR!=='undefined' && FXLAB_AIR.has(airKey));   // 공중유닛 = 관성 이동
-  if(d<=0.012){ u.vx=0; u.vy=0; u._mvStuck=0; u._mvPrevD=null; return {done:true}; }   // 도착
+  if(d<=0.012){ u.vx=0; u.vy=0; u._scS=0; u._mvStuck=0; u._mvPrevD=null; return {done:true}; }   // 도착
   if(u._mvPrevD!=null && d > u._mvPrevD-0.0006) u._mvStuck=(u._mvStuck||0)+dt; else u._mvStuck=0;   // 혼잡·클램프로 못 가까워지면 정착(공중은 더 관대)
   u._mvPrevD=d;
-  if(!o.noStuck && u._mvStuck>(_air?1.6:0.6)){ u.vx=0; u.vy=0; u._mvStuck=0; u._mvPrevD=null; return {done:true}; }   // noStuck=추적 목표(직스): 가까워지지 않아도 포기하지 않는다
+  if(!o.noStuck && u._mvStuck>(_air?1.6:0.6)){ u.vx=0; u.vy=0; u._scS=0; u._mvStuck=0; u._mvPrevD=null; return {done:true}; }   // noStuck=추적 목표(직스): 가까워지지 않아도 포기하지 않는다
   let dirx=dx/d, diry=dy/d, sx=0, sy=0;
   if(!o.transport && o.staticN) for(const n of o.staticN){ if(n.ref===u) continue;   // 정지 유닛 회피(같은 레이어만 — 지상↔공중은 통과)
     if((typeof FXLAB_AIR!=='undefined' && FXLAB_AIR.has(n.airKey))!==_air) continue;
@@ -357,13 +392,30 @@ function stepUnitMove(u, tgt, sizeKey, airKey, dt, o){
   let mx, my;
   if(_air && !o.airAvoid){ mx=dirx; my=diry; } else { mx=dirx+sx; my=diry+sy; const ml=Math.hypot(mx,my)||1; mx/=ml; my/=ml; }   // 지상=회피 반영 / 공중=목표 직선(airAvoid=공중도 서로 비켜서 표적을 감싼다)
   const maxSpd=(o.spd!=null?o.spd:(def.moveSpd||0.13))*MOVE_MUL*(u._skSpdMul||1)*(o.spdMul||1); let dvx=mx*maxSpd, dvy=my*maxSpd;   // 🪄 스킬 배율(스팀팩 1.4× · 인스네어 0.5×) — 미설정=1
+  // 🏃 원작 몸놀림(10-engine `SC_MOVE` · 2026-12-10 사용자 「이동은 이전처럼 · 원작 유닛 이동 스타일을 각각」) — 조향(회피·접선)은 옛것 그대로, 그 위에:
+  //   ① 진행 방향(u._scH · 화면 각)은 원작 회전 빠르기로만 돈다 → 시즈탱크·골리앗은 크게 돌아서고, 덜 돈 만큼 덜 간다(뒤를 보면 제자리에서 돈다 — 목표 둘레를 맴돌지 않는다)
+  //   ② 걷기형 = 바로 서고 바로 간다(이번 걸음이 남은 거리 이상이면 정확히 붙는다) · 미끄럼형 = 원작 가속으로 붙고(u._scS) 정지거리만큼 미리 브레이크(√(2·가속·남은 거리))
+  //   얼굴 = 진행 방향(옛처럼 π/8 로 끊는다 — 32방향(π/16)으로 끊으면 조향의 잔떨림에 얼굴이 옛보다 1.6배 자주 되돌았다). 표에 없는 키는 옛 관성(아래 else).
+  const sc=(typeof scMove==='function')?scMove(airKey):null; let _go=true;   // _go = 이번 프레임에 실제로 나아가나(제자리에서 도는 중이면 달리기 모양을 안 한다)
+  if(sc){ const want=Math.atan2(mx,my);
+    if(u._scH==null) u._scH=(typeof u.face==='number')?Math.atan2(Math.sin(u.face), Math.cos(u.face)/(o.faceK||1)):want;   // 처음 = 지금 보는 쪽(얼굴은 바닥 각 → 화면 각)
+    let er=((want-u._scH)%(Math.PI*2)+Math.PI*3)%(Math.PI*2)-Math.PI; const lim=sc.turn*dt; u._scH+=Math.abs(er)<=lim?er:Math.sign(er)*lim;
+    er=((want-u._scH)%(Math.PI*2)+Math.PI*3)%(Math.PI*2)-Math.PI; const al=Math.max(0,Math.cos(er));
+    let sp;
+    if(sc.walk){ sp=maxSpd*al;
+      if(!o.noSlow && sp*dt>=d){ const cl=o.clamp(tgt.x,tgt.y); u.x=cl.x; u.y=cl.y; u.vx=0; u.vy=0; u._scS=0; u._mvStuck=0; u._mvPrevD=null; u.moving=true;
+        if(def.model3d && o.faceRate==null) u.face=Math.round(Math.atan2(Math.sin(u._scH), Math.cos(u._scH)*(o.faceK||1))/(Math.PI/8))*(Math.PI/8); return {done:true}; } }
+    else { const acc=maxSpd/Math.max(0.05,sc.accT); let top=maxSpd; if(!o.noSlow) top=Math.min(top, Math.sqrt(2*acc*d)); const s0=u._scS||0;
+      sp=s0<top ? Math.min(top, s0+acc*dt) : Math.max(top, s0-acc*dt); u._scS=sp; }
+    u.vx=Math.sin(u._scH)*sp; u.vy=Math.cos(u._scH)*sp; u._scT=sp>0?0:(u._scT||0)+dt; _go=u._scT<0.15; }   // 0.15초 넘게 제자리에서 돌 때만 선 모양(조향이 한두 프레임 뒤로 튀는 것까지 바꾸면 달리기↔대기가 깜빡인다)
+  else {
   if(d<AIR_ARRIVE && !o.noSlow){ const _f=d/AIR_ARRIVE; dvx*=_f; dvy*=_f; }   // 목표 근처 감속(안착) — noSlow=중간 경유점(감속 없이 모퉁이 통과)
   const _sz=(window.M3D&&M3D.scaleOf)?M3D.scaleOf(airKey):13;
   const _acc=_air?AIR_ACCEL:Math.max(GA_MIN, GA_MAX-(_sz-11)*GA_SLOPE);   // 공중=강한 관성 / 지상=크기 클수록 관성↑
-  const _k=Math.min(1, _acc*dt); u.vx=(u.vx||0)+(dvx-(u.vx||0))*_k; u.vy=(u.vy||0)+(dvy-(u.vy||0))*_k;
-  const cl=o.clamp(u.x+u.vx*dt, u.y+u.vy*dt/AY); u.x=cl.x; u.y=cl.y; u.moving=true;   // 속도는 화면 기준 → y만 좌표계로 환산
+  const _k=Math.min(1, _acc*dt); u.vx=(u.vx||0)+(dvx-(u.vx||0))*_k; u.vy=(u.vy||0)+(dvy-(u.vy||0))*_k; }
+  const cl=o.clamp(u.x+u.vx*dt, u.y+u.vy*dt/AY); u.x=cl.x; u.y=cl.y; u.moving=_go;   // 속도는 화면 기준 → y만 좌표계로 환산
   if(def.model3d){ const _spd=Math.hypot(u.vx,u.vy);
-    if(_spd>0.0004 || u.face==null || !o.faceHold){ const _fk=o.faceK||1, _tf=(_spd>0.0004)?Math.atan2(u.vx,u.vy*_fk):Math.atan2(mx,my*_fk);   // faceK = 화면 세로 → 바닥 세로(네모)
+    if(_spd>0.0004 || u.face==null || !o.faceHold || sc){ const _fk=o.faceK||1, _tf=sc?Math.atan2(Math.sin(u._scH),Math.cos(u._scH)*_fk):(_spd>0.0004)?Math.atan2(u.vx,u.vy*_fk):Math.atan2(mx,my*_fk);   // faceK = 화면 세로 → 바닥 세로(네모) · 원작 몸놀림 = 진행 방향
       if(o.faceRate!=null && u.face!=null){ let _dA=((_tf-u.face+Math.PI*3)%(Math.PI*2))-Math.PI, _lim=o.faceRate*dt;   // 회전 속도 제한(rad/s) — 방향이 흔들려도 모델은 부드럽게
         if(_dA>_lim) _dA=_lim; else if(_dA<-_lim) _dA=-_lim; u.face=_tf-(((_tf-(u.face+_dA))+Math.PI*3)%(Math.PI*2)-Math.PI); }
       else u.face=Math.round(_tf/(Math.PI/8))*(Math.PI/8); } }   // 이동방향 응시(π/8 스냅) · faceHold=거의 멈췄으면 방향 유지
@@ -375,7 +427,8 @@ function stepCmdMove(dt){
   const movers=G.units.filter(u=>u.moveTo&&!u.fixed&&!u.atBoss);   // 이동 명령이 살아있는 유닛만
   if(!movers.length){ if(cmdMove&&cmdMove.issued) cmdMove=null; return; }
   const moverSet=new Set(movers.map(u=>u.uid));   // 이동 중 유닛끼리는 회피 제외(대형 유지)
-  const staticN=[]; for(const o2 of G.units){ if(moverSet.has(o2.uid)) continue; staticN.push({ref:o2, x:o2.x, y:o2.y, sizeKey:o2.id, airKey:o2.gmodel||o2.id}); }
+  const gIds=(cmdMove&&cmdMove.gather&&_gather&&_gather.ids)?new Set(_gather.ids):null;   // 🫂 꾹 모이기 중: 모이는 무리끼리는 서로 피하지 않는다(먼저 선 동료를 피하느라 자기 칸에 못 가고 멀리서 서던 것 · 겹침은 separateUnits 가 맞닿게 푼다)
+  const staticN=[]; for(const o2 of G.units){ if(moverSet.has(o2.uid) || (gIds&&gIds.has(o2.uid))) continue; staticN.push({ref:o2, x:o2.x, y:o2.y, sizeKey:o2.id, airKey:o2.gmodel||o2.id}); }
   let moving=false;
   for(const u of movers){
     const r=stepUnitMove(u, u.moveTo, u.id, u.gmodel||u.id, dt, { GW, GH, clamp:clampInner, staticN, transport:isTransport(u), ay:nemoAY(), faceK:nemoFloorK(), spdMul:NEMO_SPD_MUL, spd:nemoMoveSpd(u) });
@@ -882,6 +935,7 @@ function loop(now){
     }
     stepAuto(dt);   // 자동화 유틸(0.33초 틱) — 배속과 무관하게 실시간 기준
     if((G.tab==='Main'||G.tab==='Battle') && typeof _tpHoldTick==='function') _tpHoldTick(dt);   // 롱프레스 하차: 도착 후 유지 감시
+    if(G.tab==='Main'||G.tab==='Battle') _gatherTick(dt);   // 🫂 꾹 모이기: 누른 시간
     if(typeof stepSbCombat==='function') stepSbCombat(dt*_sm);   // ⚔ 전투 실험(양방향) — 배속(_sm) 반영(이동·쿨다운 동일 배속, stepSkills 앞)
     if(typeof stepSkills==='function') stepSkills(dt);   // 🪄 유닛 스킬(쿨다운·에너지·스톰 연출) — 샌드박스 포함(step 우회 대비)
     if(typeof _sbReapDead==='function') _sbReapDead();   // 전투실험: 스킬 사망 유닛 정리(전투 OFF 포함)

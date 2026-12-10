@@ -723,8 +723,18 @@ function techPtrDown(ev){ if(!G.tech) return; const r=_btRect(); if(!r) return; 
     //   「일꾼만 되고 다른 유닛은 안 된다」). 일꾼은 위 롱프레스(수리) 갈래가 먼저 돌아가서 됐고, 전투 유닛은
     //   여기까지 내려와 이동 명령이 나가 up 의 지정을 삼켰다(실측). ⛔ 건물 탭을 이동으로 되돌리지 말 것 — 옆 바닥을 누르면 된다.
     if(e && e.type==='bldg') return;
-    _btCmd={}; _techAssignMove(w.x,w.y); if(typeof playSfx==='function') playSfx('ui_confirm'); return; }
+    _btCmd={}; _techAssignMove(w.x,w.y); if(typeof playSfx==='function') playSfx('ui_confirm');
+    if(_techInGroup(sx,sy)){ clearTimeout(_btLongT); _btLongT=setTimeout(()=>{ _btLongT=null; if(!_btDown||!_btCmd) return; _btHold={gather:_techGatherTo(w.x,w.y)}; }, TECH_HOLD_MS); }   // 🫂 꾹 = 모이기(메인과 같은 규칙 · 14-input-fx _gather)
+    return; }
   _btBox={sx0:sx, sy0:sy, sx1:sx, sy1:sy, active:false, rw:r.width, rh:r.height}; }   // 무지정 = 한 손가락 드래그로 유닛 지정 박스
+// 🫂 꾹 = 모이기(2026-12-10 · 메인 14-input-fx `_gather` 와 같은 규칙) — 누른 점이 지정한 무리(화면 상자 + GATHER_PAD) 안이면 꾹 = 점 둘레로 모인다 · 떼면 선다.
+//   건설지의 이동(`_techAssignMove`)은 원래 점 둘레 동심원(거의 맞닿음)이라 모이기 = 같은 배치 + 「떼면 선다」.
+function _techGatherSel(){ return (G.tech.selU||[]).map(id=>G.tech.ents.find(e=>e.eid===id)).filter(e=>e&&(e.type==='unit'||e.type==='worker')&&!_techBuildLocked(e)); }
+function _techInGroup(sx,sy){ const us=_techGatherSel(), r=_btRect(); if(us.length<2||!r) return false;
+  let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;
+  for(const e of us){ const q=_techW2S(e.x,e.y), x=q.x*r.width, y=q.y*r.height; if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; }
+  const px=sx*r.width, py=sy*r.height; return px>=x0-GATHER_PAD && px<=x1+GATHER_PAD && py>=y0-GATHER_PAD && py<=y1+GATHER_PAD; }
+function _techGatherTo(x,y){ _techAssignMove(x,y); return _techGatherSel(); }
 function techPtrMove(ev){ if(!G.tech||G.tab!=='Build'||!_btPtrs.has(ev.pointerId)) return; _btPtrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
   if(_btPan){ techPanMove(ev); return; }
   if(_btLongT && _btDown){ const r=_btRect(); if(r){ const mx=(ev.clientX-r.left)/(r.width||1), my=(ev.clientY-r.top)/(r.height||1); if(Math.hypot(mx-_btDown.sx,my-_btDown.sy)>0.05){ clearTimeout(_btLongT); _btLongT=null; } } }   // 🧱 크게 드래그 = 롱프레스 취소(손가락 미세 흔들림은 허용)
@@ -735,7 +745,7 @@ function techPtrMove(ev){ if(!G.tech||G.tab!=='Build'||!_btPtrs.has(ev.pointerId
     _techArmTo(_btArmPt.sx, _btArmPt.sy); _btMoved=true; return; }   // 배치 고스트가 손가락을 따라 이동
   if(_btCmd){ const r=_btRect(); if(!r) return; const w=_techS2W((ev.clientX-r.left)/(r.width||1),(ev.clientY-r.top)/(r.height||1));
     if(_btCmd.lift){ _btCmd.lift.tx=Math.max(techBX0(),Math.min(techBX1(),w.x)); _btCmd.lift.ty=Math.max(techBY0(),Math.min(techBY1(),w.y)); _btMoved=true; techMapRender(); return; }   // 🛫 부양 건물이 손가락 따라 이동
-    _techAssignMove(w.x,w.y); _btMoved=true; return; }   // 지정 유닛이 손가락을 따라 이동
+    if(_btHold&&_btHold.gather) _techGatherTo(w.x,w.y); else _techAssignMove(w.x,w.y); _btMoved=true; return; }   // 지정 유닛이 손가락을 따라 이동(꾹 모이기 중이면 모이는 점이 따라온다)
   if(_btBox){ const r=_btRect(); if(!r) return; const sx=(ev.clientX-r.left)/(r.width||1), sy=(ev.clientY-r.top)/(r.height||1); _btBox.sx1=sx; _btBox.sy1=sy;
     if(!_btBox.active && (Math.abs(sx-_btBox.sx0)*(r.width||1)+Math.abs(sy-_btBox.sy0)*(r.height||1))>6) _btBox.active=true;
     if(_btBox.active){ _btMoved=true; techMapRender(); } } }
@@ -744,6 +754,7 @@ function techPtrUp(ev){ if(!G.tech) return; clearTimeout(_btLongT); _btLongT=nul
   const had=_btPtrs.has(ev.pointerId); _btPtrs.delete(ev.pointerId); if(_btPtrs.size<2) _btPinch=null;
   if(_btPtrs.size>0) return; const box=_btBox, cmd=_btCmd, down=_btDown, moved=_btMoved, armDrag=_btArm, hold=_btHold; _btBox=null; _btCmd=null; _btDown=null; _btMoved=false; _btArm=false; _btArmPt=null; _btHold=null;
   const body=document.getElementById('btSheetBody'), sh=G.tech.sheet||(G.tech.sheet={open:false,sec:null});
+  if(hold&&hold.gather){ for(const e of hold.gather){ e.tx=null; e.ty=null; e._wp=null; } techMapRender(); return; }   // 🫂 꾹 모이기 중 손 뗌 = 그 자리에 선다
   if(hold){ if(hold.board) for(const id of (G.tech.selU||[])){ const u=G.tech.ents.find(e=>e.eid===id); if(u){ if(u._boardTgt!=null){ u._boardTgt=null; u.tx=null; u.ty=null; u._wp=null; } if(u._nydusTgt!=null){ u._nydusTgt=null; u.tx=null; u.ty=null; u._wp=null; } } }   // 손 뗌 = 아직 안 들어간 유닛 입장 중단(수리는 계속)
     techMapRender(); return; }
   if(armDrag||G.tech.arm){ techMapRender(); return; }   // 배치 중: 탭/드래그로 고스트만 이동, 배치는 ✓ 버튼으로만

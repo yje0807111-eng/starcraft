@@ -53,8 +53,8 @@ function bg(ctx,W,H,c1,c2){ const g=ctx.createRadialGradient(W/2,H*0.42,0,W/2,H*
 // 모서리 패널 마커(SF UI 코너 브래킷)
 function rR(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
   ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
-const BOARD_X_INSET=0.075;  // 좌우 여백 비율(작게 → 가로로 넓게)
-const BOARD_AR=0.66;        // 보드 세로/가로 비율(<1 = 가로로 긴 직사각형)
+const BOARD_X_INSET=0.045;  // 좌우 여백 비율(작게 → 가로로 넓게) — 판(적이 도는 선)이 화면 가로를 거의 채운다 · 길 바깥 가장자리가 화면 끝에서 약 5px(더 줄이면 길이 잘린다 · 옛 0.075)
+const BOARD_AR=0.75; /* 15/20 = 원작 한 화면(640×480 = 20×15칸 · 2026-12-10 · 옛 0.66 = 원맵의 길 26×18) */        // 보드 세로/가로 비율(<1 = 가로로 긴 직사각형)
 let GW=0,GH=0; // 게임영역 픽셀 크기
 const BOARD_Y_LIFT=0.08;   // 보드를 수직 중앙에서 위로(하단 시트 올라올 때 답답함 완화)
 function geom(W,H){ const inset=W*BOARD_X_INSET, bw=W-inset*2, bh=bw*BOARD_AR, side=Math.min(bw,bh);
@@ -152,14 +152,17 @@ function drawSlabDirect(ctx,W,H){ if(!slabImgReady()) return false;
  *   ⛔ `Math.random`·시간 금지(프레임마다 바뀐다 — 자리는 전부 `hsh`) · ⛔ 붉은색을 판에 넣지 말 것(적·스폰 포탈의 색이다). */
 const TILE_ROCK_ISO=new Image(); TILE_ROCK_ISO.src='assets/tiles/camp_rock_iso.webp';   // 길 — 갈라진 암반을 어둡게 눌러 쓴다(없으면 석판을 누르기만 한다)
 /* 📏 **크기의 단위 = 「칸」** (2026-12-08 사용자: 「실제 네모네모 디펜스 구역의 화면 보고 비율 정해줘 · 타워 밑은 바깥 건물 배치 타일에 맞춰서」)
- *   원맵(scmscx.com/map/x5R5dRkx · 96×96칸 · 개인 판 29×21칸)에서 적이 도는 선은 약 26×18칸이다 — 우리 판 비율 0.66 ≈ 18/26.
- *   → **칸 하나 = 판 가로 ÷ NEMO_TRACK_TILES** (390 폭 폰에서 ≈ 12.4px). 이 칸이 바깥 건설 격자의 한 칸과 같은 뜻이다:
+ *   🖥 **판 = 원작 한 화면 20×15칸**(2026-12-10 사용자 「네모네모 맵이 너무 크다 · 원작 스타 화면과 같은 비율로」 → 「판을 원작 한 화면 크기로」 확정):
+ *     원작 화면 640×480 = 가로 20칸 · 세로 15칸 → 판(적이 도는 선) = 20×15칸(BOARD_AR 0.75) · 판이 화면 가로를 거의 채운다 → 칸 ≈ 17.7px(390 폭 폰 · 레인저 10px).
+ *     옛 값: 원맵(scmscx.com/map/x5R5dRkx · 개인 판 29×21칸)의 길 약 26×18칸(판 비율 0.66) · 칸 12.4~12.8px · 레인저 7.3px — 폰에서 유닛이 너무 작고 판이 너무 컸다.
+ *     ⚠ 대가: 적이 도는 길 86 → 약 70칸(적 빠르기는 원작 칸/초라 한 바퀴가 약 19% 빨라졌다 · 난이도는 안 쟀다) · 포탑 자리(위아래 줄)는 칸이 커진 만큼 판에서 더 멀다.
+ *   → **칸 하나 = 판 가로 ÷ NEMO_TRACK_TILES**. 이 칸이 바깥 건설 격자의 한 칸과 같은 뜻이다:
  *     바닥 타일 한 장 = 8칸 · 바닥 무늬의 작은 판 = 2×2칸 = **포탑 발판 하나**(원작 미사일 포탑·포톤 캐논 = 2×2칸).
  *   ⭐ **자는 하나 — 칸 = 원작 한 타일(32px)**. 건물 = 발판 칸 수 그대로(포탑 2×2칸) · 유닛·적 = 원작 폭(BW 유닛 치수 px) ÷ 32 칸 · 빠르기 = 원작 px/frame × 「가장 빠름」 프레임 ÷ 32 칸/초.
  *     (2026-12-09 사용자 「크기 기준을 잡아서 맞춰 — 건물이랑도 맞춰야 해 · 전체 속도도 거기에 맞춰」 — 그전엔 유닛·적에만 폰 가독 배율 1.3 을 곱해 건물보다 30% 컸다.
  *      ⛔ 유닛·적에만 배율을 되살리지 말 것 — 건물과 어긋난다. 작게 보이면 화면 줌(G.view)으로 본다.)
  *   적은 길 폭을 못 넘는다(roadFill). 3D 는 `nemoFitPx` 를 읽어 맞춘다(90-m3d `_nemoMul`). */
-const NEMO_TRACK_TILES=26;
+const NEMO_TRACK_TILES=20;
 const NEMO_SIZE={ roadFill:0.95, padCells:2, hover:0.7, airHit:1.1 };   // 적 최대 폭(길 폭 대비) · 포탑 발판 칸 수 · 공중 적이 길 위로 뜨는 높이(칸) · 공중 적 맞는 자리 = 몸 가운데 높이(칸 · AIR_HIT_OFF)
 // 🎭 **원작 유닛 표 `SC_UNIT` — 아군·적 구분이 없다**(2026-12-09 사용자: 「적과 아군의 구분이 없는 시스템 — 같은 캐릭터가 어떨 땐 적, 어떨 땐 아군 · 스타크래프트처럼」)
 //   키 = 캐릭터(3D 모델 id). 같은 캐릭터면 내 편이든 적이든 크기·빠르기가 같다(레이스 = 내 「전투기」 = 라운드 4 의 적).
@@ -181,6 +184,22 @@ const SC_UNIT={
   blade:{sc:'질럿', w:23, h:19, spd:4},            dragoon:{sc:'드라군', w:32, h:32, spd:5},      archon:{sc:'아칸', w:32, h:32, spd:4.92},
   skydancer:{sc:'커세어', w:36, h:32, spd:6.67},   falcon:{sc:'스카웃', w:36, h:32, spd:5},       observer:{sc:'옵저버', w:32, h:32, spd:3.33},
   seraph:{sc:'셔틀', w:40, h:32, spd:4.43},        kronos:{sc:'아비터', w:44, h:44, spd:5},       archangel:{sc:'캐리어', w:64, h:64, spd:3.33} };
+// 표에 없던 캐릭터(메딕·일꾼·시민·라바·리버·템플러) — 원작 상자(W = L+R+1 · H = U+D+1)·빠르기(px/frame) = BWAPI UnitType.cpp(2026-12-10)
+Object.assign(SC_UNIT, { medic:{sc:'메딕', w:17, h:20, spd:4}, citizen:{sc:'시민', w:17, h:20, spd:4}, larva:{sc:'라바', w:16, h:16, spd:0}, reaver:{sc:'리버', w:32, h:32, spd:1.78},
+  worker_human:{sc:'SCV', w:23, h:23, spd:4.92}, worker_drone:{sc:'드론', w:23, h:23, spd:4.92}, worker_light:{sc:'프로브', w:23, h:23, spd:4.92},
+  dark_templar:{sc:'다크 템플러', w:24, h:26, spd:4.92}, high_templar:{sc:'하이 템플러', w:24, h:24, spd:3.2} });
+// 🏃 **원작 몸놀림**(2026-12-10 사용자 「이동은 이전처럼 · 원작 유닛의 이동 스타일을 조사해서 각각 적용」) = [가속, 회전] — BWAPI UnitType.cpp unitAcceleration · unitTurnRadius(원작 flingy.dat)
+//   가속(1/256 px/f²): **1 = 걷기형**(원작이 그림 걸음으로 움직이는 유닛 — 바로 서고 바로 간다) · 그 밖 = **미끄럼형**(공중·벌처·아칸·템플러 — 원작 가속으로 붙고 정지거리만큼 미리 브레이크 · 정지거리 = 빠르기²÷(2·가속))
+//   회전(1/256 바퀴/f): 진행 방향이 도는 빠르기 — 40 = 거의 즉시(보병·공중 대부분) · 27 저글링·히드라 · 20 오버로드·배틀·수송선·옵저버 · 17 골리앗 · **13 시즈탱크**(크게 돌아선다)
+//   ⚠ 일꾼(SCV·드론·프로브)은 원작 67(미끄럼)이지만 **걷기형 1**로 둔다 — 건설지 채취 수입(사용자 확정 2026-12-10 · 미끄럼이면 5기 수입 1600 → 1224/분).
+//   쓰는 곳 = 14-input-fx `stepUnitMove`(네모·샌드박스·오토 배틀·건설지 공용) · 표에 없는 키는 옛 관성(크기 비례).
+const SC_MOVE={ marine:[1,40], ghost:[1,40], machinegun:[1,40], racer:[100,40], tank:[1,13], goliath:[1,17], skyguard:[67,40], pelican:[17,20], aegis:[50,40], hellfire:[65,30],
+  dreadnought:[27,20], snapper:[1,27], hydra:[1,27], thornqueen:[1,40], matron:[1,40], overlord:[27,20], wyvern:[67,40], stinger:[107,40], medusa:[67,40], venom:[48,30],
+  behemoth:[27,20], blade:[1,40], dragoon:[1,40], archon:[160,40], skydancer:[67,30], falcon:[48,30], observer:[27,20], seraph:[17,20], kronos:[33,40], archangel:[27,20],
+  medic:[1,40], citizen:[1,40], larva:[1,20], reaver:[1,20], worker_human:[1,40], worker_drone:[1,40], worker_light:[1,40], dark_templar:[27,40], high_templar:[27,40] };
+const _scMoveC={};
+function scMove(key){ if(key in _scMoveC) return _scMoveC[key]; const m=SC_MOVE[key], s=SC_UNIT[key];   // → {walk, accT(0 → 최고 속도 초 · 원작 그대로라 구역 빠르기와 무관), turn(rad/초)} · 표에 없으면 null
+  return (_scMoveC[key]= (m&&s&&s.spd>0) ? { walk:m[0]===1, accT:(s.spd/(m[0]/256))*0.042, turn:m[1]/256*Math.PI*2/0.042 } : null); }
 const SC_FPS=1000/42;   // 원작 「가장 빠름」 = 한 프레임 42ms(Liquipedia Distance — 칸/초 = px/frame × 1000 ÷ 42 ÷ 32)
 function scCellsPerSec(id){ const s=SC_UNIT[id]; return s ? s.spd*SC_FPS/32 : 0; }   // 그 캐릭터의 바닥 빠르기(칸/초)
 // 내 유닛 — 돌려주는 값은 moveSpd 와 같은 단위(이동 코드가 MOVE_MUL·NEMO_SPD_MUL 을 곱하니 나눠 둔다) · 네모 본편만(샌드박스·오토 배틀은 U.moveSpd 그대로)
